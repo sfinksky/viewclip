@@ -1,9 +1,10 @@
 --!strict
 -- ModuleScript: ReplicatedStorage.Shared.GearVisuals
--- Puts imported armour and weapons on an R15 character. Visuals only:
+-- Puts armour (imported meshes, or the part-built models from Shared.Models) and weapons on an R15 character. Visuals only:
 -- the SERVER calls this after it has checked ownership. Never trust a client request.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Manifest = require(script.Parent:WaitForChild("AssetManifest")) :: any
+local Models = require(script.Parent.Models)
 local Gems = require(script.Parent.Config.Gems)
 
 local GearVisuals = {}
@@ -43,27 +44,6 @@ local function attach(template: BasePart, limb: BasePart, c0: CFrame, size: Vect
 	part.Parent = parent
 end
 
--- PLACEHOLDER look until the Blender meshes are imported: plain blocks in the gem's colours.
-local function block(size: Vector3, color: Color3, material: Enum.Material?): Part
-	local part = Instance.new("Part")
-	part.Name = "Placeholder"
-	part.Size = size
-	part.Color = color
-	part.Material = material or Enum.Material.SmoothPlastic
-	part.TopSurface = Enum.SurfaceType.Smooth
-	part.BottomSurface = Enum.SurfaceType.Smooth
-	return part
-end
-local BLOCKS = { -- slot -> limb -> size (share of limb), offset (share of limb), use gem colour
-	Helmet = { { "Head", Vector3.new(1.12, 0.45, 1.12), Vector3.new(0, 0.42, 0), false }, { "Head", Vector3.new(0.25, 0.25, 0.2), Vector3.new(0, 0.45, -0.6), true } },
-	Chest = {
-		{ "UpperTorso", Vector3.new(1.1, 1.04, 1.16), Vector3.zero, false }, { "UpperTorso", Vector3.new(0.25, 0.3, 0.2), Vector3.new(0, 0.15, -0.6), true },
-		{ "LeftUpperArm", Vector3.new(1.2, 0.7, 1.2), Vector3.new(0, 0.2, 0), false }, { "RightUpperArm", Vector3.new(1.2, 0.7, 1.2), Vector3.new(0, 0.2, 0), false },
-	},
-	Legs = { { "LowerTorso", Vector3.new(1.1, 1.1, 1.14), Vector3.zero, false }, { "LeftUpperLeg", Vector3.new(1.1, 0.9, 1.1), Vector3.zero, false }, { "RightUpperLeg", Vector3.new(1.1, 0.9, 1.1), Vector3.zero, false } },
-	Boots = { { "LeftFoot", Vector3.new(1.14, 1.2, 1.14), Vector3.zero, false }, { "RightFoot", Vector3.new(1.14, 1.2, 1.14), Vector3.zero, false }, { "LeftLowerLeg", Vector3.new(1.12, 0.5, 1.12), Vector3.new(0, -0.2, 0), false }, { "RightLowerLeg", Vector3.new(1.12, 0.5, 1.12), Vector3.new(0, -0.2, 0), false } },
-} :: { [string]: { { any } } }
-
 function GearVisuals.RemoveArmor(character: Model, slot: Slot)
 	local old = character:FindFirstChild("Armor_" .. slot)
 	if old then
@@ -77,11 +57,15 @@ function GearVisuals.EquipArmor(character: Model, gemId: string, slot: Slot): bo
 	local item, source = Manifest.Items[id], templates(id)
 	local folder = holder(character, "Armor_" .. slot)
 	if not item or not source then
-		local gem = Gems.ById[gemId]
-		for _, b in if gem then BLOCKS[slot] else {} do
-			local limb = character:FindFirstChild(b[1])
-			if limb and limb:IsA("BasePart") then
-				attach(block(limb.Size, if b[4] then gem.Color else gem.Cloth, if b[4] then Enum.Material.Neon else nil), limb, CFrame.new(limb.Size * b[3]), limb.Size * b[2], folder)
+		local data = Models.Get(id)
+		for _, piece in (if data then data.Pieces else {}) :: { any } do
+			local ofSlot, limbName = string.match(piece.Group, "^(%a+)%-(%a+)")
+			local limb = character:FindFirstChild(limbName or "")
+			if ofSlot == slot and limb and limb:IsA("BasePart") then
+				-- one scale per limb keeps turned parts undistorted
+				local r = limb.Size / (Manifest.LimbSize[limbName] :: Vector3)
+				local s = if limbName == "Head" then math.max(r.X, r.Y, r.Z) else (r.X * r.Y * r.Z) ^ (1 / 3)
+				attach(Models.Part(piece), limb, CFrame.new(piece.Frame.Position * (if limbName == "Head" then Vector3.new(s, s, s) else r)) * piece.Frame.Rotation, piece.Size * s, folder)
 			end
 		end
 		return false
@@ -126,21 +110,39 @@ function GearVisuals.EquipWeapon(character: Model, kind: string, gemId: string):
 		base *= CFrame.Angles(math.rad(75), 0, 0) -- carried almost upright
 	end
 	local folder = holder(character, "WeaponVisual")
-	if not item or not source then
-		local gem = Gems.ById[gemId]
-		local blade = if gem then Color3.fromRGB(196, 200, 212) else Color3.fromRGB(176, 124, 76)
-		local wood, color = Color3.fromRGB(104, 66, 42), if gem then gem.Color else Color3.fromRGB(134, 90, 56)
-		local function piece(size: Vector3, offset: CFrame, tint: Color3, material: Enum.Material?)
-			attach(block(size, tint, material), hand, base * offset, size, folder)
+	-- light trail of a swing; clients switch it on for a moment
+	local low, high, trail = Instance.new("Attachment"), Instance.new("Attachment"), Instance.new("Trail")
+	local gem = Gems.ById[gemId]
+	low.Name, high.Name, trail.Name = "TrailLow", "TrailHigh", "SwingTrail"
+	low.CFrame, high.CFrame = base * CFrame.new(0, 1.2, 0), base * CFrame.new(0, 4.4, 0)
+	for _, name in { "TrailLow", "TrailHigh" } do
+		local old = hand:FindFirstChild(name)
+		if old then
+			old:Destroy()
 		end
-		if kind == "staff" then
-			piece(Vector3.new(0.28, 5, 0.28), CFrame.new(0, 0.3, 0), wood, Enum.Material.Wood)
-			piece(Vector3.new(0.8, 1.1, 0.8), CFrame.new(0, 3.2, 0) * CFrame.Angles(0, math.rad(45), 0), color, Enum.Material.Neon)
-		else
-			piece(Vector3.new(0.3, 1.1, 0.3), CFrame.new(0, 0, 0), wood, Enum.Material.Wood)
-			piece(Vector3.new(1.5, 0.3, 0.4), CFrame.new(0, 0.6, 0), color)
-			piece(Vector3.new(0.55, 2.8, 0.18), CFrame.new(0, 2.1, 0), blade, if gem then Enum.Material.Metal else Enum.Material.Wood)
-			piece(Vector3.new(0.39, 0.39, 0.18), CFrame.new(0, 3.5, 0) * CFrame.Angles(0, 0, math.rad(45)), blade, if gem then Enum.Material.Metal else Enum.Material.Wood)
+	end
+	low.Parent, high.Parent = hand, hand
+	trail.Attachment0, trail.Attachment1 = low, high
+	trail.Color = ColorSequence.new(if gem then gem.Color else Color3.new(1, 1, 1))
+	trail.Transparency = NumberSequence.new(0.5, 1)
+	trail.Lifetime = 0.18
+	trail.LightEmission = 0.5
+	trail.Enabled = false
+	trail.Parent = folder
+	if not item or not source then
+		local data = Models.Get(id)
+		for _, piece in (if data then data.Pieces else {}) :: { any } do
+			attach(Models.Part(piece), hand, base * piece.Frame, piece.Size, folder)
+		end
+		if not data then -- the wooden starter sword
+			local wood, dark = Color3.fromRGB(176, 124, 76), Color3.fromRGB(104, 66, 42)
+			for _, e: any in {
+				{ "B", 0.3, 1.1, 0.3, 0, 0, dark }, { "B", 1.5, 0.3, 0.4, 0, 0.6, dark }, { "B", 0.6, 2.4, 0.2, 0, 1.9, wood },
+				{ "B", 0.14, 2.3, 0.26, 0, 1.9, Color3.fromRGB(206, 156, 104) }, { "B", 0.42, 0.42, 0.2, 0, 3.1, wood, 45 }, { "B", 0.45, 0.3, 0.45, 0, -0.65, dark },
+			} do
+				local piece = { Shape = e[1], Glow = false, Group = "Wood", Color = e[7], Size = Vector3.new(e[2], e[3], e[4]) }
+				attach(Models.Part(piece), hand, base * CFrame.new(e[5], e[6], 0) * CFrame.Angles(0, 0, math.rad(e[8] or 0)), piece.Size, folder)
+			end
 		end
 		return false
 	end

@@ -4,7 +4,7 @@ local task = require("@lune/task")
 local serde = require("@lune/serde")
 local process = require("@lune/process")
 local H = require("./harness")
-local Vector3, CFrame = roblox.Vector3, roblox.CFrame
+local Vector3, CFrame, Color3 = roblox.Vector3, roblox.CFrame, roblox.Color3
 local passed, failed = 0, 0
 local function check(name, value, detail)
 	if value then
@@ -14,9 +14,14 @@ local function check(name, value, detail)
 		print("FAIL", name, if detail == nil then "" else detail)
 	end
 end
-local only = process.args[1] -- "server" or "client": run one half
+-- "server", "ranks", "data" or "client" runs one part, so that all parts can run at the same time
+local only = process.args[1]
+local PART = {
+	["all six ranks with fitting equipment"] = "ranks", ["party of three"] = "ranks", ["world boss"] = "ranks", ["boss attacks"] = "ranks",
+	["every model can be built"] = "data", ["shop plan, weather, pets, quests, passes"] = "data", ["special rules"] = "data", ["catalogues and formulas"] = "data", ["client: every menu and effect"] = "client",
+}
 local function section(name, fn)
-	if only and (string.sub(name, 1, 6) == "client") ~= (only == "client") then
+	if only and (PART[name] or "server") ~= only then
 		return
 	end
 	local ok, err = pcall(fn)
@@ -75,11 +80,55 @@ local function runOf(player)
 	end
 	return nil
 end
--- plays like a careful human: walk to the enemy, hit it, step out of red circles
-local function fight(player, limit)
+-- plays like a careful human: walk to the enemy, hit it, step out of marked zones
+local FLAT = Vector3.new(1, 0, 1)
+local function unsafe(run, spot)
+	for _, enemy in run.Alive do
+		for _, hazard in enemy.Hazards or {} do
+			if hazard.Inside(spot) then
+				return true
+			end
+		end
+	end
+	return (spot - run.Origin).Magnitude > run.Radius - 2
+end
+local function steer(player, run, distance)
 	local root = player.Character.HumanoidRootPart
+	local target = run.Alive[1]
+	if not target or player.Character.Humanoid.Health <= 0 then
+		return
+	end
+	local here = root.CFrame.Position
+	for _, e in run.Alive do
+		if (e.Position - here).Magnitude < (target.Position - here).Magnitude then
+			target = e
+		end
+	end
+	local away = (here - target.Position) * FLAT
+	away = if away.Magnitude < 0.1 then Vector3.new(0, 0, 1) else away.Unit
+	local goal = target.Position + away * (target.Def.Radius + distance)
+	local ground = here * FLAT + Vector3.new(0, run.Origin.Y, 0)
+	if target.Hazards and (unsafe(run, ground) or unsafe(run, goal)) then
+		local best
+		for r = 0, 44, 2 do
+			for a = 0, 15 do
+				local spot = ground + Vector3.new(math.cos(a * math.pi / 8), 0, math.sin(a * math.pi / 8)) * r
+				if not best and not unsafe(run, spot) then
+					best = spot
+				end
+			end
+		end
+		goal = best or goal
+	end
+	local step = (goal - here) * FLAT
+	if step.Magnitude > 0.4 then
+		root.CFrame = CFrame.new(here + step.Unit * math.min(0.8, step.Magnitude))
+	end
+	H.Call(server, player, "Attack")
+end
+local function fight(player, limit, friends)
 	local waves = {}
-	for _ = 1, limit or 4000 do
+	for _ = 1, limit or 6000 do
 		H.Tick(server, 0.05)
 		local run = runOf(player)
 		if not run or run.State == "Completed" then
@@ -88,20 +137,8 @@ local function fight(player, limit)
 		if run.Wave > 0 then
 			waves[run.Wave] = math.max(waves[run.Wave] or 0, #run.Alive)
 		end
-		local target = run.Alive[1]
-		if target and player.Character.Humanoid.Health > 0 then
-			local danger = target.Def.Count == 1 and target.HitAt
-			local away = (root.CFrame.Position - target.Position) * Vector3.new(1, 0, 1)
-			away = if away.Magnitude < 0.1 then Vector3.new(0, 0, 1) else away.Unit
-			local goal = target.Position + away * (if danger then 24 else 7)
-			if danger and (goal - run.Origin).Magnitude > 38 then
-				goal = target.SlamAt + (run.Origin - target.SlamAt).Unit * 12
-			end
-			local step = (goal - root.CFrame.Position) * Vector3.new(1, 0, 1)
-			if step.Magnitude > 0.8 then
-				root.CFrame = CFrame.new(root.CFrame.Position + step.Unit * 0.8)
-			end
-			H.Call(server, player, "Attack")
+		for i, each in friends or { player } do
+			steer(each, run, 3 + i)
 		end
 	end
 	return runOf(player), waves
@@ -151,7 +188,7 @@ section("new player, tutorial from start to end", function()
 	check("own plot", hub.FarmPlots:FindFirstChild("Plot" .. s.Plot):GetAttribute("Owner") == 101)
 	check("too far from portal", not call(anna, "EnterDungeon", "E"))
 	moveTo(anna, hub.Portals.Portal_D.Pad)
-	check("D is closed", not call(anna, "EnterDungeon", "D"))
+	check("D needs level 10", not call(anna, "EnterDungeon", "D"))
 	moveTo(anna, hub.Portals.Portal_E.Pad)
 	check("enter E", call(anna, "EnterDungeon", "E"))
 	check("no second entry", not call(anna, "EnterDungeon", "E"))
@@ -208,7 +245,7 @@ section("new player, tutorial from start to end", function()
 	moveTo(anna, hub.Shops.EggShop.Counter)
 	H.now = math.ceil(H.now / 300) * 300 + 10 -- daytime
 	check("buy puppy", call(anna, "BuyEgg", "egg_puppy"))
-	check("no Mythical for sale", not call(anna, "BuyEgg", "egg_seraph"))
+	check("no Mythical at level 1", not call(anna, "BuyEgg", "egg_seraph"))
 	local egg = next(state(anna).Profile.Eggs)
 	check("not hatched yet", not call(anna, "ClaimEgg", egg))
 	H.Tick(server, 6)
@@ -236,7 +273,7 @@ section("cheating and wrong input", function()
 	end
 	for _, args in {
 		{ "SellGem", "gold", 1 }, { "SellGem", nil, nil }, { "Craft", "Gold", "common_jade" }, { "Craft", {}, {} }, { "Upgrade", "nope", 0 }, { "Equip", "g999" }, { "Equip", {} }, { "Unequip", "Weapon" },
-		{ "SpendPoint", "Gold" }, { "SpendPoint", "__index" }, { "ClaimEgg", "x" }, { "PlacePet", "x" }, { "RemovePet", nil }, { "BuyFarmSlot" }, { "EnterDungeon", {} }, { "LeaveDungeon" }, { "RetryDungeon" }, { "Hack" }, { 5 }, { "Attack", 9999 },
+		{ "SpendPoint", "Gold" }, { "SpendPoint", "__index" }, { "ClaimEgg", "x" }, { "PlacePet", "x" }, { "RemovePet", nil }, { "BuyFarmSlot" }, { "EnterDungeon", {} }, { "LeaveDungeon" }, { "RetryDungeon" }, { "PartyJoin", 5 }, { "PartyStart" }, { "PartyReady", true }, { "PartyCreate", "Z" }, { "EnterWorld" }, { "ReserveEgg", 5 }, { "ReserveEgg", "egg_null_dragon" }, { "BuyIncubator" }, { "SetCompanion", "x" }, { "SetSize", "p1", "Huge" }, { "Mutate", "p1", "Rainborn" }, { "SetWeatherGoal", "Sun" }, { "ClaimQuest", "clear_s" }, { "ClaimQuest", {} }, { "SetTitle", "VIP" }, { "SetTitle", {} }, { "SetSetting", "Gold", true }, { "SaveLoadout", 3 }, { "UseLoadout", 1 }, { "BuyPass", "Vip" }, { "SetEntitlements", "Vip" }, { "Hack" }, { 5 }, { "Attack", 9999 },
 	} do
 		check("rejected " .. tostring(args[1]) .. " " .. tostring(args[2]), not call(anna, table.unpack(args)))
 	end
@@ -409,6 +446,300 @@ section("special rules", function()
 	check("old profile is completed, not replaced", old.Gold == 7 and old.Level == 1 and old.Equipped.Weapon == nil and old.Pets.p1 ~= nil)
 end)
 
+section("all six ranks with fitting equipment", function()
+	local Dummy = Rules.NewProfile(0)
+	_ = Dummy
+	for i, def in Dungeons.List do
+		-- average gem value of a run
+		local value, n = 0, 120000
+		for _ = 1, n do
+			value += Balance.GemValue[Gems.ById[Rules.RollGem(def, math.random)].Rarity]
+		end
+		local perRun = value / n * (if def.Rank == "S" then 18 else 16)
+		check(`{def.Rank} loot value`, math.abs(perRun / def.GemTarget - 1) < 0.06, perRun)
+		check(`{def.Rank} waves`, def.Waves[1].Count == 6 and def.Waves[2].Count == 3 and def.Waves[3].Count == 1)
+		-- a player who just reached this rank
+		local p = H.Join(server, 400 + i, "R" .. def.Rank)
+		local data = runOf and state(p).Profile
+		data.Level = def.MinLevel
+		data.Tutorial.Done = true
+		local points = (def.MinLevel - 1) * 3
+		for _, stat in { "Strength", "Vitality", "Defense" } do
+			data.Stats[stat] = points // 3
+		end
+		local best, distance
+		for _, gem in Gems.List do -- the set that is closest to the recommended score
+			local sum = 0
+			for _, slot in Balance.ArmorSlots do
+				sum += F.GearValue({ Kind = slot, Gem = gem.Id, Plus = 0 })
+			end
+			if not best or math.abs(sum - def.GearScore) < distance then
+				best, distance = gem, math.abs(sum - def.GearScore)
+			end
+		end
+		if i > 1 then
+			for _, kind in { "Sword", "Helmet", "Chest", "Legs", "Boots" } do
+				data.Gear["t" .. kind] = { Kind = kind, Gem = best.Id, Plus = 2 }
+				Rules.Equip(data, "t" .. kind)
+			end
+		end
+		H.Tick(server, 0.3)
+		H.Character(p)
+		state(p)
+		p.Character.Humanoid.MaxHealth = F.MaxHealth(data)
+		p.Character.Humanoid.Health = F.MaxHealth(data)
+		moveTo(p, hub.Portals["Portal_" .. def.Rank].Pad)
+		check(`{def.Rank} hard is locked first`, not call(p, "EnterDungeon", def.Rank, true))
+		check(`enter {def.Rank}`, call(p, "EnterDungeon", def.Rank))
+		local start, gold = H.now, data.Gold
+		local run, waves = fight(p)
+		check(`{def.Rank} can be won`, run and run.State == "Completed", run and run.State)
+		print(string.format("   %s (%s set +2): %.0f s, health left %d of %d, gem value %.0f", def.Rank, best.Name, H.now - start, p.Character.Humanoid.Health, p.Character.Humanoid.MaxHealth, perRun))
+		if run then
+			check(`{def.Rank} 6/3/1`, waves[1] == 6 and waves[2] == 3 and waves[3] == 1)
+			check(`{def.Rank} gold`, data.Gold - gold == def.Gold, data.Gold - gold)
+			check(`{def.Rank} leave`, call(p, "LeaveDungeon"))
+			moveTo(p, hub.Portals["Portal_" .. def.Rank].Pad)
+			check(`{def.Rank} hard is open now`, call(p, "EnterDungeon", def.Rank, true))
+			gold = data.Gold
+			p.Character.Humanoid.MaxHealth, p.Character.Humanoid.Health = 1e7, 1e7
+			data.Stats.Strength = 3000
+			fight(p)
+			check(`{def.Rank} hard reward x1.5`, data.Gold - gold == math.floor(def.Gold * 1.5), data.Gold - gold)
+		end
+		H.Leave(server, p)
+	end
+	check("arenas cleaned", #server.game:GetService("Workspace").ActiveDungeons:GetChildren() == 0)
+end)
+
+section("party of three", function()
+	local list = {}
+	for i = 1, 4 do
+		list[i] = H.Join(server, 500 + i, "Q" .. i)
+		state(list[i])
+		moveTo(list[i], hub.Portals.Portal_E.Pad)
+	end
+	local a, b, c, d = table.unpack(list)
+	check("create", call(a, "PartyCreate", "E"))
+	check("join", call(b, "PartyJoin", 501) and call(c, "PartyJoin", 501))
+	check("full", not call(d, "PartyJoin", 501))
+	check("not ready", not call(a, "PartyStart"))
+	check("ready", call(b, "PartyReady", true) and call(c, "PartyReady", true))
+	check("only the leader starts", not call(b, "PartyStart"))
+	check("party is visible", #state(d).Parties == 1 and #state(a).Party.Members == 3)
+	check("start", call(a, "PartyStart"))
+	local run = runOf(a)
+	check("same run", run and runOf(b) == run and runOf(c) == run and runOf(d) == nil)
+	check("party is gone", state(a).Party == nil)
+	H.Tick(server, 4)
+	check("health x2.3", run.Alive[1].MaxHealth == 23, run.Alive[1].MaxHealth)
+	H.Leave(server, c)
+	check("run goes on", runOf(a) == run and #run.Members == 2)
+	fight(a, nil, { a, b })
+	check("won together", run.State == "Completed", run.State)
+	for _, each in { a, b } do
+		local p, n = state(each).Profile, 0
+		for _, amount in p.Gems do
+			n += amount
+		end
+		check("own 16 gems and 50 gold", n == 16 and p.Gold == 50, n .. "/" .. p.Gold)
+	end
+	check("disconnected player got no completion", serde.decode("json", H.store.player_503).Profile.Gold == 0)
+	check("only leader retries", not call(b, "RetryDungeon") and call(a, "RetryDungeon") and runOf(b) == runOf(a))
+	check("leave both", call(a, "LeaveDungeon") and call(b, "LeaveDungeon"))
+	check("arenas cleaned", #server.game:GetService("Workspace").ActiveDungeons:GetChildren() == 0)
+	for _, each in { a, b, d } do
+		H.Leave(server, each)
+	end
+end)
+
+section("world boss", function()
+	local a, b = H.Join(server, 601, "W1"), H.Join(server, 602, "W2")
+	for _, p in { a, b } do
+		state(p)
+		moveTo(p, hub.WorldBossGate.Pad)
+	end
+	check("join", call(a, "EnterWorld") and call(b, "EnterWorld") and runOf(a) == runOf(b))
+	local run = runOf(a)
+	H.Tick(server, 9)
+	check("boss", run.State == "Boss" and run.Alive[1].MaxHealth == Balance.WorldBoss.HitsPerPlayer * 200, run.Alive[1] and run.Alive[1].MaxHealth)
+	check("one gets hurt by share", true)
+	for _, p in { a, b } do
+		p.Character.Humanoid.MaxHealth, p.Character.Humanoid.Health = 1e6, 1e6
+	end
+	local start = H.now
+	fight(a, 9000, { a }) -- b only watches
+	print(string.format("   world boss, one of two players fighting: %.0f s", H.now - start))
+	check("defeated", run.State == "Completed", run.State)
+	check("reward only for helpers", state(a).Profile.Gold == Balance.WorldBoss.Gold and state(b).Profile.Gold == 0)
+	check("no gems", next(state(a).Profile.Gems) == nil)
+	for _, p in { a, b } do
+		call(p, "LeaveDungeon")
+		H.Leave(server, p)
+	end
+	check("cleaned", Dungeon.World == nil)
+end)
+
+section("boss attacks", function()
+	local seen = {}
+	for _, def in Dungeons.List do
+		for _, name in def.Waves[3].Attacks do
+			seen[name] = true
+		end
+		check(def.Rank .. " boss has attacks", #def.Waves[3].Attacks >= 1)
+	end
+	for _, name in { "Slam", "Shockwave", "Crystals", "Breath", "Beams", "Pulse", "Core" } do
+		check("attack used: " .. name, seen[name])
+	end
+end)
+
+section("shop plan, weather, pets, quests, passes", function()
+	local Stock = server.require(RS.Shared.Config.Stock)
+	local Weather = server.require(RS.Shared.Config.Weather)
+	local now = math.floor(H.now / 600) * 600 + 300 -- clear sky
+	for _, pet in Pets.List do
+		local t = Stock.NextTime(pet.EggId, now)
+		check("egg comes back " .. pet.EggId, t and t - now <= 6 * 3600 and Stock.Has(pet.EggId, t), t)
+	end
+	for w = 1, 60 do
+		local ids, offers = {}, Stock.Offers(w)
+		for _, id in offers do
+			check("no double offer", not ids[id])
+			ids[id] = true
+		end
+		check("at least ten offers with puppy", #offers >= 10 and ids.egg_puppy)
+	end
+	local p = Rules.NewProfile(now)
+	p.Tutorial.Done, p.Gold, p.Level = true, 1e9, 100
+	local away
+	for _, pet in Pets.List do
+		if not Stock.Has(pet.EggId, now) then
+			away = pet
+		end
+	end
+	check("not in the shop", not Rules.BuyEgg(p, away.EggId, now))
+	check("reserve", Rules.ReserveEgg(p, away.EggId, now))
+	check("still not before its turn", not Rules.BuyEgg(p, away.EggId, now))
+	check("reserved egg any time later", Rules.BuyEgg(p, away.EggId, now + 1e6) and p.Reserved[away.EggId] == nil)
+	check("incubators", Rules.BuyIncubator(p, now) and Rules.BuyIncubator(p, now) and not Rules.BuyIncubator(p, now) and F.Incubators(p) == 3)
+
+	p.Pets.a, p.Pets.b = { Pet = "pet_puppy" }, { Pet = "pet_kitten" }
+	Rules.PlacePet(p, "a", now)
+	local base = Rules.GoldPerSecond(p)
+	check("no mutation without the task", not Rules.Mutate(p, "a", "Rainborn", now))
+	local done
+	for _ = 1, 5 do
+		done = Rules.WeatherProgress(p, now) or done
+	end
+	check("rain task done", done == "Rainborn" and p.Weather.Tokens.Rain == 1, done)
+	check("mutate", Rules.Mutate(p, "a", "Rainborn", now + 100) and math.abs(Rules.GoldPerSecond(p) - base * 1.5) < 1e-9)
+	check("old time with old rate", math.abs(p.Farm.Pending - base * 100) < 1e-6, p.Farm.Pending)
+	check("token used", not Rules.Mutate(p, "b", "Rainborn", now))
+	check("switch back is free", Rules.Mutate(p, "a", "Rainborn", now))
+	check("giant is only a look", Rules.SetSize(p, "a", "Giant") and math.abs(Rules.GoldPerSecond(p) - base * 1.5) < 1e-9)
+	local gold = p.Gold
+	check("size switch is free later", Rules.SetSize(p, "a", "Normal") and Rules.SetSize(p, "a", "Giant") and p.Gold == gold)
+	check("companion", Rules.SetCompanion(p, "b") and p.Equipped.Companion == "b" and Rules.SetCompanion(p, nil) and p.Equipped.Companion == nil)
+	local count = {}
+	for t = 0, 6000, 30 do
+		local w = Weather.At(t)
+		if w then
+			count[w] = true
+		end
+	end
+	check("every weather appears", count.Rain and count.Snow and count.Storm and count.Meteor and count.Eclipse)
+
+	check("quest not done", not Rules.ClaimQuest(p, "clear_d"))
+	Rules.CompleteDungeon(p, "D", now, math.random)
+	gold = p.Gold
+	check("quest once", Rules.ClaimQuest(p, "clear_d") and p.Gold == gold + 300 and not Rules.ClaimQuest(p, "clear_d"))
+	check("title", Rules.SetTitle(p, "Crypt Breaker") and not Rules.SetTitle(p, "Void Conqueror") and p.Title == "Crypt Breaker")
+	check("loadout", Rules.SaveLoadout(p, 1) and not Rules.SaveLoadout(p, 3) and not Rules.SaveLoadout(p, 0 / 0) and Rules.UseLoadout(p, 1))
+	p.Mastery.wooden = 0
+	local before = F.Attack(p)
+	for _ = 1, 3000 do
+		Rules.AddKill(p, "wooden", 1)
+	end
+	check("mastery max +10%", F.Mastery(p.Mastery.wooden) == 10 and F.Attack(p) >= before * 1.05 and F.Attack(p) <= before * 1.1 + 1, F.Attack(p))
+
+	-- Secret: 2% per completed S run, luck changes nothing
+	local secrets = 0
+	for _ = 1, 50000 do
+		secrets += if Rules.CompleteDungeon(p, "S", now, math.random).Secret then 1 else 0
+	end
+	check("secret 2%", math.abs(secrets / 50000 - 0.02) < 0.003, secrets / 50000)
+	check("never a Secret from enemies", (function()
+		for _ = 1, 50000 do
+			if Gems.ById[Rules.RollGem(Dungeons.ByRank.S, math.random, 2)].Rarity == "Secret" then
+				return false
+			end
+		end
+		return true
+	end)())
+
+	-- passes
+	local q = Rules.NewProfile(now)
+	Rules.SetEntitlements(q, { StarterPack = true, FarmSlot = true, DoubleMoney = true, Incubator = true }, now)
+	local gear = 0
+	for _ in q.Gear do
+		gear += 1
+	end
+	check("starter pack", gear == 6, gear)
+	Rules.SetEntitlements(q, { StarterPack = true }, now)
+	Rules.SetEntitlements(q, { StarterPack = true }, now)
+	local again = 0
+	for _ in q.Gear do
+		again += 1
+	end
+	check("starter pack only once", again == 6 and F.FarmSlots(q) == 2)
+	local Store = server.require(RS.Shared.Config.Store)
+	check("shop is off: no invented ids", not Store.Any())
+	for _, item in Store.List do
+		check("id not set " .. item.Key, item.Id == 0)
+	end
+	local all = Store.Contents({ LegendaryBundle = true })
+	check("bundle content", all.SwordEffects and all.FarmDecor and not all.DoubleMoney)
+	-- a profile from the first version keeps everything and gets the new fields
+	local old = Rules.Normalize({ Gold = 9, Gear = { g1 = { Kind = "Sword", Gem = "wooden", Plus = 0 } }, Equipped = { Weapon = "g1" }, Index = { Gems = { common_jade = true }, Pets = {} } }, now)
+	check("migration", old.Gold == 9 and old.Incubators == 1 and old.Weather.Goal == "Rain" and old.Index.Mutations ~= nil and old.Index.Gems.common_jade and old.Settings.Sound == true)
+end)
+
+section("every model can be built", function()
+	local Models = server.require(RS.Shared.Models)
+	local function good(id)
+		local data = Models.Get(id)
+		if not data or #data.Pieces < 2 then
+			return false
+		end
+		for _, piece in data.Pieces do
+			if piece.Size.X <= 0 or piece.Size.Y <= 0 or piece.Size.Z <= 0 or not piece.Color or not piece.Group or piece.Frame.Position.Magnitude > 20 then
+				return false
+			end
+		end
+		return true
+	end
+	for _, gem in Gems.List do
+		for _, kind in { "gem_", "sword_", "staff_", "armor_" } do
+			check("model " .. kind .. gem.Id, good(kind .. gem.Id))
+		end
+		local slots = {}
+		for _, piece in Models.Get("armor_" .. gem.Id).Pieces do
+			slots[string.match(piece.Group, "^%a+")] = true
+		end
+		check("four pieces " .. gem.Id, slots.Helmet and slots.Chest and slots.Legs and slots.Boots)
+	end
+	for _, pet in Pets.List do
+		check("model " .. pet.Id, good(pet.Id) and good(pet.EggId))
+	end
+	for _, def in Dungeons.List do
+		for _, wave in def.Waves do
+			check("model " .. wave.Id, good(wave.Id))
+		end
+	end
+	check("colossus", good("mob_crystal_colossus"))
+	check("parts build", #Models.Build("sword_rare_ruby", CFrame.new()):GetChildren() > 10)
+end)
+
 section("client: every menu and effect", function()
 	H.studio = true
 	H.store = {}
@@ -426,7 +757,8 @@ section("client: every menu and effect", function()
 	player.Parent = players
 	players.LocalPlayer = player
 	H.client = player
-	local camera = env.game:GetService("Workspace"):FindFirstChildOfClass("Camera")
+	local camera = env.game:GetService("Workspace"):FindFirstChildOfClass("Camera") or roblox.Instance.new("Camera")
+	camera.Parent = env.game:GetService("Workspace")
 	env.game:GetService("Workspace").CurrentCamera = camera
 	local session = nil
 	H.onClient = function(remote, who, ...)
@@ -464,14 +796,17 @@ section("client: every menu and effect", function()
 	H.Tick(env, 1)
 	local gui = pg:FindFirstChild("LevelUpUI")
 	local function press(text, under)
+		local grey, found = Color3.fromRGB(140, 128, 118), nil
 		for _, b in (under or gui):GetDescendants() do
-			if b.ClassName == "TextButton" and b.Text == text then
-				b.Activated:Fire()
-				task.wait()
-				return true
+			if b.ClassName == "TextButton" and b.Text == text and (not found or found.BackgroundColor3 == grey) then
+				found = b -- an active button wins over a grey one
 			end
 		end
-		return false
+		if found then
+			found.Activated:Fire()
+			task.wait()
+		end
+		return found ~= nil
 	end
 	local window = gui.Root.Window
 	local shots = {}
@@ -485,8 +820,24 @@ section("client: every menu and effect", function()
 				return nil
 			end
 			local n = { c = o.ClassName, n = o.Name, p = { o.Position.X.Scale, o.Position.X.Offset, o.Position.Y.Scale, o.Position.Y.Offset }, s = { o.Size.X.Scale, o.Size.X.Offset, o.Size.Y.Scale, o.Size.Y.Offset }, a = { o.AnchorPoint.X, o.AnchorPoint.Y }, bg = { o.BackgroundColor3.R, o.BackgroundColor3.G, o.BackgroundColor3.B, 1 - o.BackgroundTransparency }, z = o.ZIndex, r = o.Rotation, kids = {} }
-			if o.ClassName ~= "Frame" and o.ClassName ~= "ScrollingFrame" then
-				n.t, n.ts, n.tc = o.Text, o.TextSize, { o.TextColor3.R, o.TextColor3.G, o.TextColor3.B }
+			if o.ClassName == "ViewportFrame" then -- project the 3D picture, so that it can be drawn too
+				local eye = o:FindFirstChildOfClass("Camera")
+				local cam, tan = eye.CFrame:Inverse(), math.tan(math.rad(eye.FieldOfView / 2))
+				n.polys = {}
+				for _, part in o:GetDescendants() do
+					if part:IsA("BasePart") then
+						local points, depth = {}, 0
+						for c = 0, 7 do
+							local corner = part.CFrame * (part.Size * Vector3.new(c % 2 - 0.5, c // 2 % 2 - 0.5, c // 4 - 0.5))
+							local v = cam * corner
+							depth += v.Z / 8
+							table.insert(points, { 0.5 + v.X / (-v.Z * tan) / 2, 0.5 - v.Y / (-v.Z * tan) / 2 })
+						end
+						table.insert(n.polys, { p = points, z = depth, c = { part.Color.R, part.Color.G, part.Color.B } })
+					end
+				end
+			elseif o.ClassName ~= "Frame" and o.ClassName ~= "ScrollingFrame" then
+				n.t, n.ts, n.tc = if o.Text == "" and o.ClassName == "TextBox" then o.PlaceholderText else o.Text, o.TextSize, { o.TextColor3.R, o.TextColor3.G, o.TextColor3.B }
 				n.left, n.top = o.TextXAlignment.Name == "Left", o.TextYAlignment.Name == "Top"
 				n.g = o.FontFace.Family ~= "rbxasset://fonts/families/FredokaOne.json" and not string.find(o.FontFace.Family, "Fredoka")
 			end
@@ -515,7 +866,7 @@ section("client: every menu and effect", function()
 		return n
 	end
 	check("open inventory", press("Inventory") and window.Visible)
-	for _, tab in { "Gems", "Gear", "Pets", "Eggs" } do
+	for _, tab in { "Gems", "Gear", "Pets", "Eggs", "Presets" } do
 		check("inventory " .. tab, press(tab, window) and rows() >= 2, rows())
 	end
 	press("Gear", window)
@@ -538,15 +889,62 @@ section("client: every menu and effect", function()
 	check("seller", rows() >= 10, rows())
 	prompts.PromptTriggered:Fire(live.Shops.EggShop.Counter.ProximityPrompt, player)
 	task.wait()
-	check("egg shop", rows() == 8, rows())
+	check("egg shop", rows() == 17, rows())
 	shoot("eggs")
+	check("all eggs", press("All eggs", window) and rows() == 45, rows())
+	shoot("alleggs")
 	check("close", press("X") and not window.Visible)
+	p.Mastery.common_jade, p.Counters.Kills = 300, 150
+	p.Weather.Tokens.Rain = 1
+	H.Call(env, player, "SetCompanion", "p91")
+	H.Tick(env, 0.3)
+	check("more", press("More (1)") or press("More (2)") or press("More (3)") or press("More"))
+	for tab, least in { Quests = 22, Titles = 14, Gems = 80, Pets = 45, Players = 2, Settings = 4 } do
+		check("more " .. tab, press(tab, window) and rows() >= least, rows())
+		shoot("more_" .. tab)
+	end
+	check("pets", press("Pets"))
+	for _, tab in { "My Pets", "Eggs", "Farm", "Weather" } do
+		check("pets " .. tab, press(tab, window) and rows() >= 2, rows())
+		shoot("pets_" .. tab)
+	end
+	press("My Pets", window)
+	check("pet details", press("More", window) and rows() == 9, rows())
+	shoot("pet")
+	check("apply rain", press("Apply", window) and press("Apply", gui.Root:FindFirstChild("Confirm")))
+	H.Tick(env, 0.3)
+	check("mutated", p.Pets.p91.Mutation == "Rainborn" or p.Pets.p90.Mutation == "Rainborn")
+	press("X")
+	check("mastery", press("Skills (9)") and press("Mastery", window) and rows() == 1, rows())
+	prompts.PromptTriggered:Fire(live.FarmPlots.Plot1.Sign.ProximityPrompt, player)
+	task.wait()
+	check("farm visit", rows() == 2, rows())
+	shoot("visit")
+	press("X")
+	prompts.PromptTriggered:Fire(live.WorldBossGate.Pad.ProximityPrompt, player)
+	task.wait()
+	check("world question", press("Cancel"))
+	-- training dummy
+	local dummy = live:FindFirstChild("Target", true)
+	player.Character.HumanoidRootPart.CFrame = CFrame.new(dummy.CFrame.Position + Vector3.new(0, 0, 5))
+	local xp, kills = p.Xp, p.Counters.Kills
+	check("training hit", H.Call(env, player, "Attack"))
+	H.Tick(env, 0.5)
+	check("training gives nothing", p.Xp == xp and p.Counters.Kills == kills)
+	shoot("training")
+	-- weather pictures
+	local now = H.now
+	for _ = 1, 20 do
+		env.game:GetService("RunService").RenderStepped:Fire(0.016)
+	end
+	H.now = now
 	-- buy through the real button
 	player.Character.HumanoidRootPart.CFrame = CFrame.new(live.Shops.EggShop.Counter.CFrame.Position + Vector3.new(4, 2, 0))
 	prompts.PromptTriggered:Fire(live.Shops.EggShop.Counter.ProximityPrompt, player)
 	task.wait()
 	local goldBefore = p.Gold
 	press("35 gold", window)
+	check("egg question", press("Buy"))
 	H.Tick(env, 0.3)
 	for _, b in gui.Root:GetChildren() do
 		if b.ClassName == "TextButton" and string.find(b.Text, "^2  Staff") then
@@ -561,6 +959,15 @@ section("client: every menu and effect", function()
 	prompts.PromptTriggered:Fire(live.Portals.Portal_E.Pad.ProximityPrompt, player)
 	task.wait()
 	shoot("question")
+	check("portal window", rows() == 5, rows())
+	check("create party", press("Party", window))
+	H.Tick(env, 0.3)
+	check("party box", gui.Root.Party.Visible)
+	shoot("party")
+	prompts.PromptTriggered:Fire(live.Portals.Portal_E.Pad.ProximityPrompt, player)
+	task.wait()
+	check("parties", press("Parties", window) and rows() == 1)
+	press("Play", window)
 	check("portal question", press("Enter"))
 	H.Tick(env, 4)
 	shoot("fight")

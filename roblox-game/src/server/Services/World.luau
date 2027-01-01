@@ -1,11 +1,15 @@
 --!nonstrict
--- Builds the hub, eight farm plots and the E arena from simple parts.
+-- Builds the hub, eight farm plots and all seven arenas from simple parts.
 -- The hub is baked into the place file, so you can also edit it by hand in Studio.
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Dungeons = require(Shared.Config.Dungeons)
+local Models = require(Shared.Models)
 
 local World = {}
 World.ArenaRadius = 44
+function World.Radius(theme: string): number
+	return if theme == "World" then 58 else World.ArenaRadius
+end
 World.ArenaCenter = Vector3.new(0, 0, 3000)
 World.ArenaSpacing = 400
 
@@ -199,8 +203,8 @@ local function portal(parent, dungeon, cf)
 	part(m, "Surface", Vector3.new(9.6, 10.4, 0.4), cf * CFrame.new(0, 6.9, 0), color, M.Neon, deco({ Transparency = 0.25 }))
 	light(surface, color, 22, 1.2)
 	local pad = part(m, "Pad", Vector3.new(8, 0.3, 4), cf * CFrame.new(0, 1.2, 6.5), color, M.Neon, deco({ Transparency = 0.4 }))
-	board(pad, "Title", `{dungeon.Rank} RANK - {dungeon.Name}\n{if dungeon.Open then "Level " .. dungeon.MinLevel .. "+" else "Level " .. dungeon.MinLevel .. "+ (coming soon)"}`, color, 21, 20, 4.4)
-	prompt(pad, if dungeon.Open then "Enter" else "Coming soon", `{dungeon.Rank} Rank`, "Portal", dungeon.Rank)
+	board(pad, "Title", `{dungeon.Rank} RANK - {dungeon.Name}\nLevel {dungeon.MinLevel}+`, color, 21, 20, 4.4)
+	prompt(pad, "Choose", `{dungeon.Rank} Rank`, "Portal", dungeon.Rank)
 end
 
 -- 44 x 44 plot, entrance at -Z of cf
@@ -229,6 +233,7 @@ local function plot(parent, index, cf)
 	local sign = part(m, "Sign", Vector3.new(8, 3, 0.5), cf * CFrame.new(8.5, 4, -22.2), WOOD, M.WoodPlanks, deco({ CastShadow = true }))
 	part(m, "SignPost", Vector3.new(0.6, 3, 0.6), cf * CFrame.new(8.5, 1.6, -22), DARKWOOD, M.Wood, deco())
 	board(sign, "Title", `Free Farm {index}`, PARCH, 2.8, 13, 2.4)
+	prompt(sign, "Look at pets", "Farm", "Farm", tostring(index))
 	-- gold collection chest
 	local chest = part(m, "GoldChest", Vector3.new(4, 2.2, 2.8), cf * CFrame.new(12, 1.7, 14), DARKWOOD, M.WoodPlanks)
 	part(m, "ChestLid", Vector3.new(4.2, 0.9, 3), cf * CFrame.new(12, 3.2, 14), WOOD, M.WoodPlanks, deco())
@@ -279,7 +284,7 @@ function World.BuildHub(): Model
 	local seller = shop(shops, "GemSeller", "Gem Seller", "Sell gems", at(52, 0.2, 14, 90), C(138, 84, 206), C(236, 226, 250))
 	local smith = shop(shops, "Blacksmith", "Blacksmith", "Craft & upgrade", at(0, 0.2, -18, 180), C(58, 104, 196), C(232, 236, 246))
 	for i, color in { C(240, 228, 204), C(240, 152, 60), C(236, 230, 240), C(140, 100, 70) } do
-		egg(eggShop, at(-52, 0.2, 14, -90) * CFrame.new(-9 + i * 3.6, 4, -3), 1.5, color)
+		egg(eggShop, at(-52, 0.2, 14, -90) * CFrame.new(-9 + i * 3.6, 3.9, -3), 1.5, color)
 	end
 	for i, color in { C(53, 178, 74), C(190, 30, 50), C(155, 208, 40), C(66, 155, 255) } do
 		crystal(seller, at(52, 0.2, 14, 90) * CFrame.new(-9 + i * 3.6, 4.1, -3), 1.7, color, false)
@@ -292,6 +297,46 @@ function World.BuildHub(): Model
 		part(smith, "Chimney", Vector3.new(2.6, 9, 2.6), cf * CFrame.new(-6.5, 9.5, 7.6), C(96, 92, 100), M.Cobblestone)
 		part(smith, "AnvilLeg", Vector3.new(1.4, 1.4, 1.2), cf * CFrame.new(6, 1.5, -8), C(58, 58, 68), M.Metal)
 		part(smith, "Anvil", Vector3.new(3.6, 1, 1.5), cf * CFrame.new(6, 2.7, -8), C(72, 72, 84), M.Metal)
+	end
+
+	do -- shop goods: the real models
+		local function show(shopModel, id, cf, scale)
+			Models.Build(id, cf, scale).Parent = shopModel
+		end
+		for i, id in { "egg_fox", "egg_ruby_lynx", "egg_phoenix", "egg_null_dragon" } do
+			show(eggShop, id, at(-52, 0.2, 14, -90) * CFrame.new(-7.5 + i * 3, 0.6, 3.4), 1)
+		end
+		for i, id in { "gem_rare_sapphire", "gem_epic_phoenix_heart", "gem_legendary_dragonfire" } do
+			show(seller, id, at(52, 0.2, 14, 90) * CFrame.new(-8 + i * 4, 6.4, 5), 1.5)
+		end
+		for i, id in { "sword_rare_ruby", "sword_epic_diamond", "sword_legendary_dragonfire", "staff_epic_astral_lotus" } do
+			show(smith, id, at(0, 0.2, -18, 180) * CFrame.new(-2.5 + i * 2.4, 5.4, 5.2), 1)
+		end
+		-- statue in the middle of the plaza
+		disc(hub, "StatueBase", 9, 1.4, at(0, 0.9, 22), STONE, M.Slate)
+		disc(hub, "StatueTop", 7, 0.8, at(0, 1.9, 22), LIGHTSTONE, M.Slate)
+		local statue = Models.Build("gem_secret_aureon_prime", at(0, 5.6, 22), 3)
+		statue.Name = "Statue"
+		statue.Parent = hub
+	end
+
+	-- entrance to the optional world boss, behind the spawn
+	do
+		local cf = at(0, 0, 112, 180)
+		local m = model(hub, "WorldBossGate")
+		local cyan = Dungeons.WorldBoss.Color
+		disc(m, "Ring", 30, 0.5, cf * CFrame.new(0, 0.1, 0), C(120, 130, 150), M.Slate)
+		for i = -2, 2 do
+			if i ~= 0 then
+				crystal(m, cf * CFrame.new(i * 5.4, 0, -2 + math.abs(i) * 1.6) * CFrame.Angles(0, 0, math.rad(-i * 7)), 16 - math.abs(i) * 3, if i % 2 == 0 then C(150, 120, 240) else cyan, true)
+			end
+		end
+		local surface = disc(m, "Surface", 9, 0.4, cf * CFrame.new(0, 6, -3) * CFrame.Angles(math.rad(90), 0, 0), cyan, M.Neon, deco({ Transparency = 0.3 }))
+		light(surface, cyan, 24, 1.3)
+		local pad = part(m, "Pad", Vector3.new(8, 0.3, 4), cf * CFrame.new(0, 0.5, 4), cyan, M.Neon, deco({ Transparency = 0.4 }))
+		board(pad, "Title", "WORLD BOSS - Crystal Colossus\nAll levels together, up to 8 players", cyan, 15, 20, 4.4)
+		prompt(pad, "Join", "World Boss", "World", "")
+		part(hub, "WorldPath", Vector3.new(8, 0.3, 26), at(0, 0.05, 88), LIGHTSTONE, M.Cobblestone)
 	end
 
 	local plots = model(hub, "FarmPlots")
@@ -316,7 +361,9 @@ function World.BuildHub(): Model
 		part(side, "Dummy", Vector3.new(5, 0.6, 0.6), at(-42 + i * 7, 5.1, 88), DARKWOOD, M.Wood)
 	end
 	local trainingSign = part(side, "SignPost", Vector3.new(0.8, 5, 0.8), at(-29, 2.5, 76), DARKWOOD, M.Wood)
-	board(trainingSign, "Title", "Training Area\n(coming soon)", PARCH, 4, 11, 3)
+	board(trainingSign, "Title", "Training Area\nTest your damage", PARCH, 4, 11, 3)
+	local dummy = part(side, "Target", Vector3.new(3, 5, 3), at(-42, 4.5, 88), WOOD, nil, deco({ Transparency = 1 }))
+	dummy:SetAttribute("Training", true)
 	local quest = part(hub, "QuestBoard", Vector3.new(9, 6, 0.6), at(42, 5, 82, 24), WOOD, M.WoodPlanks)
 	for _, x in { -4, 4 } do
 		part(hub, "QuestPost", Vector3.new(0.8, 8, 0.8), at(42, 4, 82, 24) * CFrame.new(x, 0, 0.3), DARKWOOD, M.Wood)
@@ -324,14 +371,15 @@ function World.BuildHub(): Model
 	for i, v in { { -2.6, 1 }, { 0.2, 1.2 }, { 2.8, 0.7 }, { -1.4, -1.3 }, { 1.6, -1.2 } } do
 		part(hub, "Note", Vector3.new(1.9, 2, 0.1), at(42, 5, 82, 24) * CFrame.new(v[1], v[2], -0.36) * CFrame.Angles(0, 0, i % 2 * 0.1), PARCH, nil, deco())
 	end
-	board(quest, "Title", "Quest Board\n(coming soon)", PARCH, 5, 11, 3)
+	board(quest, "Title", "Quest Board", PARCH, 5, 11, 2.2)
+	prompt(quest, "Read", "Quest Board", "Menu", "Quests")
 
 	-- scenery
 	local decoModel = model(hub, "Scenery")
 	for i, v in { { -60, -112, 0 }, { -24, -122, 0 }, { 22, -122, 0 }, { 60, -112, 0 } } do
 		house(decoModel, at(v[1], 0, v[2], 180), 20, 15, 12, if i % 2 == 0 then C(238, 218, 184) else C(226, 206, 180), ({ C(178, 82, 64), C(74, 108, 160), C(120, 84, 150), C(178, 110, 58) })[i])
 	end
-	for i, v in { { -172, -120 }, { -168, -60 }, { -174, 0 }, { -168, 60 }, { -172, 120 }, { 172, -120 }, { 168, -60 }, { 174, 0 }, { 168, 60 }, { 172, 120 }, { -120, 128 }, { -76, 120 }, { -24, 124 }, { 26, 126 }, { 74, 118 }, { 120, 130 }, { -100, -126 }, { 100, -126 }, { -42, -100 }, { 42, -100 }, { 0, -104 }, { -66, 98 }, { 66, 98 } } do
+	for i, v in { { -172, -120 }, { -168, -60 }, { -174, 0 }, { -168, 60 }, { -172, 120 }, { 172, -120 }, { 168, -60 }, { 174, 0 }, { 168, 60 }, { 172, 120 }, { -120, 128 }, { -76, 120 }, { -34, 124 }, { 36, 126 }, { 74, 118 }, { 120, 130 }, { -100, -126 }, { 100, -126 }, { -42, -100 }, { 42, -100 }, { 0, -104 }, { -66, 98 }, { 66, 98 } } do
 		tree(decoModel, at(v[1], 0, v[2], i * 47), 0.9 + (i * 7 % 5) * 0.12)
 	end
 	for i = 0, 9 do
@@ -360,11 +408,250 @@ function World.ArenaOrigin(slot: number): Vector3
 	return World.ArenaCenter + Vector3.new((slot - 1) * World.ArenaSpacing, 0, 0)
 end
 
+-- Shared shell: floor, a low wall with n segments, an invisible barrier and both arches.
+local function shell(m, origin, look)
+	local R, n = look.R or World.ArenaRadius, look.Segments or 28
+	disc(m, "Floor", R * 2 + 6, 0.8, origin, look.Floor, look.FloorMaterial or M.Slate)
+	disc(m, "FloorInner", R * 0.92, 0.8, origin * CFrame.new(0, 0.05, 0), look.Inner, look.FloorMaterial or M.Slate)
+	disc(m, "FloorSeal", R * 0.32, 0.8, origin * CFrame.new(0, 0.1, 0), look.Seal, look.SealMaterial or M.Slate)
+	local width = 2 * math.pi * (R + 2.5) / n + 0.6
+	for i = 0, n - 1 do
+		local cf = origin * CFrame.Angles(0, i / n * math.pi * 2, 0) * CFrame.new(0, 0, R + 2.5)
+		local h = (look.WallHeight or 7) + (i * 5 % 4) * (look.Uneven or 1.2)
+		part(m, "Wall", Vector3.new(width, h, look.WallDepth or 4), cf * CFrame.new(0, h / 2, 0), if i % 2 == 0 then look.Wall else look.Wall2, look.WallMaterial or M.Slate)
+		part(m, "Barrier", Vector3.new(width, 60, 1), cf * CFrame.new(0, 30, -1.8), STONE, nil, { Transparency = 1, CanQuery = false })
+		if look.Segment then
+			look.Segment(i, cf, R)
+		end
+	end
+	for _, side in { { z = R - 1, s = 1 }, { z = -R + 1, s = 1.5 } } do
+		for _, x in { -6, 6 } do
+			part(m, "ArchPillar", Vector3.new(3, 12, 3) * side.s, origin * CFrame.new(x * side.s, 6 * side.s, side.z), look.Arch, look.ArchMaterial or M.Slate)
+			part(m, "ArchFoot", Vector3.new(4, 1.6, 4) * side.s, origin * CFrame.new(x * side.s, 0.8 * side.s, side.z), look.Arch2, look.ArchMaterial or M.Slate)
+		end
+		part(m, "ArchTop", Vector3.new(18, 3, 3.4) * side.s, origin * CFrame.new(0, 13.2 * side.s, side.z), look.Arch2, look.ArchMaterial or M.Slate)
+		part(m, "ArchGem", Vector3.new(2, 2, 3.8) * side.s, origin * CFrame.new(0, 13.2 * side.s, side.z) * CFrame.Angles(0, 0, math.rad(45)), look.Glow, M.Neon, deco())
+	end
+	return R
+end
+local function torch(m, cf, color, height)
+	part(m, "Candle", Vector3.new(0.7, height, 0.7), cf * CFrame.new(0, height / 2, 0), C(236, 226, 204), M.SmoothPlastic, deco())
+	part(m, "Flame", Vector3.new(0.5, 0.9, 0.5), cf * CFrame.new(0, height + 0.5, 0) * CFrame.Angles(0, 0.8, 0), color, M.Neon, deco())
+end
+local function column(m, cf, height, a, b, material, broken)
+	part(m, "ColumnFoot", Vector3.new(4.4, 1.2, 4.4), cf * CFrame.new(0, 0.6, 0), b, material)
+	disc(m, "Column", 3, height, cf * CFrame.new(0, 1.2 + height / 2, 0), a, material)
+	if broken then
+		part(m, "ColumnEdge", Vector3.new(2.2, 1.6, 2), cf * CFrame.new(0.3, 1.6 + height, 0) * CFrame.Angles(0.3, 0.5, 0.35), a, material, deco())
+	else
+		part(m, "ColumnTop", Vector3.new(4.4, 1.2, 4.4), cf * CFrame.new(0, 1.8 + height, 0), b, material)
+	end
+end
+
+local THEMES = {}
+
+-- D: crypt with purple crystals, candles, sarcophagi, torn crown banners and a throne
+function THEMES.Crypt(m, origin)
+	local purple, bone = C(160, 80, 255), C(210, 200, 186)
+	part(m, "Under", Vector3.new(150, 6, 150), origin * CFrame.new(0, -3.3, 0), C(34, 30, 44), M.Slate)
+	local R = shell(m, origin, {
+		Floor = C(78, 74, 92), Inner = C(90, 84, 106), Seal = C(118, 66, 176), Wall = C(74, 68, 90), Wall2 = C(62, 58, 78), WallMaterial = M.Cobblestone, Uneven = 0.5, Arch = C(86, 80, 102), Arch2 = C(66, 60, 82), Glow = purple,
+		Segment = function(i, cf)
+			part(m, "Cave", Vector3.new(12, 20 + i % 3 * 3, 7), cf * CFrame.new(0, 10, 7), C(44, 40, 56), M.Cobblestone, { CanCollide = false })
+			if i % 4 == 1 then
+				crystal(m, cf * CFrame.new(0, 0.3, -3.6), 5.5, purple, true)
+			elseif i % 4 == 3 then
+				for k = -1, 1 do
+					torch(m, cf * CFrame.new(k * 1.3, 0.4, -3.2 - math.abs(k) * 0.4), C(255, 190, 110), 1.6 + (k + 2) * 0.6)
+				end
+			elseif i % 4 == 2 and i ~= 14 then -- banner with a broken crown
+				part(m, "Banner", Vector3.new(4.4, 8, 0.3), cf * CFrame.new(0, 11, 2.9), C(86, 40, 130), M.Fabric, deco())
+				for k = -1, 1 do
+					part(m, "Crown", Vector3.new(0.7, 1.6 - math.abs(k) * 0.3, 0.3), cf * CFrame.new(k * 0.9, 12, 2.6) * CFrame.Angles(0, 0, math.rad(k * 12)), GOLD, M.Metal, deco())
+				end
+				part(m, "Crown", Vector3.new(2.8, 0.6, 0.3), cf * CFrame.new(0, 11, 2.6), GOLD, M.Metal, deco())
+				local glow = part(m, "Lantern", Vector3.new(0.9, 1.2, 0.9), cf * CFrame.new(0, 8, -2.6), C(190, 120, 255), M.Neon, deco())
+				light(glow, C(180, 120, 255), 32, 1.5)
+			end
+		end,
+	})
+	for i = 1, 6 do -- sarcophagi on the edge
+		local cf = origin * CFrame.Angles(0, math.rad(i * 60 + 24), 0) * CFrame.new(0, 0, R - 4.5)
+		part(m, "Sarcophagus", Vector3.new(8, 2.4, 3.6), cf * CFrame.new(0, 1.4, 0), C(112, 106, 124), M.Slate)
+		part(m, "Lid", Vector3.new(8.4, 0.7, 4), cf * CFrame.new(if i % 2 == 0 then 0.9 else 0, 2.9, 0) * CFrame.Angles(0, if i % 2 == 0 then 0.14 else 0, 0), C(132, 124, 146), M.Slate)
+		part(m, "Mark", Vector3.new(3, 0.2, 0.7), cf * CFrame.new(0, 3.3, 0), purple, M.Neon, deco())
+	end
+	local throne = origin * CFrame.new(0, 0, -R + 6)
+	part(m, "ThroneStep", Vector3.new(12, 1, 7), throne * CFrame.new(0, 0.7, 0), C(66, 60, 82), M.Slate)
+	part(m, "ThroneSeat", Vector3.new(5, 2.4, 3.6), throne * CFrame.new(0, 2.3, -0.5), C(48, 42, 62), M.Slate)
+	part(m, "ThroneBack", Vector3.new(5, 9, 1), throne * CFrame.new(0, 6, -2), C(48, 42, 62), M.Slate)
+	for _, x in { -2, 0, 2 } do
+		part(m, "ThroneSpike", Vector3.new(0.9, 3 - math.abs(x) * 0.5, 0.9), throne * CFrame.new(x, 11.4, -2) * CFrame.Angles(0, math.rad(45), math.rad(-x * 5)), GOLD, M.Metal, deco())
+	end
+	part(m, "ThroneGem", Vector3.new(1.4, 1.4, 0.5), throne * CFrame.new(0, 8.6, -1.5) * CFrame.Angles(0, 0, math.rad(45)), purple, M.Neon, deco())
+	for i = 1, 9 do
+		part(m, "Bone", Vector3.new(0.4, 0.4, 1.8), origin * CFrame.Angles(0, i * 2.4, 0) * CFrame.new(0, 0.6, 30 + i % 4 * 2) * CFrame.Angles(0, i, 0), bone, nil, deco())
+	end
+end
+
+-- C: frozen temple with blue arches, icicles, cyan crystals, snow rim and an altar
+function THEMES.Ice(m, origin)
+	local cyan, snow, ice = C(90, 225, 255), C(240, 248, 255), C(160, 210, 245)
+	part(m, "Under", Vector3.new(160, 6, 160), origin * CFrame.new(0, -3.3, 0), snow, M.Snow)
+	local R = shell(m, origin, {
+		Floor = C(150, 190, 224), Inner = C(172, 210, 238), Seal = C(110, 200, 245), FloorMaterial = M.Ice, SealMaterial = M.Ice, Wall = C(128, 168, 212), Wall2 = C(112, 150, 198), Arch = C(146, 186, 226), Arch2 = C(112, 154, 206), Glow = cyan,
+		Segment = function(i, cf)
+			part(m, "SnowTop", Vector3.new(11.2, 1.1, 5), cf * CFrame.new(0, 7.6 + (i * 5 % 4) * 1.2, 0), snow, M.Snow, deco())
+			part(m, "SnowRim", Vector3.new(11, 1.2, 4), cf * CFrame.new(0, 0.5, -3) * CFrame.Angles(0.18, 0, 0), snow, M.Snow, deco())
+			part(m, "Peak", Vector3.new(13, 24 + i % 3 * 6, 9), cf * CFrame.new(0, 9, 12) * CFrame.Angles(0.1, 0, i % 2 * 0.06), C(190, 216, 242), M.Glacier, { CanCollide = false })
+			if i % 4 == 0 then
+				crystal(m, cf * CFrame.new(1, 0.3, -4), 6.5, cyan, true)
+			elseif i % 4 == 2 and i ~= 14 then -- temple arch with icicles
+				for _, x in { -4, 4 } do
+					part(m, "Pillar", Vector3.new(1.8, 15, 1.8), cf * CFrame.new(x, 7.5, -2.6), ice, M.Glacier, { CastShadow = true })
+				end
+				part(m, "Beam", Vector3.new(11, 2, 2.2), cf * CFrame.new(0, 15.6, -2.6), C(120, 164, 214), M.Glacier, deco({ CastShadow = true }))
+				for k = -2, 2 do
+					local h = 1.6 + (k * 3 + i) % 4 * 0.7
+					part(m, "Icicle", Vector3.new(0.6, h, 0.6), cf * CFrame.new(k * 1.5, 14.6 - h / 2, -2.6) * CFrame.Angles(0, math.rad(45), 0), C(206, 238, 255), M.Ice, deco({ Transparency = 0.15 }))
+				end
+				local lamp = part(m, "Lamp", Vector3.new(1.2, 1.2, 1.2), cf * CFrame.new(0, 10.4, -2.6) * CFrame.Angles(0.8, 0.8, 0), cyan, M.Neon, deco())
+				light(lamp, cyan, 34, 1.3)
+			end
+		end,
+	})
+	local altar = origin * CFrame.new(0, 0, -R + 6)
+	part(m, "AltarStep", Vector3.new(13, 1, 8), altar * CFrame.new(0, 0.7, 0), C(130, 170, 214), M.Glacier)
+	part(m, "Altar", Vector3.new(8, 2.6, 3.4), altar * CFrame.new(0, 2.4, 0), C(170, 208, 240), M.Ice)
+	crystal(m, altar * CFrame.new(0, 3.7, 0), 6, cyan, true)
+	for i = 1, 8 do -- snow piles
+		disc(m, "SnowPile", 5 + i % 3 * 2, 0.6, origin * CFrame.Angles(0, i * 0.8, 0) * CFrame.new(0, 0.3, 32 + i % 3 * 3), snow, M.Snow, deco())
+	end
+end
+
+-- B: volcano cave, lava behind low barriers, red crystals and a dragon arch
+function THEMES.Fire(m, origin)
+	local lava, black = C(255, 110, 30), C(48, 42, 46)
+	disc(m, "Lava", 190, 1, origin * CFrame.new(0, -3, 0), lava, M.Neon, { CanCollide = false })
+	disc(m, "Under", 96, 8, origin * CFrame.new(0, -4.5, 0), C(40, 34, 38), M.Basalt)
+	local R = shell(m, origin, {
+		Floor = C(74, 66, 70), Inner = C(86, 74, 76), Seal = C(190, 74, 34), SealMaterial = M.CrackedLava, FloorMaterial = M.Basalt, WallHeight = 3.4, Uneven = 0.5, WallDepth = 2.6, Wall = black, Wall2 = C(62, 52, 56), WallMaterial = M.Basalt, Arch = C(66, 54, 58), Arch2 = C(48, 40, 44), ArchMaterial = M.Basalt, Glow = lava,
+		Segment = function(i, cf)
+			part(m, "Cave", Vector3.new(20, 46 + i % 4 * 6, 10), cf * CFrame.new(0, 14, 44) * CFrame.Angles(0.08, 0, 0), C(58, 44, 46), M.Basalt, { CanCollide = false })
+			part(m, "Crack", Vector3.new(0.5, 0.2, 5 + i % 3 * 2), cf * CFrame.new(0, 0.5, -7 - i % 4 * 2) * CFrame.Angles(0, i * 1.3, 0), lava, M.Neon, deco())
+			if i % 4 == 0 then
+				crystal(m, cf * CFrame.new(0, 0.3, -3.2), 6, C(255, 60, 50), true)
+			elseif i % 4 == 2 then
+				part(m, "Rock", Vector3.new(7, 9 + i % 3 * 4, 6), cf * CFrame.new(3, 0, 16) * CFrame.Angles(0.2, i, 0.15), black, M.Basalt, { CanCollide = false })
+				local brazier = part(m, "Brazier", Vector3.new(2.4, 1, 2.4), cf * CFrame.new(0, 3.8, -0.2), C(80, 70, 74), M.Metal, deco())
+				local fire = part(m, "Fire", Vector3.new(1.4, 1.8, 1.4), cf * CFrame.new(0, 5, -0.2) * CFrame.Angles(0, 0.8, 0), lava, M.Neon, deco())
+				light(fire, C(255, 130, 60), 34, 1.7)
+				brazier.Parent = m
+			end
+		end,
+	})
+	local top = origin * CFrame.new(0, 21, -R + 1) -- dragon horns, eyes and teeth on the big arch
+	for _, s in { -1, 1 } do
+		part(m, "Horn", Vector3.new(2.6, 8, 2.6), top * CFrame.new(s * 11, 5, 0) * CFrame.Angles(0, 0, math.rad(-s * 28)), C(206, 120, 50), M.Basalt, deco({ CastShadow = true }))
+		part(m, "HornTip", Vector3.new(1.5, 6, 1.5), top * CFrame.new(s * 14, 10.6, 0) * CFrame.Angles(0, 0, math.rad(-s * 12)), C(240, 160, 70), M.Basalt, deco())
+		part(m, "Eye", Vector3.new(3, 1.2, 1), top * CFrame.new(s * 5.4, 0.4, 2.6) * CFrame.Angles(0, 0, math.rad(s * 18)), C(255, 200, 60), M.Neon, deco())
+		for k = 1, 3 do
+			part(m, "Tooth", Vector3.new(1, 2.4, 1), top * CFrame.new(s * k * 2.1, -4.4, 1.4) * CFrame.Angles(0, math.rad(45), 0), C(236, 222, 196), M.SmoothPlastic, deco())
+		end
+	end
+end
+
+-- A: floating marble arena above the clouds with a sun mosaic and broken columns
+function THEMES.Celestial(m, origin)
+	local marble, gold, sun = C(244, 238, 226), C(240, 190, 80), C(255, 214, 90)
+	disc(m, "Under", 92, 5, origin * CFrame.new(0, -2.9, 0), C(222, 212, 196), M.Marble)
+	disc(m, "Under", 70, 8, origin * CFrame.new(0, -8.5, 0), C(204, 192, 176), M.Marble)
+	disc(m, "Under", 40, 9, origin * CFrame.new(0, -16, 0), C(188, 176, 162), M.Marble)
+	disc(m, "GoldRim", 93, 0.9, origin * CFrame.new(0, -0.2, 0), gold, M.Metal)
+	local R = shell(m, origin, {
+		Floor = marble, Inner = C(232, 222, 204), Seal = sun, SealMaterial = M.SmoothPlastic, FloorMaterial = M.Marble, WallHeight = 2.2, Uneven = 0, WallDepth = 1.6, Wall = marble, Wall2 = C(232, 224, 210), WallMaterial = M.Marble, Arch = marble, Arch2 = gold, ArchMaterial = M.Marble, Glow = sun,
+		Segment = function(i, cf)
+			part(m, "GoldTrim", Vector3.new(11.2, 0.4, 2), cf * CFrame.new(0, 2.4, 0), gold, M.Metal, deco())
+			if i % 4 == 2 and i ~= 14 then
+				column(m, cf * CFrame.new(0, 0, -3.4), 8 + i * 7 % 9, marble, gold, M.Marble, i % 8 == 2)
+			elseif i % 4 == 0 then
+				part(m, "Star", Vector3.new(1.8, 1.8, 1.8), cf * CFrame.new(0, 6, 0) * CFrame.Angles(0.8, 0.8, 0), sun, M.Neon, deco())
+			end
+			local puff = cf * CFrame.new(i % 3 * 6, -14 - i % 4 * 4, 18 + i % 5 * 9)
+			part(m, "Cloud", Vector3.new(34, 11, 22), puff, C(255, 255, 255), M.SmoothPlastic, deco({ Shape = Enum.PartType.Ball, Size = Vector3.new(20, 20, 20) + Vector3.one * (i % 4 * 4), Transparency = 0.08 }))
+		end,
+	})
+	for i = 0, 15 do -- sun rays in the floor
+		part(m, "Ray", Vector3.new(if i % 2 == 0 then 2.2 else 1.2, 0.2, if i % 2 == 0 then 13 else 9), origin * CFrame.Angles(0, i * math.pi / 8, 0) * CFrame.new(0, 0.48, if i % 2 == 0 then 14 else 12), gold, M.Metal, deco())
+	end
+	for i = 1, 5 do -- floating pieces of the temple
+		local cf = origin * CFrame.Angles(0, i * 1.25 + 0.4, 0) * CFrame.new(0, 12 + i * 3, R + 22)
+		part(m, "Ruin", Vector3.new(10, 2, 6), cf * CFrame.Angles(0.1, i, 0.15), marble, M.Marble, deco())
+		disc(m, "Ruin", 2.6, 7, cf * CFrame.new(1, 4, 0) * CFrame.Angles(0.1, i, 0.15), marble, M.Marble, deco())
+	end
+	disc(m, "Sun", 40, 1, origin * CFrame.new(0, 46, -130) * CFrame.Angles(math.rad(90), 0, 0), C(255, 240, 180), M.Neon, deco())
+end
+
+-- S: floating obsidian fortress in space, broken gothic arches and a black hole behind
+function THEMES.Void(m, origin)
+	local violet, black = C(176, 80, 255), C(30, 24, 42)
+	disc(m, "Under", 94, 7, origin * CFrame.new(0, -3.9, 0), C(26, 20, 36), M.Slate)
+	disc(m, "Under", 66, 12, origin * CFrame.new(0, -13, 0), C(22, 18, 32), M.Slate)
+	disc(m, "Under", 34, 14, origin * CFrame.new(0, -25, 0), C(20, 16, 28), M.Slate)
+	local R = shell(m, origin, {
+		Floor = C(50, 42, 66), Inner = C(60, 50, 80), Seal = C(130, 60, 200), SealMaterial = M.Neon, WallHeight = 2.6, Uneven = 0.5, WallDepth = 2, Wall = black, Wall2 = C(42, 34, 58), Arch = C(44, 36, 60), Arch2 = black, Glow = violet,
+		Segment = function(i, cf)
+			part(m, "Rune", Vector3.new(4, 0.3, 0.5), cf * CFrame.new(0, 1.6, -1.1), violet, M.Neon, deco())
+			if i % 4 == 2 and i ~= 14 then -- broken gothic arch
+				for _, x in { -4.4, 4.4 } do
+					local h = if x > 0 and i % 8 == 2 then 9 else 17
+					part(m, "Pillar", Vector3.new(1.8, h, 1.8), cf * CFrame.new(x, h / 2, 1.4), C(44, 36, 60), M.Slate, { CastShadow = true })
+					if h > 10 then
+						part(m, "Pointed", Vector3.new(1.6, 8, 1.6), cf * CFrame.new(x * 0.52, 19.6, 1.4) * CFrame.Angles(0, 0, math.rad(if x > 0 then 42 else -42)), C(52, 42, 70), M.Slate, deco())
+					end
+				end
+				local lamp = part(m, "VoidFlame", Vector3.new(1.3, 2, 1.3), cf * CFrame.new(0, 5, -1.6) * CFrame.Angles(0, 0.8, 0), violet, M.Neon, deco())
+				light(lamp, violet, 34, 1.7)
+			elseif i % 4 == 0 then
+				part(m, "FloatCrystal", Vector3.new(2.4, 7, 2.4), cf * CFrame.new(0, 11 + i % 3 * 3, 8) * CFrame.Angles(0.3, i, 0.25), violet, M.Neon, deco())
+				part(m, "FloatRock", Vector3.new(7, 5, 6), cf * CFrame.new(3, 2 + i % 5 * 4, 24) * CFrame.Angles(i, i * 0.7, 0.4), C(38, 30, 52), M.Slate, deco())
+			end
+		end,
+	})
+	local hole = origin * CFrame.new(0, 52, -150)
+	part(m, "BlackHole", Vector3.new(56, 56, 56), hole, C(4, 2, 8), M.SmoothPlastic, deco({ Shape = Enum.PartType.Ball }))
+	disc(m, "Halo", 92, 0.6, hole * CFrame.Angles(math.rad(72), 0, math.rad(14)), violet, M.Neon, deco({ Transparency = 0.35 }))
+	disc(m, "Halo", 74, 0.8, hole * CFrame.Angles(math.rad(72), 0, math.rad(14)), C(255, 190, 255), M.Neon, deco({ Transparency = 0.25 }))
+	for i = 1, 40 do -- stars
+		local a, b = i * 2.4, (i * 7 % 40) / 40 * 1.3 - 0.15
+		part(m, "StarDot", Vector3.one * (0.8 + i % 3 * 0.4), origin * CFrame.Angles(0, a, 0) * CFrame.Angles(b, 0, 0) * CFrame.new(0, 0, -170), C(230, 210, 255), M.Neon, deco())
+	end
+	local seat = origin * CFrame.new(0, 0, -R + 6)
+	part(m, "Dais", Vector3.new(14, 1, 7), seat * CFrame.new(0, 0.7, 0), black, M.Slate)
+end
+
+-- World boss: a big crystal crater
+function THEMES.World(m, origin)
+	local cyan, violet = C(90, 220, 230), C(150, 120, 240)
+	part(m, "Under", Vector3.new(200, 6, 200), origin * CFrame.new(0, -3.3, 0), C(66, 74, 96), M.Slate)
+	shell(m, origin, {
+		R = 58, Segments = 34, Floor = C(104, 116, 142), Inner = C(120, 134, 160), Seal = C(90, 190, 210), SealMaterial = M.Glass, Wall = C(84, 92, 118), Wall2 = C(72, 80, 106), Arch = C(110, 120, 148), Arch2 = C(84, 92, 120), Glow = cyan,
+		Segment = function(i, cf)
+			part(m, "Cliff", Vector3.new(14, 20 + i % 4 * 5, 9), cf * CFrame.new(0, 8, 11) * CFrame.Angles(0.08, 0, 0), C(62, 68, 92), M.Slate, { CanCollide = false })
+			if i % 3 == 0 then
+				crystal(m, cf * CFrame.new(0, 0.3, -4), 6 + i % 4 * 2, if i % 2 == 0 then cyan else violet, true)
+			elseif i % 6 == 1 then
+				crystal(m, cf * CFrame.new(0, 12, 6), 14, if i % 4 == 1 then violet else cyan, true)
+			elseif i % 6 == 4 then
+				local lamp = part(m, "Lamp", Vector3.new(1.4, 1.8, 1.4), cf * CFrame.new(0, 9.4, -1) * CFrame.Angles(0, 0.8, 0), cyan, M.Neon, deco())
+				light(lamp, cyan, 40, 1.4)
+			end
+		end,
+	})
+end
+
 -- E: The Forgotten Mine. Round, open, low stone walls; players enter at +Z, boss arch at -Z.
-function World.BuildArenaE(slot: number): Model
-	local origin = CFrame.new(World.ArenaOrigin(slot))
-	local m = Instance.new("Model")
-	m.Name = "Arena" .. slot
+function THEMES.Mine(m, origin)
 	local R = World.ArenaRadius
 	part(m, "Under", Vector3.new(150, 6, 150), origin * CFrame.new(0, -3.3, 0), C(62, 54, 54), M.Slate)
 	disc(m, "Floor", R * 2 + 6, 0.8, origin, C(122, 110, 100), M.Slate)
@@ -418,9 +705,30 @@ function World.BuildArenaE(slot: number): Model
 			end
 		end
 	end
-	local entry = part(m, "Entry", Vector3.new(4, 1, 4), origin * CFrame.new(0, 3.5, R - 10), STONE, nil, deco({ Transparency = 1 }))
-	entry.Parent = m
+end
+
+-- theme: Mine, Crypt, Ice, Fire, Celestial, Void or World
+function World.BuildArena(theme: string, slot: number): Model
+	local m = Instance.new("Model")
+	m.Name = "Arena" .. slot
+	THEMES[theme](m, CFrame.new(World.ArenaOrigin(slot)))
 	return m
+end
+
+-- extra decoration of the Farm Decorations pass
+function World.DecorateFarm(plot: Model)
+	local decor = model(plot, "Decor")
+	local base = plot.PrimaryPart.CFrame
+	for _, at in { { -18, -18 }, { 18, -18 }, { -18, 4 }, { 18, 4 } } do
+		lantern(decor, base * CFrame.new(at[1], 0.3, at[2]), true)
+	end
+	for i = 0, 7 do
+		local bed = base * CFrame.new(if i % 2 == 0 then -5 else 5, 0.5, -18 + math.floor(i / 2) * 6)
+		part(decor, "Bed", Vector3.new(2, 0.5, 3), bed, DARKWOOD, M.Wood, deco())
+		for k = -1, 1 do
+			part(decor, "Flower", Vector3.new(0.7, 0.9, 0.7), bed * CFrame.new(0, 0.6, k * 0.9) * CFrame.Angles(0, k, 0), if (i + k) % 2 == 0 then C(255, 130, 170) else C(255, 214, 90), M.SmoothPlastic, deco())
+		end
+	end
 end
 
 return World

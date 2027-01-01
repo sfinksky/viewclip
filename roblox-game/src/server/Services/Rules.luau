@@ -8,6 +8,9 @@ local Gems = require(Shared.Config.Gems)
 local Pets = require(Shared.Config.Pets)
 local Dungeons = require(Shared.Config.Dungeons)
 local Text = require(Shared.Config.Text)
+local Weather = require(Shared.Config.Weather)
+local Stock = require(Shared.Config.Stock)
+local Quests = require(Shared.Config.Quests)
 local Formulas = require(Shared.Util.Formulas)
 
 local E = Text.Error
@@ -22,14 +25,25 @@ function Rules.NewProfile(now: number): Profile
 		Gems = {}, -- gemId -> amount
 		Gear = { g1 = { Kind = "Sword", Gem = "wooden", Plus = 0 } },
 		Equipped = { Weapon = "g1" }, -- slot -> gear key
-		Pets = {}, -- key -> { Pet }
+		Pets = {}, -- key -> { Pet, Size?, Mutation?, Unlocked? }
 		Eggs = {}, -- key -> { Egg, Start? } (Start = incubating since)
 		NextKey = 2,
 		Farm = { Slots = Balance.StartFarmSlots, Placed = {}, LastAccrual = now, Pending = 0 },
-		Index = { Gems = {}, Pets = {} },
+		Incubators = Balance.StartIncubators,
+		Reserved = {}, -- eggId -> time from which it can be bought
+		Index = { Gems = {}, Pets = {}, Mutations = {}, Sizes = {} },
+		Mastery = {}, -- gemId (weapon family) -> points
+		Counters = {}, -- lifetime numbers for quests
+		Quests = {}, -- questId -> true (reward taken)
+		Titles = {}, -- title -> true
+		Title = "",
+		Weather = { Goal = "Rain", Progress = {}, Tokens = {} },
+		Loadouts = {}, -- "1".."5" -> { Name, Equipped }
+		Entitlements = {}, -- game passes confirmed by Roblox
+		Once = {}, -- one-time gifts already given
 		Progress = { HighestRank = "", Clears = {} },
 		Tutorial = { Step = 1, Done = false, Flags = {}, FirstClear = false },
-		Settings = { ReducedEffects = false },
+		Settings = { ReducedEffects = false, Sound = true },
 	}
 end
 
@@ -47,9 +61,12 @@ function Rules.Normalize(saved: Profile, now: number): Profile
 	fill(saved, Rules.NewProfile(now))
 	saved.SchemaVersion = Balance.SchemaVersion
 	for slot, key in table.clone(saved.Equipped) do
-		if not saved.Gear[key] then
+		if slot ~= "Companion" and not saved.Gear[key] then
 			saved.Equipped[slot] = nil
 		end
+	end
+	if saved.Equipped.Companion and not saved.Pets[saved.Equipped.Companion] then
+		saved.Equipped.Companion = nil
 	end
 	return saved
 end
@@ -83,17 +100,28 @@ function Rules.SkipTutorial(p: Profile): (boolean, string?)
 	p.Tutorial.Done = true
 	return true, nil
 end
+-- shows the steps again; the first-clear gift stays used
+function Rules.ReplayTutorial(p: Profile): (boolean, string?)
+	p.Tutorial.Step = 1
+	p.Tutorial.Done = false
+	p.Tutorial.Flags = {}
+	return true, nil
+end
+function Rules.Count(p: Profile, name: string, amount: number?)
+	p.Counters[name] = (p.Counters[name] or 0) + (amount or 1)
+end
 
 -------------------------------------------------------------- farm ledger
-function Rules.GoldPerSecond(p: Profile): number
+-- without paid boosts: also used for the leaderboard
+function Rules.BaseRate(p: Profile): number
 	local sum = 0
 	for _, key in p.Farm.Placed do
-		local pet = p.Pets[key] and Pets.ById[p.Pets[key].Pet]
-		if pet then
-			sum += pet.GoldPerSecond
-		end
+		sum += Formulas.PetRate(p.Pets[key])
 	end
 	return sum
+end
+function Rules.GoldPerSecond(p: Profile): number
+	return Rules.BaseRate(p) * (if p.Entitlements.DoubleMoney then 2 else 1)
 end
 -- Books the time since the last call. Must run BEFORE anything changes the rate.
 function Rules.Accrue(p: Profile, now: number)
@@ -156,13 +184,24 @@ function Rules.AddGem(p: Profile, gemId: string, amount: number)
 	p.Gems[gemId] = (p.Gems[gemId] or 0) + amount
 	p.Index.Gems[gemId] = true
 end
-function Rules.RollGem(dungeon: any, random: () -> number): string
+local function rollRarity(dungeon: any, random: () -> number): string
 	local roll, rarity = random(), dungeon.Loot[1][1]
 	for _, entry in dungeon.Loot do
 		rarity = entry[1]
 		roll -= entry[2]
 		if roll < 0 then
 			break
+		end
+	end
+	return rarity
+end
+-- Luck (1 to 2, only from free quests) is the chance to roll twice and keep the better rarity.
+function Rules.RollGem(dungeon: any, random: () -> number, luck: number?): string
+	local rarity = rollRarity(dungeon, random)
+	if luck and luck > 1 and random() < luck - 1 then
+		local second = rollRarity(dungeon, random)
+		if Balance.GemValue[second] > Balance.GemValue[rarity] then
+			rarity = second
 		end
 	end
 	local pool = Gems.ByRarity[rarity]
@@ -225,6 +264,7 @@ function Rules.Craft(p: Profile, kind: unknown, gemId: unknown, confirmed: unkno
 	for _, each in kinds do
 		p.Gear[newKey(p, "g")] = { Kind = each, Gem = gem.Id, Plus = 0 }
 	end
+	Rules.Count(p, "Crafted")
 	if armor then
 		Rules.Tutorial(p, "CraftArmor")
 	end
@@ -267,6 +307,42 @@ function Rules.Unequip(p: Profile, slot: unknown): (boolean, string?)
 	return true, nil
 end
 
+local function loadoutKey(p: Profile, slot: unknown): string?
+	if type(slot) ~= "number" or slot % 1 ~= 0 or slot < 1 or slot > Formulas.LoadoutSlots(p) then
+		return nil
+	end
+	return tostring(slot)
+end
+local LOADOUT_SLOTS = { "Weapon", "Helmet", "Chest", "Legs", "Boots" }
+function Rules.SaveLoadout(p: Profile, slot: unknown): (boolean, string?)
+	local key = loadoutKey(p, slot)
+	if not key then
+		return false, E.Invalid
+	end
+	local equipped = {}
+	for _, name in LOADOUT_SLOTS do
+		equipped[name] = p.Equipped[name]
+	end
+	p.Loadouts[key] = { Name = "Preset " .. key, Equipped = equipped }
+	return true, "Preset saved"
+end
+function Rules.UseLoadout(p: Profile, slot: unknown): (boolean, string?)
+	local key = loadoutKey(p, slot)
+	local loadout = key and p.Loadouts[key]
+	if not loadout then
+		return false, E.Invalid
+	end
+	for _, name in LOADOUT_SLOTS do
+		local gear = loadout.Equipped[name]
+		if gear and p.Gear[gear] then -- only things that are still owned
+			p.Equipped[name] = gear
+		elseif name ~= "Weapon" then
+			p.Equipped[name] = nil
+		end
+	end
+	return true, "Preset equipped"
+end
+
 -------------------------------------------------------------- eggs and pets
 local function fillIncubators(p: Profile, now: number)
 	local busy, waiting = 0, {}
@@ -282,7 +358,7 @@ local function fillIncubators(p: Profile, now: number)
 		return x < y
 	end)
 	for _, key in waiting do
-		if busy >= Balance.StartIncubators then
+		if busy >= Formulas.Incubators(p) then
 			break
 		end
 		p.Eggs[key].Start = now
@@ -291,19 +367,55 @@ local function fillIncubators(p: Profile, now: number)
 end
 function Rules.BuyEgg(p: Profile, eggId: unknown, now: number): (boolean, string?)
 	local pet = if type(eggId) == "string" then Pets.ByEgg[eggId] else nil
-	if not pet or not Balance.ShopRarities[pet.Rarity] then
+	if not pet then
+		return false, E.Invalid
+	end
+	local reserved = p.Reserved[pet.EggId]
+	if not Stock.Has(pet.EggId, now) and not (reserved and now >= reserved) then
 		return false, E.NotForSale
+	elseif p.Level < Balance.EggLevel[pet.Rarity] then
+		return false, E.EggLevel
 	elseif p.Gold < pet.Price then
 		return false, E.Gold
 	elseif count(p.Eggs) >= Balance.MaxEggs then
 		return false, E.BagFull
 	end
 	p.Gold -= pet.Price
+	p.Reserved[pet.EggId] = nil
 	p.Eggs[newKey(p, "e")] = { Egg = pet.EggId }
 	fillIncubators(p, now)
 	Rules.Tutorial(p, "BuyEgg")
 	return true, `Bought {pet.Name} Egg`
 end
+-- Free: the egg can be bought from its next turn in the shop on, for as long as you like.
+function Rules.ReserveEgg(p: Profile, eggId: unknown, now: number): (boolean, string?)
+	local pet = if type(eggId) == "string" then Pets.ByEgg[eggId] else nil
+	if not pet then
+		return false, E.Invalid
+	elseif p.Reserved[pet.EggId] then
+		p.Reserved[pet.EggId] = nil
+		return true, "Reservation removed"
+	elseif p.Level < Balance.EggLevel[pet.Rarity] then
+		return false, E.EggLevel
+	elseif count(p.Reserved) >= Balance.MaxReserved then
+		return false, E.Reserved
+	end
+	p.Reserved[pet.EggId] = Stock.NextTime(pet.EggId, now)
+	return true, `{pet.Name} Egg is reserved for you`
+end
+function Rules.BuyIncubator(p: Profile, now: number): (boolean, string?)
+	local price = Balance.IncubatorPrice[p.Incubators + 1]
+	if not price then
+		return false, E.Invalid
+	elseif p.Gold < price then
+		return false, E.Gold
+	end
+	p.Gold -= price
+	p.Incubators += 1
+	fillIncubators(p, now)
+	return true, "New incubator unlocked!"
+end
+Rules.FillIncubators = fillIncubators
 function Rules.ClaimEgg(p: Profile, key: unknown, now: number): (boolean, string?)
 	local egg = if type(key) == "string" then p.Eggs[key] else nil
 	local pet = egg and Pets.ByEgg[egg.Egg]
@@ -317,6 +429,7 @@ function Rules.ClaimEgg(p: Profile, key: unknown, now: number): (boolean, string
 	p.Eggs[key :: string] = nil
 	p.Pets[newKey(p, "p")] = { Pet = pet.Id }
 	p.Index.Pets[pet.Id] = true
+	Rules.Count(p, "Hatched")
 	fillIncubators(p, now)
 	Rules.Tutorial(p, "ClaimPet")
 	return true, `{pet.Name} hatched!`
@@ -324,7 +437,7 @@ end
 function Rules.PlacePet(p: Profile, key: unknown, now: number): (boolean, string?)
 	if type(key) ~= "string" or not p.Pets[key] or table.find(p.Farm.Placed, key) then
 		return false, E.NotOwned
-	elseif #p.Farm.Placed >= p.Farm.Slots then
+	elseif #p.Farm.Placed >= Formulas.FarmSlots(p) then
 		return false, E.FarmFull
 	end
 	Rules.Accrue(p, now)
@@ -342,19 +455,167 @@ function Rules.RemovePet(p: Profile, key: unknown, now: number): (boolean, strin
 	return true, nil
 end
 
+function Rules.SetCompanion(p: Profile, key: unknown): (boolean, string?)
+	if key == nil or key == p.Equipped.Companion then
+		p.Equipped.Companion = nil
+		return true, nil
+	elseif type(key) ~= "string" or not p.Pets[key] then
+		return false, E.NotOwned
+	end
+	p.Equipped.Companion = key
+	return true, nil
+end
+-- Giant and Titan are only bigger, not richer. A bought size can be switched freely.
+function Rules.SetSize(p: Profile, key: unknown, size: unknown): (boolean, string?)
+	local pet = if type(key) == "string" then p.Pets[key] else nil
+	if not pet then
+		return false, E.NotOwned
+	elseif type(size) ~= "string" or not Balance.SizeScale[size] then
+		return false, E.Invalid
+	end
+	pet.Sizes = pet.Sizes or {}
+	if size ~= "Normal" and not pet.Sizes[size] then
+		local price = Formulas.SizePrice(pet.Pet, size)
+		if p.Gold < price then
+			return false, E.Gold
+		end
+		p.Gold -= price
+		pet.Sizes[size] = true
+		p.Index.Sizes[size] = true
+	end
+	pet.Size = if size == "Normal" then nil else size
+	return true, nil
+end
+
+-------------------------------------------------------------- weather tasks and mutations
+function Rules.SetWeatherGoal(p: Profile, id: unknown): (boolean, string?)
+	if type(id) ~= "string" or not Weather.ById[id] then
+		return false, E.Invalid
+	end
+	p.Weather.Goal = id -- the progress of every task is kept
+	return true, nil
+end
+function Rules.WeatherProgress(p: Profile, now: number): string?
+	local goal = Weather.ById[p.Weather.Goal]
+	local progress = (p.Weather.Progress[goal.Id] or 0) + (if Weather.At(now) == goal.Id then Weather.MatchBonus else 1)
+	if progress >= goal.Clears then
+		p.Weather.Tokens[goal.Id] = (p.Weather.Tokens[goal.Id] or 0) + 1
+		p.Weather.Progress[goal.Id] = progress - goal.Clears
+		return goal.Mutation
+	end
+	p.Weather.Progress[goal.Id] = progress
+	return nil
+end
+-- Uses a finished task on a pet of your choice. Mutations a pet already knows are free to switch.
+function Rules.Mutate(p: Profile, key: unknown, mutation: unknown, now: number): (boolean, string?)
+	local pet = if type(key) == "string" then p.Pets[key] else nil
+	local kind = if type(mutation) == "string" then Weather.ByMutation[mutation] else nil
+	if not pet then
+		return false, E.NotOwned
+	elseif not kind then
+		return false, E.Invalid
+	end
+	pet.Unlocked = pet.Unlocked or {}
+	if not pet.Unlocked[kind.Mutation] then
+		local tokens = p.Weather.Tokens[kind.Id] or 0
+		if tokens < 1 then
+			return false, E.NoToken
+		end
+		p.Weather.Tokens[kind.Id] = tokens - 1
+		pet.Unlocked[kind.Mutation] = true
+		p.Index.Mutations[kind.Mutation] = true
+	end
+	Rules.Accrue(p, now) -- old rate until now
+	pet.Mutation = kind.Mutation
+	return true, `{Pets.ById[pet.Pet].Name} is now {kind.Mutation}!`
+end
+
+-------------------------------------------------------------- quests and titles
+function Rules.ClaimQuest(p: Profile, id: unknown): (boolean, string?)
+	local quest = if type(id) == "string" then Quests.ById[id] else nil
+	if not quest or p.Quests[quest.Id] then
+		return false, E.Invalid
+	elseif quest.Value(p) < quest.Need then
+		return false, E.QuestOpen
+	end
+	p.Quests[quest.Id] = true
+	p.Gold += quest.Gold
+	if quest.Title then
+		p.Titles[quest.Title] = true
+	end
+	return true, `+{Formulas.Comma(quest.Gold)} gold{if quest.Title then ` and the title "{quest.Title}"` else ""}`
+end
+function Rules.SetTitle(p: Profile, title: unknown): (boolean, string?)
+	if title ~= "" and (type(title) ~= "string" or not (p.Titles[title] or title == "VIP" and p.Entitlements.Vip)) then
+		return false, E.NotOwned
+	end
+	p.Title = title
+	return true, nil
+end
+function Rules.SetSetting(p: Profile, name: unknown, value: unknown): (boolean, string?)
+	if (name ~= "ReducedEffects" and name ~= "Sound") or type(value) ~= "boolean" then
+		return false, E.Invalid
+	end
+	p.Settings[name :: string] = value
+	return true, nil
+end
+
+-------------------------------------------------------------- game passes
+-- owned: { [key] = true } exactly as confirmed by Roblox. Returns true if something changed.
+function Rules.SetEntitlements(p: Profile, owned: { [string]: boolean }, now: number): boolean
+	Rules.Accrue(p, now) -- earlier time still counts with the earlier rate
+	local before, after = p.Entitlements, {}
+	local different = false
+	for key in owned do
+		after[key] = true
+		different = different or not before[key]
+	end
+	for key in before do
+		different = different or not after[key]
+	end
+	p.Entitlements = after
+	if after.StarterPack and not p.Once.StarterPack then
+		p.Once.StarterPack = true
+		for _, kind in { "Sword", "Helmet", "Chest", "Legs", "Boots" } do
+			p.Gear[newKey(p, "g")] = { Kind = kind, Gem = "common_jade", Plus = 0 }
+		end
+	end
+	fillIncubators(p, now)
+	return different
+end
+
 -------------------------------------------------------------- dungeon end
-function Rules.CompleteDungeon(p: Profile, rank: string): (number, number, number)
+function Rules.AddKill(p: Profile, gemId: string?, wave: number)
+	Rules.Count(p, "Kills")
+	if gemId then
+		p.Mastery[gemId] = (p.Mastery[gemId] or 0) + (Balance.MasteryPoints[wave] or 1)
+	end
+end
+export type RunEnd = { Gold: number, Xp: number, Levels: number, Secret: string?, Mutation: string? }
+function Rules.CompleteDungeon(p: Profile, rank: string, now: number, random: () -> number, hard: boolean?, friend: boolean?): RunEnd
 	local dungeon = Dungeons.ByRank[rank]
-	p.Gold += dungeon.Gold
-	local levels = Rules.AddXp(p, dungeon.Xp)
+	local factor = if hard then Balance.Hard.Reward else 1
+	local gold = math.floor(dungeon.Gold * factor * (if p.Entitlements.DoubleMoney then 2 else 1))
+	local xp = math.floor(dungeon.Xp * factor * (if friend then 1 + Balance.FriendXp else 1))
+	p.Gold += gold
+	local levels = Rules.AddXp(p, xp)
 	p.Progress.Clears[rank] = (p.Progress.Clears[rank] or 0) + 1
-	local order = "EDCBAS"
-	local old = if p.Progress.HighestRank == "" then 0 else string.find(order, p.Progress.HighestRank) :: number
-	if string.find(order, rank) :: number > old then
+	Rules.Count(p, "Runs")
+	if hard then
+		Rules.Count(p, "HardRuns")
+	end
+	local old = if p.Progress.HighestRank == "" then 0 else string.find(Dungeons.Order, p.Progress.HighestRank) :: number
+	if string.find(Dungeons.Order, rank) :: number > old then
 		p.Progress.HighestRank = rank
 	end
+	local secret = nil
+	if rank == "S" and random() < Balance.SecretChance then -- at most one, not changed by luck
+		local pool = Gems.ByRarity.Secret
+		secret = pool[math.min(#pool, math.floor(random() * #pool) + 1)].Id
+		Rules.AddGem(p, secret :: string, 1)
+	end
 	Rules.Tutorial(p, "ClearDungeon")
-	return dungeon.Gold, dungeon.Xp, levels
+	return { Gold = gold, Xp = xp, Levels = levels, Secret = secret, Mutation = Rules.WeatherProgress(p, now) }
 end
 
 return Rules

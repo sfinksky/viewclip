@@ -2,7 +2,7 @@
 -- All numbers of the game in one place. "TEST" marks starting values that playtests may change.
 local Balance = {}
 
-Balance.SchemaVersion = 1
+Balance.SchemaVersion = 2
 Balance.MaxPlayers = 8
 Balance.RarityOrder = { "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythical", "Secret", "Eternal" }
 Balance.RarityColor = {
@@ -59,10 +59,38 @@ Balance.NightHatchFactor = 5
 Balance.StartFarmSlots = 2
 Balance.FarmSlotPrice = { [3] = 2500, [4] = 25000, [5] = 150000 } :: { [number]: number } -- TEST
 Balance.StartIncubators = 1
+Balance.IncubatorPrice = { [2] = 10000, [3] = 100000 } :: { [number]: number } -- TEST
+Balance.EggLevel = { Common = 1, Uncommon = 10, Rare = 25, Epic = 40, Legendary = 60, Mythical = 70, Secret = 80, Eternal = 95 } :: { [string]: number } -- TEST
+Balance.MaxReserved = 3
+-- Size is only looks: a fixed price, no better income.
+Balance.Sizes = { "Normal", "Giant", "Titan" }
+Balance.SizeScale = { Normal = 1, Giant = 1.45, Titan = 2 } :: { [string]: number }
+Balance.SizePrice = { Giant = 2, Titan = 5 } :: { [string]: number } -- TEST: times the egg price ...
+Balance.SizeMinPrice = { Giant = 5000, Titan = 25000 } :: { [string]: number } -- ... but at least this
 Balance.MaxEggs = 30
 Balance.MaxPets = 200
 Balance.MaxGear = 400
--- M1 sells the eight Common eggs. The rotating shop with all 45 eggs follows in M2.
-Balance.ShopRarities = { Common = true } :: { [string]: boolean }
+
+-- Parties and harder runs (TEST)
+Balance.MaxParty = 3
+Balance.PartyHealth = { 1, 1.65, 2.3 }
+Balance.PartyDamage = { 1, 1.1, 1.2 }
+Balance.FriendXp = 0.1
+Balance.Hard = { Health = 1.6, Damage = 1.35, Reward = 1.5 }
+Balance.SecretChance = 0.02 -- once per completed S run, never changed by luck or purchases
+Balance.LuckPerQuest = 0.02 -- free luck for normal gems, from finished quests
+Balance.MaxLuck = 2
+
+-- Weapon mastery: defeating enemies with a weapon family (TEST)
+Balance.MaxMastery = 10
+Balance.MasteryBonus = 0.01
+Balance.MasteryStep = 15 -- level n needs 15 * n * n points
+Balance.MasteryPoints = { 1, 2, 8 } -- per enemy of wave 1, 2 and boss
+
+Balance.Loadouts = 2
+Balance.ExtraLoadouts = 3
+
+-- World boss (TEST): every hit counts the same, so all levels can help
+Balance.WorldBoss = { HitsPerPlayer = 90, MinHits = 10, Gold = 400, Xp = 200, DamageShare = 0.14, StaffHit = 1.3 }
 
 return Balance

@@ -2,6 +2,7 @@
 -- Small UI kit: wood frame, parchment window, large buttons. Scales for phones.
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
+local Icon = require(script.Parent:WaitForChild("Icon"))
 local Ui = {}
 local C = Color3.fromRGB
 Ui.Wood, Ui.DarkWood, Ui.Gold, Ui.Paper, Ui.Ink = C(110, 70, 44), C(62, 40, 30), C(232, 180, 76), C(246, 230, 196), C(66, 42, 30)
@@ -71,6 +72,7 @@ function Ui.Text(props)
 	props.TextWrapped = if props.TextWrapped == nil then true else props.TextWrapped
 	return Ui.New("TextLabel", props, if outline then { Ui.Stroke(C(30, 20, 16), 2, true) } else nil)
 end
+Ui.OnClick = function() end -- set by Main: click sound
 function Ui.Button(props, callback)
 	props.Font = Enum.Font.FredokaOne
 	props.TextColor3 = props.TextColor3 or Color3.new(1, 1, 1)
@@ -80,7 +82,10 @@ function Ui.Button(props, callback)
 	props.AutoButtonColor = true
 	local button = Ui.New("TextButton", props, { Ui.Corner(10), Ui.Stroke(Ui.DarkWood, 2) })
 	if callback then
-		button.Activated:Connect(callback)
+		button.Activated:Connect(function()
+			Ui.OnClick()
+			callback()
+		end)
 	end
 	return button
 end
@@ -122,6 +127,36 @@ local list = Ui.New("ScrollingFrame", { Parent = paper, Position = UDim2.fromOff
 	Ui.New("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }),
 	Ui.New("UIPadding", { PaddingRight = UDim.new(0, 14), PaddingLeft = UDim.new(0, 2), PaddingTop = UDim.new(0, 2) }),
 })
+-- search, rarity and order; shown by lists that ask for it
+local filterBar = Ui.New("Frame", { Name = "FilterBar", Parent = paper, Visible = false, Position = UDim2.fromOffset(10, 34), Size = UDim2.new(1, -20, 0, 34), BackgroundTransparency = 1, ZIndex = 12 })
+local search = Ui.New("TextBox", { Parent = filterBar, Size = UDim2.new(1, -300, 1, 0), Text = "", PlaceholderText = "Search...", ClearTextOnFocus = false, Font = Enum.Font.GothamMedium, TextSize = 16, TextColor3 = Ui.Ink, BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 13 }, { Ui.Corner(8), Ui.Stroke(C(196, 160, 110), 1) })
+local RARITIES = { "All", "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythical", "Secret", "Eternal" }
+local filter = { Rarity = 1, Name = false }
+local rarityButton = Ui.Button({ Parent = filterBar, Position = UDim2.new(1, -292, 0, 0), Size = UDim2.fromOffset(160, 34), TextSize = 15, BackgroundColor3 = Ui.Blue, Text = "Rarity: All", ZIndex = 13 }, function()
+	filter.Rarity = filter.Rarity % #RARITIES + 1
+	Ui.Refresh()
+end)
+local orderButton = Ui.Button({ Parent = filterBar, Position = UDim2.new(1, -126, 0, 0), Size = UDim2.fromOffset(126, 34), TextSize = 15, BackgroundColor3 = Ui.Blue, Text = "Best first", ZIndex = 13 }, function()
+	filter.Name = not filter.Name
+	Ui.Refresh()
+end)
+search.FocusLost:Connect(function()
+	Ui.Refresh()
+end)
+local function filtered(rows)
+	local result, word, rarity = {}, string.lower(search.Text), RARITIES[filter.Rarity]
+	for _, row in rows do
+		if (rarity == "All" or row.Rarity == rarity) and (word == "" or string.find(string.lower(row.Title), word, 1, true)) then
+			table.insert(result, row)
+		end
+	end
+	if filter.Name then
+		table.sort(result, function(a, b)
+			return a.Title < b.Title
+		end)
+	end
+	return result
+end
 Ui.Window = window
 Ui.Open = nil -- { Title, Tabs, Tab, Draw }
 
@@ -146,19 +181,31 @@ function Ui.Refresh()
 	for _, name in open.Tabs do
 		Ui.Button({ Parent = tabs, Text = name, TextSize = 16, Size = UDim2.new(1 / #open.Tabs, -6, 1, 0), BackgroundColor3 = if name == open.Tab then Ui.Gold else Ui.DarkWood, TextColor3 = if name == open.Tab then Ui.Ink else Color3.new(1, 1, 1), ZIndex = 12 }, function()
 			open.Tab = name
+			search.Text = ""
+			filter.Rarity = 1
 			list.CanvasPosition = Vector2.zero
 			Ui.Refresh()
 		end)
 	end
 	local view = open.Draw(open.Tab)
 	head.Text = view.Head or ""
+	filterBar.Visible = view.Filter == true
+	list.Position = UDim2.fromOffset(8, if view.Filter then 74 else 36)
+	list.Size = UDim2.new(1, -16, 1, if view.Filter then -80 else -42)
+	rarityButton.Text = "Rarity: " .. RARITIES[filter.Rarity]
+	orderButton.Text = if filter.Name then "A - Z" else "Best first"
+	local nothing = #view.Rows == 0
+	if view.Filter then
+		view.Rows = filtered(view.Rows)
+	end
+	Icon.Collect()
 	for _, child in list:GetChildren() do
 		if child:IsA("Frame") then
 			child:Destroy()
 		end
 	end
 	if #view.Rows == 0 then
-		table.insert(view.Rows, { Title = view.Empty or "Nothing here yet.", Sub = "" })
+		table.insert(view.Rows, { Title = if nothing then view.Empty or "Nothing here yet." else "Nothing matches your search.", Sub = "" })
 	end
 	for i, row in view.Rows do
 		local buttons = row.Buttons or {}
@@ -171,7 +218,9 @@ function Ui.Refresh()
 			width += w + 6
 		end
 		local left = 12
-		if row.Color then
+		if row.Icon and Icon.Put(row.Icon, row.IconSlot, frame, UDim2.fromOffset(5, 3), UDim2.fromOffset(56, 56), 13) then
+			left = 66
+		elseif row.Color then
 			Ui.Frame({ Parent = frame, Position = UDim2.fromOffset(18, 17), Size = UDim2.fromOffset(28, 28), Rotation = 45, BackgroundColor3 = row.Color, ZIndex = 13 }, { Ui.Corner(5), Ui.Stroke(Ui.Ink, 2) })
 			left = 66
 		end
@@ -187,6 +236,8 @@ function Ui.Refresh()
 	window.Visible = true
 end
 function Ui.Show(name, tabNames, draw, tab)
+	search.Text = ""
+	filter.Rarity = 1
 	Ui.Open = { Title = name, Tabs = tabNames, Tab = tab or tabNames[1], Draw = draw }
 	list.CanvasPosition = Vector2.zero
 	Ui.Refresh()

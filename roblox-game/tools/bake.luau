@@ -23,11 +23,15 @@ camera.CFrame = roblox.CFrame.lookAt(roblox.Vector3.new(0, 75, 175), roblox.Vect
 fs.writeFile(output, roblox.serializePlace(game, string.sub(output, -1) == "x"))
 if json then
 	local out = {}
-	for name, model in { Hub = hub, Arena = World.BuildArenaE(1) } do
+	local models = { Hub = hub }
+	for _, theme in { "Mine", "Crypt", "Ice", "Fire", "Celestial", "Void", "World" } do
+		models[theme] = World.BuildArena(theme, 1)
+	end
+	for name, model in models do
 		local list = {}
 		for _, d in model:GetDescendants() do
 			if d:IsA("BasePart") and d.Transparency < 0.9 then
-				local shape = if d:IsA("WedgePart") then "Wedge" elseif d:IsA("Part") then d.Shape.Name else "Block"
+				local shape = if d:IsA("WedgePart") then "Wedge" elseif d:FindFirstChildOfClass("SpecialMesh") then "Ball" elseif d:IsA("Part") then d.Shape.Name else "Block"
 				table.insert(list, { s = { d.Size.X, d.Size.Y, d.Size.Z }, c = { d.CFrame:GetComponents() }, k = { d.Color.R, d.Color.G, d.Color.B }, n = d.Material.Name == "Neon", t = d.Transparency, h = shape })
 			end
 		end

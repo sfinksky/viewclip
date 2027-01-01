@@ -3,6 +3,8 @@
 local Config = script.Parent.Parent.Config
 local Balance = require(Config.Balance)
 local Gems = require(Config.Gems)
+local Pets = require(Config.Pets)
+local Weather = require(Config.Weather)
 
 local Formulas = {}
 export type Gear = { Kind: string, Gem: string, Plus: number }
@@ -112,6 +114,40 @@ function Formulas.AgilityBonus(profile: any): number
 	return math.min(Balance.MaxAgilityBonus, profile.Stats.Agility * Balance.PerPoint.Agility)
 end
 
+-- mastery level of a weapon family (gem id) from its points
+function Formulas.Mastery(points: number?): number
+	return math.min(Balance.MaxMastery, math.floor(math.sqrt((points or 0) / Balance.MasteryStep)))
+end
+function Formulas.Luck(profile: any): number
+	local done = 0
+	for _ in profile.Quests do
+		done += 1
+	end
+	return math.min(Balance.MaxLuck, 1 + done * Balance.LuckPerQuest)
+end
+
+-- gold per second of one owned pet, without any paid boost
+function Formulas.PetRate(pet: any): number
+	local info = pet and Pets.ById[pet.Pet]
+	if not info then
+		return 0
+	end
+	local mutation = Weather.ByMutation[pet.Mutation or ""]
+	return info.GoldPerSecond * (if mutation then mutation.Factor else 1)
+end
+function Formulas.FarmSlots(profile: any): number
+	return profile.Farm.Slots + (if profile.Entitlements.FarmSlot then 1 else 0)
+end
+function Formulas.Incubators(profile: any): number
+	return profile.Incubators + (if profile.Entitlements.Incubator then 1 else 0)
+end
+function Formulas.LoadoutSlots(profile: any): number
+	return Balance.Loadouts + (if profile.Entitlements.Loadouts then Balance.ExtraLoadouts else 0)
+end
+function Formulas.SizePrice(petId: string, size: string): number
+	return math.max(Balance.SizeMinPrice[size], Pets.ById[petId].Price * Balance.SizePrice[size])
+end
+
 -- damage, cooldown, range, kind
 function Formulas.Attack(profile: any): (number?, number?, number?, string?)
 	local gear = profile.Gear[profile.Equipped.Weapon or ""]
@@ -120,7 +156,7 @@ function Formulas.Attack(profile: any): (number?, number?, number?, string?)
 	end
 	local staff = gear.Kind == "Staff"
 	local stat = if staff then "Magic" else "Strength"
-	local damage = Formulas.GearValue(gear) * (1 + profile.Stats[stat] * Balance.PerPoint[stat])
+	local damage = Formulas.GearValue(gear) * (1 + profile.Stats[stat] * Balance.PerPoint[stat] + Formulas.Mastery(profile.Mastery[gear.Gem]) * Balance.MasteryBonus)
 	local cooldown = (if staff then Balance.StaffCooldown else Balance.SwordCooldown) / (1 + Formulas.AgilityBonus(profile))
 	return Formulas.Round(damage), cooldown, if staff then Balance.StaffRange else Balance.SwordRange, gear.Kind
 end
