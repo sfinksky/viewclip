@@ -3,6 +3,7 @@
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
+local Vector3 = roblox.Vector3
 local serde = require("@lune/serde")
 local Env = require("./env")
 local input, output, json = process.args[1], process.args[2], process.args[3]
@@ -27,6 +28,24 @@ if json then
 	for _, theme in { "Mine", "Crypt", "Ice", "Fire", "Celestial", "Void", "World" } do
 		models[theme] = World.BuildArena(theme, 1)
 	end
+	-- put the enemies of each dungeon into its picture
+	local Shared = game:GetService("ReplicatedStorage").Shared
+	local Dungeons, Models = env.require(Shared.Config.Dungeons), env.require(Shared.Models)
+	local function show(def)
+		for i, wave in def.Waves do
+			local boss = wave.Count == 1
+			for k = 1, if boss then 1 else 2 do
+				local at = if boss then Vector3.new(0, 0.5, -14) else Vector3.new((if i == 1 then 9 else 19) * (if k == 1 then -1 else 1), 0.5, if i == 1 then 8 else 0)
+				local p = World.ArenaOrigin(1) + at
+				local m = Models.Build(wave.Id, roblox.CFrame.lookAt(p, p + Vector3.new(0, 0, 1)), wave.Scale)
+				m.Parent = models[def.Theme]
+			end
+		end
+	end
+	for _, def in Dungeons.List do
+		show(def)
+	end
+	show(Dungeons.WorldBoss)
 	for name, model in models do
 		local list = {}
 		for _, d in model:GetDescendants() do

@@ -133,6 +133,9 @@ method("HttpService", "GenerateGUID", function()
 	counter += 1
 	return "run-" .. counter
 end)
+method("DataModel", "IsLoaded", function()
+	return true
+end)
 method("DataModel", "BindToClose", function(_, fn)
 	H.close = fn
 end)

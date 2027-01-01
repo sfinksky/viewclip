@@ -315,9 +315,11 @@ function World.BuildHub(): Model
 		-- statue in the middle of the plaza
 		disc(hub, "StatueBase", 9, 1.4, at(0, 0.9, 22), STONE, M.Slate)
 		disc(hub, "StatueTop", 7, 0.8, at(0, 1.9, 22), LIGHTSTONE, M.Slate)
-		local statue = Models.Build("gem_secret_aureon_prime", at(0, 5.6, 22), 3)
-		statue.Name = "Statue"
-		statue.Parent = hub
+		disc(hub, "StatueWater", 15, 0.3, at(0, 0.5, 22), C(120, 200, 235), M.Glass, deco())
+		for i, dungeon in Dungeons.List do -- one crystal for each rank
+			crystal(hub, at(0, 2.2, 22) * CFrame.Angles(0, i * math.pi / 3, 0) * CFrame.new(0, 0, 1.9) * CFrame.Angles(math.rad(16), 0, 0), 3.4, dungeon.Color, true)
+		end
+		crystal(hub, at(0, 2.2, 22), 7, C(255, 226, 130), true)
 	end
 
 	-- entrance to the optional world boss, behind the spawn

@@ -1,5 +1,8 @@
 --!nonstrict
 -- HUD, menus and input. Shows only what the server confirmed.
+if not game:IsLoaded() then
+	game.Loaded:Wait() -- all modules and models must have arrived first
+end
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ProximityPromptService = game:GetService("ProximityPromptService")

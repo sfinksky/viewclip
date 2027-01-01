@@ -1,6 +1,6 @@
 # LEVEL UP
 
-Stand: **Meilenstein M1 – erste spielbare Version**. Noch **nicht in Roblox Studio getestet** (siehe unten).
+Stand: **alle sechs Ränge E bis S und fast alle Systeme aus dem Plan sind gebaut.** Automatisch geprüft, aber noch **nicht in Roblox Studio getestet** (siehe unten).
 
 ## Spielen
 1. Roblox Studio installieren: https://create.roblox.com/docs/studio/setup
@@ -12,21 +12,23 @@ Steuerung: WASD laufen, Maustaste (gedrückt halten) angreifen, `1` Schwert, `2`
 **Speichern:** In einer nur lokal geöffneten Datei startet jeder Test von vorn ("Test mode"). Gespeichert wird erst, wenn der Ort bei Roblox liegt und der API-Zugriff für Studio an ist: https://create.roblox.com/docs/cloud-services/data-stores
 
 ## Was drin ist
-- Hub mit 6 Portalen (nur E offen), 3 Händlern und 8 Farmen; Tag und Nacht
-- E-Rank-Dungeon "The Forgotten Mine": 6 Slimes, 3 Wächter, Golem mit rot markiertem Bodenschlag
-- HP, XP, Level, Gold, Gem-Drops, Sieg, Tod ohne Verlust, Rückkehr, "Play again"
-- Edelsteine verkaufen; Schwert, Stab und 4 Rüstungsteile schmieden, anlegen, verbessern (+1 bis +5)
-- Eier kaufen, ausbrüten (nachts 5x), Pets auf die Farm setzen, Gold auch offline
-- Skill-Punkte, Tutorial mit 9 Schritten, Speichern mit Sperre gegen doppelte Server
+- **Dungeons:** E Forgotten Mine (ab Level 1), D Cursed Crypt (10), C Frozen Temple (25), B Molten Cavern (40), A Celestial Ruins (60), S Void Citadel (80). Jeder hat eine eigene Arena und 6 / 3 / 1 eigene Gegner. Die Bosse haben zusammen sieben verschiedene Attacken, alle vorher am Boden markiert.
+- **Hard-Modus** nach dem ersten Sieg: stärkere Gegner, eine Extra-Attacke, 1,5x Gold und XP
+- **Gruppen** mit bis zu 3 Spielern; jeder bekommt eigene Edelsteine. +10 % XP mit einem Roblox-Freund
+- **Weltboss** Crystal Colossus hinter dem Startpunkt, für alle Level, bis 8 Spieler
+- **Schmied:** 80 Schwerter, 80 Stäbe, 80 Rüstungssets mit je 4 Teilen, Upgrades bis +5, Set-Bonus, Waffen-Meisterschaft bis +10 %
+- **Egg Shop:** alle 45 Eier, alle 5 Minuten neue Auswahl, kostenlos reservieren, bis 3 Inkubatoren
+- **Pets:** Farm bis 5 Plätze, Gold auch offline, Begleiter, Größen (nur Aussehen), 5 Wetter-Mutationen durch Aufgaben, fremde Farmen ansehen
+- **Mehr:** 22 Quests, Titel, Gem- und Pet-Sammlung, Rangliste des Servers, 2 Ausrüstungs-Presets, Übungspuppe, Suche und Filter, Einstellungen, Tutorial wiederholbar, Tag und Nacht, Wetter
 
-## Platzhalter
-Rüstungen, Waffen, Gegner und Pets sehen zuerst aus wie **einfache Blöcke**. Die echten Blender-Modelle kommen so hinein:
-1. In Studio **File > Import** (Hilfe: https://create.roblox.com/docs/studio/importer), Scale Unit **Studs**. Aus `import/` für M1: `monsters_rank_e`, `pets_common`, und je `_common` und `_uncommon` von `swords`, `staffs`, `armor`.
-2. Unten in die **Command Bar** den Inhalt von `src/studio/SetupImported.luau` einfügen, Enter.
-3. Speichern. Das Spiel nimmt ab dann automatisch die echten Modelle.
+## Aussehen
+Waffen, Rüstungen, Edelsteine, Pets, Eier und Gegner wurden automatisch aus den Blender-Modellen in Roblox-Bausteine umgerechnet (`blender/parts.py`). **Du musst nichts importieren.** Die Form ist etwas einfacher als in Blender.
+Wer die genauen Blender-Meshes will: in Studio **File > Import** (https://create.roblox.com/docs/studio/importer), Scale Unit **Studs**, Dateien aus `import/`, danach den Inhalt von `src/studio/SetupImported.luau` in die Command Bar einfügen. Das Spiel nimmt dann automatisch diese. Studio lädt sie dabei in dein eigenes Roblox-Konto hoch.
+Hub, Arenen und der Weltboss sind direkt aus Blöcken gebaut. Der Weltboss ist ein eigener Entwurf, weil der Plan kein Aussehen festlegt.
 
-Studio lädt die Meshes dabei in dein eigenes Roblox-Konto hoch. Das Spiel wird dadurch nicht veröffentlicht.
-Hub und Mine sind einfache, aus Blöcken gebaute Versionen; Blender-Versionen folgen.
+## Robux-Shop: ausgeschaltet
+In `src/shared/Config/Store.luau` stehen 14 Extras mit festem Inhalt, alle mit `Id = 0`. Solange das so ist, zeigt das Spiel keinen Robux-Shop und niemand kann etwas kaufen. Zum Einschalten: Game Pass selbst anlegen (https://create.roblox.com/docs/production/monetization/passes) und die echte Nummer eintragen. Der Kaufweg ist nicht mit echten Pässen getestet.
+Nicht gebaut: Custom Animations und Pet Skins (dafür fehlen Animationen und Entwürfe).
 
 ## Aufbau
 | Ordner | Inhalt |
@@ -41,17 +43,21 @@ Hub und Mine sind einfache, aus Blöcken gebaute Versionen; Blender-Versionen fo
 Objekte: `ReplicatedStorage` (Shared, VisualAssets, Remotes: RequestAction, GameState, CombatFeedback, Notification), `ServerScriptService` (Bootstrap, Services), `StarterPlayerScripts.LevelUp`, `Workspace.WorldHub`.
 
 ## Geprüft und nicht geprüft
-- `tools/build.sh`, dann `lune run tests/run`: spielt das Tutorial und einen Dungeon mit Test-Spielern in einer **nachgebauten** Roblox-Umgebung, dazu Schummelversuche, Speichern, zwei Server, 8 Spieler und alle Menüs.
-- Nicht geprüft: echtes Roblox Studio, echte Avatare und Animationen, Handy, echter DataStore, Netzwerk.
+- `sh tools/build.sh`, dann `sh tests/all.sh`: spielt das Tutorial, alle sechs Dungeons normal und schwer, eine Gruppe und den Weltboss mit Test-Spielern in einer **nachgebauten** Roblox-Umgebung. Dazu Schummelversuche, Speichern, zwei Server, 8 Spieler, Beute-Werte, alle Modelle und die Menüs.
+- Mit passender Ausrüstung (empfohlenes Set, +2) dauern die Dungeons im Test 36 bis 74 Sekunden. Echte Spieler brauchen eher länger.
+- Nicht geprüft: echtes Roblox Studio, echte Avatare und Animationen, echte Handys, echter DataStore, Netzwerk, Leistung auf langsamen Geräten, und ob die eingebauten Roblox-Sounds (`Config/Sounds.luau`) überall vorhanden sind. Fehlt einer, bleibt es dort still.
 
 ## Annahmen (Testwerte in `src/shared/Config/Balance.luau`)
 - Skill-Punkt: Strength/Magic +2 % Schaden, Agility +0,5 % Tempo (max. 30 %), Defense +2 Rüstung, Vitality +5 HP
-- E-Rank-Beute 92 % Common / 8 % Uncommon, im Schnitt etwa 100 Gold; Gegner-Leben, -Tempo und -Schaden
+- Beute-Chancen pro Rang so gewählt, dass die Edelsteine im Schnitt etwa 100 / 400 / 1.500 / 6.000 / 22.500 / 75.000 Gold wert sind. Secret: fest 2 % pro geschafftem S-Dungeon, durch nichts veränderbar
+- Ei-Level, Inkubator-Preise (10.000 / 100.000), Größen-Preise, Quest-Belohnungen, Meisterschaft, Wetter-Aufgaben (5 / 10 / 20 / 40 / 80 Dungeons), Hard-Modus, Weltboss (400 Gold, 200 XP)
+- Jede fertige Quest gibt +2 % kostenloses Glück für normale Edelsteine, höchstens 2x
 - HP heilen im Hub und Dungeon langsam nach (Roblox-Standard)
 - Maximal 8 Spieler: muss beim späteren Veröffentlichen in den Spiel-Einstellungen gesetzt werden
 
-## Fehlt noch (spätere Meilensteine)
-Ränge D bis S, Gruppen bis 3 Spieler, Eier ab den höheren Seltenheiten, Sounds, Gem-Index, Ranglisten, echte Käufe, Blender-Karten.
+## Noch offen
+Test in Studio mit echten Spielern, Feinschliff der Testwerte, endgültige Robux-Preise, eigene Musik und Sounds, weltweite Rangliste. Tauschen und Verzauberungen sind laut Plan absichtlich nicht eingebaut.
 
 ## Modelle neu erzeugen
 `pip install bpy pillow numpy`, dann im Ordner `blender/`: `python export.py`, `python to_blend.py armor`, `python render.py armor Common`
+Bausteine für das Spiel: `python parts.py` (oder nur `python parts.py Swords`)
