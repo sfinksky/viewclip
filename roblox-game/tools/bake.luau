@@ -1,0 +1,38 @@
+-- lune run tools/bake <in.rbxlx> <out.rbxlx> [parts.json]
+-- Builds the hub once and stores it in the place file, so it is visible in Studio right away.
+local fs = require("@lune/fs")
+local process = require("@lune/process")
+local roblox = require("@lune/roblox")
+local serde = require("@lune/serde")
+local Env = require("./env")
+local input, output, json = process.args[1], process.args[2], process.args[3]
+roblox.implementMethod("Instance", "WaitForChild", function(self, name)
+	return self:FindFirstChild(name) or error("missing " .. name)
+end)
+local env = Env.Open(input)
+local game = env.game
+local World = env.require(game:GetService("ServerScriptService"):FindFirstChild("Services"):FindFirstChild("World"))
+local hub = World.BuildHub()
+hub.Parent = game:GetService("Workspace")
+local camera = game:GetService("Workspace"):FindFirstChildOfClass("Camera")
+if not camera then
+	camera = roblox.Instance.new("Camera")
+	camera.Parent = game:GetService("Workspace")
+end
+camera.CFrame = roblox.CFrame.lookAt(roblox.Vector3.new(0, 75, 175), roblox.Vector3.new(0, 0, 0))
+fs.writeFile(output, roblox.serializePlace(game, string.sub(output, -1) == "x"))
+if json then
+	local out = {}
+	for name, model in { Hub = hub, Arena = World.BuildArenaE(1) } do
+		local list = {}
+		for _, d in model:GetDescendants() do
+			if d:IsA("BasePart") and d.Transparency < 0.9 then
+				local shape = if d:IsA("WedgePart") then "Wedge" elseif d:IsA("Part") then d.Shape.Name else "Block"
+				table.insert(list, { s = { d.Size.X, d.Size.Y, d.Size.Z }, c = { d.CFrame:GetComponents() }, k = { d.Color.R, d.Color.G, d.Color.B }, n = d.Material.Name == "Neon", t = d.Transparency, h = shape })
+			end
+		end
+		out[name] = list
+		print(name, #list, "visible parts")
+	end
+	fs.writeFile(json, serde.encode("json", out))
+end

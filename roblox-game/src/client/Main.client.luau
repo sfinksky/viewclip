@@ -1,0 +1,596 @@
+--!nonstrict
+-- HUD, menus and input. Shows only what the server confirmed.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ProximityPromptService = game:GetService("ProximityPromptService")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+local Balance = require(Shared.Config.Balance)
+local Gems = require(Shared.Config.Gems)
+local Pets = require(Shared.Config.Pets)
+local Text = require(Shared.Config.Text)
+local Dungeons = require(Shared.Config.Dungeons)
+local Formulas = require(Shared.Util.Formulas)
+local Ui = require(script.Parent:WaitForChild("Ui"))
+local Scene = require(script.Parent:WaitForChild("Scene"))
+
+local player = Players.LocalPlayer
+local state = nil -- last message from the server
+local C, O = Color3.fromRGB, UDim2.fromOffset
+local comma = Formulas.Comma
+
+local pendingAction = false
+local function request(action, ...)
+	if pendingAction then
+		return
+	end
+	pendingAction = true
+	local args = table.pack(...)
+	task.spawn(function()
+		local sent, ok, message = pcall(function()
+			return Remotes.RequestAction:InvokeServer(action, table.unpack(args, 1, args.n))
+		end)
+		pendingAction = false
+		if not sent then
+			Ui.Toast(Text.Error.Busy, true)
+		elseif message then
+			Ui.Toast(message, not ok)
+		end
+	end)
+end
+
+-------------------------------------------------------------- HUD
+local root = Ui.Root
+local info = Ui.Frame({ Parent = root, Position = O(12, 10), Size = O(222, 74), BackgroundColor3 = Ui.DarkWood, BackgroundTransparency = 0.1 }, { Ui.Corner(12), Ui.Stroke() })
+local rankLabel = Ui.Text({ Parent = info, Position = O(12, 6), Size = O(198, 28), TextSize = 20, TextXAlignment = Enum.TextXAlignment.Left, Outline = true })
+local _, xpFill, xpLabel = Ui.Bar({ Parent = info, Position = O(12, 40), Size = O(198, 22) }, C(96, 170, 255))
+local goldLabel = Ui.Text({ Parent = root, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 10), Size = O(210, 46), TextSize = 23, TextColor3 = C(255, 222, 110), BackgroundTransparency = 0.1, BackgroundColor3 = Ui.DarkWood })
+Ui.Corner(12).Parent = goldLabel
+Ui.Stroke().Parent = goldLabel
+local rateLabel = Ui.Text({ Parent = root, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 58), Size = O(210, 22), TextSize = 15, TextColor3 = C(255, 240, 190), Outline = true })
+local _, hpFill, hpLabel = Ui.Bar({ Parent = root, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -14), Size = O(340, 28) }, C(216, 62, 58))
+
+local waveBox = Ui.Frame({ Parent = root, Visible = false, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 10), Size = O(340, 62), BackgroundTransparency = 0.1 }, { Ui.Corner(12), Ui.Stroke() })
+local waveTitle = Ui.Text({ Parent = waveBox, Position = O(8, 4), Size = O(324, 30), TextSize = 23, Outline = true })
+local waveSub = Ui.Text({ Parent = waveBox, Position = O(8, 34), Size = O(324, 22), TextSize = 16, TextColor3 = C(255, 226, 150) })
+
+local quest = Ui.Frame({ Parent = root, Visible = false, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 88), Size = O(270, 106), BackgroundColor3 = Ui.Paper }, { Ui.Corner(12), Ui.Stroke() })
+local questTitle = Ui.Text({ Parent = quest, Position = O(12, 6), Size = O(246, 26), TextSize = 17, TextColor3 = Ui.Ink, TextXAlignment = Enum.TextXAlignment.Left })
+local questHint = Ui.Text({ Parent = quest, Position = O(12, 32), Size = O(246, 40), TextSize = 14, Font = Enum.Font.GothamMedium, TextColor3 = C(104, 74, 54), TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top })
+Ui.Button({ Parent = quest, Position = O(172, 74), Size = O(88, 26), Text = "Skip", TextSize = 14, BackgroundColor3 = Ui.Grey }, function()
+	Ui.Confirm("Skip the tutorial? You can still do everything on your own.", "Skip", function()
+		request("SkipTutorial")
+	end)
+end)
+
+-------------------------------------------------------------- helpers for menus
+local function rarityRow(row, rarity)
+	row.Rarity = rarity
+	row.RarityColor = Balance.RarityColor[rarity]
+	return row
+end
+local function gearName(gear)
+	local base = if gear.Gem == "wooden" then "Wooden" else Gems.ById[gear.Gem].Name
+	return `{base} {gear.Kind}{if gear.Plus > 0 then " +" .. gear.Plus else ""}`
+end
+local function gearStat(gear)
+	return `{if Formulas.IsWeapon(gear.Kind) then "Damage" else "Armor"} {string.format("%g", math.floor(Formulas.GearValue(gear) * 10 + 0.5) / 10)}`
+end
+local function slotOf(kind)
+	return if Formulas.IsWeapon(kind) then "Weapon" else kind
+end
+local function wornText(kind)
+	local worn = state.Profile.Gear[state.Profile.Equipped[slotOf(kind)] or ""]
+	return if worn then `wearing: {gearStat(worn)}` else "wearing: nothing"
+end
+local function rarityIndex(rarity)
+	return table.find(Balance.RarityOrder, rarity)
+end
+local function sortedKeys(t, value)
+	local keys = {}
+	for key in t do
+		table.insert(keys, key)
+	end
+	table.sort(keys, function(a, b)
+		local va, vb = value(t[a], a), value(t[b], b)
+		if va == vb then
+			return a < b
+		end
+		return va > vb
+	end)
+	return keys
+end
+local function serverTime()
+	return Workspace:GetServerTimeNow()
+end
+
+-------------------------------------------------------------- rows
+local function gemRows(makeButtons)
+	local rows = {}
+	for _, id in sortedKeys(state.Profile.Gems, function(_, key)
+		return rarityIndex(Gems.ById[key].Rarity) * 100 - Gems.ById[key].Index
+	end) do
+		local gem, amount = Gems.ById[id], state.Profile.Gems[id]
+		table.insert(rows, rarityRow({ Color = gem.Color, Title = `{gem.Name}  x{amount}`, Sub = `{comma(Balance.GemValue[gem.Rarity])} gold each`, Buttons = makeButtons and makeButtons(gem, amount) }, gem.Rarity))
+	end
+	return rows
+end
+local function gearRows(makeButtons)
+	local p, rows = state.Profile, {}
+	for _, key in sortedKeys(p.Gear, function(gear, key)
+		return (if p.Equipped[slotOf(gear.Kind)] == key then 1e6 else 0) + Formulas.GearValue(gear)
+	end) do
+		local gear = p.Gear[key]
+		local gem = Gems.ById[gear.Gem]
+		local worn = p.Equipped[slotOf(gear.Kind)] == key
+		table.insert(rows, rarityRow({ Color = if gem then gem.Color else C(150, 104, 64), Title = gearName(gear) .. (if worn then "  (equipped)" else ""), Sub = gearStat(gear) .. (if worn then "" else `  |  {wornText(gear.Kind)}`), Buttons = makeButtons(key, gear, worn) }, if gem then gem.Rarity else "Common"))
+	end
+	return rows
+end
+local function eggRows()
+	local p, rows = state.Profile, {}
+	for _, key in sortedKeys(p.Eggs, function(egg)
+		return if egg.Start then 1 else 0
+	end) do
+		local egg = p.Eggs[key]
+		local pet = Pets.ByEgg[egg.Egg]
+		local need = Balance.HatchSeconds[pet.Rarity]
+		local done = if egg.Start then Formulas.HatchProgress(egg.Start, serverTime()) else 0
+		local ready = egg.Start and done >= need
+		table.insert(rows, rarityRow({
+			Color = pet.Color, Title = pet.Name .. " Egg",
+			Sub = if ready then "Ready to hatch!" elseif egg.Start then `{math.ceil(need - done)} s left (nights count x{Balance.NightHatchFactor})` else "Waiting for the incubator",
+			Buttons = { { Text = "Hatch", Enabled = ready, Run = function()
+				request("ClaimEgg", key)
+			end } },
+		}, pet.Rarity))
+	end
+	return rows
+end
+local function petRows()
+	local p, rows = state.Profile, {}
+	for _, key in sortedKeys(p.Pets, function(pet, key)
+		return (if table.find(p.Farm.Placed, key) then 1e6 else 0) + Pets.ById[pet.Pet].GoldPerSecond
+	end) do
+		local pet = Pets.ById[p.Pets[key].Pet]
+		local placed = table.find(p.Farm.Placed, key) ~= nil
+		table.insert(rows, rarityRow({ Color = pet.Color, Title = pet.Name .. (if placed then "  (on farm)" else ""), Sub = `{pet.GoldPerSecond} gold/s`, Buttons = { if placed
+			then { Text = "Remove", Color = Ui.Grey, Run = function()
+				request("RemovePet", key)
+			end }
+			else { Text = "Place", Enabled = #p.Farm.Placed < p.Farm.Slots, Run = function()
+				request("PlacePet", key)
+			end } } }, pet.Rarity))
+	end
+	return rows
+end
+local function equipButtons(key, gear, worn)
+	if worn then
+		return if Formulas.IsWeapon(gear.Kind) then {} else { { Text = "Take off", Color = Ui.Grey, Run = function()
+			request("Unequip", gear.Kind)
+		end } }
+	end
+	return { { Text = "Equip", Run = function()
+		request("Equip", key)
+	end } }
+end
+
+-------------------------------------------------------------- menus
+local Menus = {}
+function Menus.Inventory()
+	Ui.Show("Inventory", { "Gems", "Gear", "Pets", "Eggs" }, function(tab)
+		local d = state.Derived
+		if tab == "Gems" then
+			return { Head = "Gems are used at the Blacksmith or sold to the Gem Seller.", Rows = gemRows(), Empty = "No gems yet. Clear a dungeon!" }
+		elseif tab == "Gear" then
+			return { Head = `Damage {d.Damage}   |   Armor {d.Armor}{if d.SetBonus then `   |   {d.SetBonus} set bonus +10%` else ""}`, Rows = gearRows(equipButtons) }
+		elseif tab == "Pets" then
+			return { Head = `Farm: {#state.Profile.Farm.Placed}/{state.Profile.Farm.Slots} pets, {d.Rate} gold/s`, Rows = petRows(), Empty = "No pets yet. Visit the Egg Shop!" }
+		end
+		return { Head = "Each egg always contains the pet of the same name.", Rows = eggRows(), Empty = "No eggs." }
+	end, if state.Profile.Tutorial.Flags.CraftArmor then "Gear" else "Gems")
+end
+function Menus.Pets()
+	Ui.Show("Pets & Farm", { "My Pets", "Eggs", "Farm" }, function(tab)
+		local p = state.Profile
+		if tab == "My Pets" then
+			return { Head = `Farm: {#p.Farm.Placed}/{p.Farm.Slots} pets, {state.Derived.Rate} gold/s - also while you are offline`, Rows = petRows(), Empty = "No pets yet. Visit the Egg Shop!" }
+		elseif tab == "Eggs" then
+			return { Head = `Incubators: {Balance.StartIncubators}`, Rows = eggRows(), Empty = "No eggs. Visit the Egg Shop!" }
+		end
+		local pending = p.Farm.Pending + state.Derived.Rate * math.max(0, serverTime() - p.Farm.LastAccrual)
+		local price = Balance.FarmSlotPrice[p.Farm.Slots + 1]
+		local rows = { { Color = Ui.Gold, Title = `{comma(pending)} gold waiting`, Sub = "Earned by your pets", Buttons = { { Text = "Collect", Enabled = pending >= 1, Run = function()
+			request("CollectGold")
+		end } } } }
+		if price then
+			table.insert(rows, { Color = Ui.Green, Title = `Farm slot {p.Farm.Slots + 1}`, Sub = `{comma(price)} gold`, Buttons = { { Text = "Unlock", Enabled = p.Gold >= price, Run = function()
+				Ui.Confirm(`Unlock farm slot {p.Farm.Slots + 1} for {comma(price)} gold?`, "Unlock", function()
+					request("BuyFarmSlot")
+				end)
+			end } } })
+		end
+		return { Head = `{p.Farm.Slots} farm slots unlocked`, Rows = rows }
+	end, if next(state.Profile.Pets) == nil and next(state.Profile.Eggs) then "Eggs" else "My Pets")
+end
+local STAT_TEXT = { Strength = "Sword damage +2%", Agility = "Move and attack speed +0.5% (max 30%)", Defense = "Armor +2", Vitality = "Health +5", Magic = "Staff damage +2%" }
+function Menus.Skills()
+	Ui.Show("Skills", { "Stats" }, function()
+		local p, rows = state.Profile, {}
+		for _, stat in Balance.Stats do
+			table.insert(rows, { Title = `{stat}: {p.Stats[stat]}`, Sub = STAT_TEXT[stat] .. " per point", Buttons = { { Text = "+", Width = 60, Enabled = p.Points > 0, Run = function()
+				request("SpendPoint", stat)
+			end } } })
+		end
+		return { Head = `Level {p.Level}   |   Free points: {p.Points}`, Rows = rows }
+	end)
+end
+function Menus.GemSeller()
+	Ui.Show("Gem Seller", { "Sell" }, function()
+		return { Head = `Your gold: {comma(state.Profile.Gold)}`, Empty = "No gems to sell. Clear a dungeon!", Rows = gemRows(function(gem, amount)
+			local value = Balance.GemValue[gem.Rarity]
+			local function sell(n)
+				if n > 1 or value >= Balance.GemValue.Legendary then
+					Ui.Confirm(`Sell {n}x {gem.Name} ({gem.Rarity}) for {comma(value * n)} gold?`, "Sell", function()
+						request("SellGem", gem.Id, n, true)
+					end)
+				else
+					request("SellGem", gem.Id, 1)
+				end
+			end
+			local buttons = { { Text = "Sell 1", Run = function()
+				sell(1)
+			end } }
+			if amount > 1 then
+				table.insert(buttons, { Text = `All ({comma(value * amount)})`, Color = Ui.Blue, Width = 110, Run = function()
+					sell(amount)
+				end })
+			end
+			return buttons
+		end) }
+	end)
+end
+function Menus.Blacksmith()
+	Ui.Show("Blacksmith", { "Helmet", "Chest", "Legs", "Boots", "Sword", "Staff", "Upgrade" }, function(tab)
+		local p = state.Profile
+		if tab == "Upgrade" then
+			return { Head = `Your gold: {comma(p.Gold)}   |   Upgrades always succeed (+10% each)`, Rows = gearRows(function(key, gear)
+				local cost = Formulas.UpgradeCost(gear)
+				return { { Text = if cost then `+{gear.Plus + 1}: {comma(cost)}` else "MAX", Width = 110, Enabled = cost ~= nil and p.Gold >= cost, Run = function()
+					request("Upgrade", key, gear.Plus)
+				end } }
+			end) }
+		end
+		local rows = {}
+		for _, gem in Gems.List do
+			local owned = p.Gems[gem.Id] or 0
+			if owned > 0 or gem.Rarity == "Common" or gem.Rarity == "Uncommon" then
+				local cost = Formulas.CraftCost(tab, gem.Id)
+				local reason = if owned < 1 then "missing: 1 gem" elseif p.Gold < cost then `missing: {comma(cost - p.Gold)} gold` else `you have {owned}`
+				table.insert(rows, rarityRow({
+					Color = gem.Color, Title = `{gem.Name} {tab}`, Owned = owned, Order = #rows,
+					Sub = `{gearStat({ Kind = tab, Gem = gem.Id, Plus = 0 })}  |  {wornText(tab)}  |  {reason}`,
+					Buttons = { { Text = `1 gem + {comma(cost)}`, Width = 124, Enabled = owned > 0 and p.Gold >= cost, Run = function()
+						local secret = gem.Rarity == "Secret"
+						local what = if secret and not Formulas.IsWeapon(tab) then "the WHOLE 4-piece armor set" else `a {gem.Name} {tab}`
+						Ui.Confirm(`Craft {what} for 1 {gem.Name} gem and {comma(cost)} gold?`, "Craft", function()
+							request("Craft", tab, gem.Id, secret)
+						end)
+					end } },
+				}, gem.Rarity))
+			end
+		end
+		table.sort(rows, function(a, b)
+			if (a.Owned > 0) ~= (b.Owned > 0) then
+				return a.Owned > 0
+			end
+			return a.Order < b.Order
+		end)
+		return { Head = `Your gold: {comma(p.Gold)}`, Rows = rows }
+	end)
+end
+function Menus.EggShop()
+	Ui.Show("Egg Shop", { "Eggs" }, function()
+		local p, rows = state.Profile, {}
+		for _, pet in Pets.List do
+			if Balance.ShopRarities[pet.Rarity] then
+				table.insert(rows, rarityRow({ Color = pet.Color, Title = pet.Name .. " Egg", Sub = `Always hatches {pet.Name}  |  {pet.GoldPerSecond} gold/s  |  {Balance.HatchSeconds[pet.Rarity]} s`, Buttons = { { Text = `{comma(pet.Price)} gold`, Width = 110, Enabled = p.Gold >= pet.Price, Run = function()
+					request("BuyEgg", pet.EggId)
+				end } } }, pet.Rarity))
+			end
+		end
+		return { Head = `Your gold: {comma(p.Gold)}   |   More eggs arrive in a later update`, Rows = rows }
+	end)
+end
+
+-- the traders stand in the hub: this menu only shows the way to them
+local guideTo, guideUntil = nil, 0
+function Menus.Shop()
+	Ui.Show("Shops", { "Traders" }, function()
+		local rows = {}
+		for _, def in { { "EggShop", "Egg Shop", "Buy pet eggs" }, { "GemSeller", "Gem Seller", "Sell your gems for gold" }, { "Blacksmith", "Blacksmith", "Craft and upgrade swords, staffs and armor" } } do
+			table.insert(rows, { Title = def[2], Sub = def[3], Buttons = { { Text = "Show way", Width = 110, Enabled = state.Run == nil, Run = function()
+				if state.Run then
+					Ui.Toast("The traders are in the hub.", true)
+					return
+				end
+				guideTo, guideUntil = def[1], os.clock() + 30
+				Ui.Close()
+			end } } })
+		end
+		return { Head = "The traders stand around the middle of the hub.", Rows = rows }
+	end)
+end
+
+local sideButtons = {}
+for i, def in { { "Inventory", Ui.Wood }, { "Skills", Ui.Wood }, { "Pets", Ui.Wood }, { "Shop", Ui.Wood }, { "My Farm", Ui.Green } } do
+	sideButtons[def[1]] = Ui.Button({ Parent = root, Position = UDim2.new(0, 12, 0, 94 + (i - 1) * 48), Size = O(122, 42), Text = def[1], BackgroundColor3 = def[2] }, function()
+		if not state then
+			return
+		elseif def[1] == "My Farm" then
+			Ui.Close()
+			request("GoToFarm")
+		elseif Ui.Open and Ui.Window.Visible and Ui.Open.Menu == def[1] then
+			Ui.Close()
+		else
+			Menus[def[1]]()
+			Ui.Open.Menu = def[1]
+		end
+	end)
+end
+
+-------------------------------------------------------------- dungeon buttons and result
+local leave = Ui.Button({ Parent = root, Visible = false, Position = UDim2.new(0, 12, 0, 286), Size = O(122, 42), Text = "Leave", BackgroundColor3 = Ui.Red }, function()
+	Ui.Confirm("Leave the dungeon? Gems you already earned stay yours.", "Leave", function()
+		request("LeaveDungeon")
+	end)
+end)
+local resultFrame
+local function showResult(result)
+	if resultFrame then
+		resultFrame:Destroy()
+	end
+	Ui.Close()
+	local frame = Ui.Frame({ Parent = root, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = O(480, 360), BackgroundColor3 = Ui.Wood, Active = true, ZIndex = 40 }, { Ui.Corner(18), Ui.Stroke(Ui.Gold, 4) })
+	resultFrame = frame
+	Ui.Text({ Parent = frame, Position = O(10, 12), Size = UDim2.new(1, -20, 0, 44), Text = "DUNGEON CLEARED!", TextSize = 34, TextColor3 = C(255, 222, 110), Outline = true, ZIndex = 41 })
+	local lines = { `{result.Name} ({result.Rank} Rank)`, `+{comma(result.Gold)} gold    +{comma(result.Xp)} XP` }
+	if result.Levels > 0 then
+		table.insert(lines, `LEVEL UP! +{result.Levels * Balance.PointsPerLevel} skill points`)
+	end
+	Ui.Text({ Parent = frame, Position = O(10, 60), Size = UDim2.new(1, -20, 0, 84), Text = table.concat(lines, "\n"), TextSize = 21, ZIndex = 41 })
+	local names = {}
+	for _, id in sortedKeys(result.Gems, function(_, key)
+		return rarityIndex(Gems.ById[key].Rarity)
+	end) do
+		table.insert(names, `{result.Gems[id]}x {Gems.ById[id].Name}`)
+	end
+	local box = Ui.Frame({ Parent = frame, Position = O(20, 152), Size = UDim2.new(1, -40, 0, 124), BackgroundColor3 = Ui.Paper, ZIndex = 41 }, { Ui.Corner(10) })
+	Ui.Text({ Parent = box, Position = O(10, 6), Size = UDim2.new(1, -20, 1, -12), Text = "Gems: " .. table.concat(names, ", "), TextSize = 17, TextColor3 = Ui.Ink, ZIndex = 42 })
+	Ui.Button({ Parent = frame, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 20, 1, -16), Size = O(212, 54), Text = "Play again", TextSize = 21, BackgroundColor3 = Ui.Blue, ZIndex = 41 }, function()
+		frame:Destroy()
+		resultFrame = nil
+		request("RetryDungeon")
+	end)
+	Ui.Button({ Parent = frame, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -20, 1, -16), Size = O(212, 54), Text = "Return to the hub", TextSize = 21, ZIndex = 41 }, function()
+		frame:Destroy()
+		resultFrame = nil
+		request("LeaveDungeon")
+	end)
+end
+
+-------------------------------------------------------------- hotbar: 1 = best sword, 2 = best staff
+local hotbar = {}
+local function bestWeapon(kind)
+	local best, value = nil, -1
+	for key, gear in state.Profile.Gear do
+		local v = Formulas.GearValue(gear)
+		if gear.Kind == kind and v > value then
+			best, value = key, v
+		end
+	end
+	return best
+end
+local function useSlot(kind)
+	local key = state and bestWeapon(kind)
+	if not key then
+		Ui.Toast(`You have no {string.lower(kind)} yet. Craft one at the Blacksmith!`, true)
+	elseif state.Profile.Equipped.Weapon ~= key then
+		request("Equip", key)
+	end
+end
+for i, kind in { "Sword", "Staff" } do
+	local slot = Ui.Button({ Parent = root, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, (i - 1.5) * 118, 1, -50), Size = O(110, 46), Text = "", TextSize = 14, BackgroundColor3 = Ui.Wood }, function()
+		useSlot(kind)
+	end)
+	hotbar[kind] = { Button = slot, Number = i }
+end
+
+-------------------------------------------------------------- attack input
+local attackButton = Ui.Button({ Parent = root, Visible = false, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -150, 1, -40), Size = O(120, 120), Text = "ATTACK", TextSize = 22, BackgroundColor3 = Ui.Red })
+attackButton:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(1, 0)
+local held, nextAttack = false, 0
+local pressing = false -- a menu must not be rebuilt under the finger
+attackButton.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+		held = true
+	end
+end)
+UserInputService.InputBegan:Connect(function(input, overUi)
+	if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+		pressing = true
+	end
+	if overUi then
+		return
+	elseif input.UserInputType == Enum.UserInputType.MouseButton1 or input.KeyCode == Enum.KeyCode.ButtonR2 or input.KeyCode == Enum.KeyCode.F then
+		held = true
+	elseif input.KeyCode == Enum.KeyCode.One then
+		useSlot("Sword")
+	elseif input.KeyCode == Enum.KeyCode.Two then
+		useSlot("Staff")
+	end
+end)
+UserInputService.InputEnded:Connect(function(input)
+	local kind = input.UserInputType
+	if kind == Enum.UserInputType.Touch or kind == Enum.UserInputType.MouseButton1 then
+		pressing = false
+	end
+	if kind == Enum.UserInputType.MouseButton1 or input.KeyCode == Enum.KeyCode.ButtonR2 or input.KeyCode == Enum.KeyCode.F then
+		held = false
+	end
+end)
+attackButton.InputEnded:Connect(function()
+	held = false
+end)
+local ACTIVE = { Wave1 = true, Wave2 = true, Boss = true }
+RunService.Heartbeat:Connect(function()
+	local run = state and state.Run
+	if held and run and ACTIVE[run.State] and os.clock() >= nextAttack then
+		nextAttack = os.clock() + state.Derived.Cooldown + 0.02
+		task.spawn(pcall, Remotes.RequestAction.InvokeServer, Remotes.RequestAction, "Attack")
+	end
+end)
+
+ProximityPromptService.PromptTriggered:Connect(function(prompt, who)
+	if who ~= player or not state then
+		return
+	end
+	local kind, value = prompt:GetAttribute("Kind"), prompt:GetAttribute("Value")
+	guideTo = nil
+	Ui.Close()
+	if kind == "Shop" and Menus[value] then
+		Menus[value]()
+	elseif kind == "Portal" then
+		local dungeon = Dungeons.ByRank[value]
+		if not dungeon.Open then
+			Ui.Toast(Text.Error.Locked, true)
+		elseif state.Profile.Level < dungeon.MinLevel then
+			Ui.Toast(Text.Error.Level, true)
+		else
+			Ui.Confirm(`{dungeon.Rank} RANK - {dungeon.Name}\n6 monsters, 3 guards, 1 boss. Free entry!`, "Enter", function()
+				Ui.Close()
+				request("EnterDungeon", value)
+			end)
+		end
+	elseif kind == "Collect" then
+		if tonumber(value) == state.Plot then
+			request("CollectGold")
+		else
+			Ui.Toast("This is not your farm.", true)
+		end
+	end
+end)
+
+-------------------------------------------------------------- updates
+local function arrowTarget()
+	local p, run = state.Profile, state.Run
+	if guideTo and not run and os.clock() < guideUntil then
+		return Workspace.WorldHub.Shops[guideTo].Counter
+	end
+	local step = Text.Tutorial[p.Tutorial.Step]
+	if p.Tutorial.Done or not step or run or step.Target == "" then
+		return nil
+	end
+	local hub = Workspace:FindFirstChild("WorldHub")
+	if not hub then
+		return nil
+	elseif step.Target == "Farm" then
+		local plot = hub.FarmPlots:FindFirstChild("Plot" .. tostring(state.Plot))
+		return plot and plot:FindFirstChild("Base")
+	elseif step.Target == "Portal_E" then
+		return hub.Portals.Portal_E.Pad
+	end
+	return hub.Shops[step.Target].Counter
+end
+local WAVE_NAMES = { "Wave 1/3", "Wave 2/3", "BOSS" }
+local wasDone = nil
+Ui.Window:GetPropertyChangedSignal("Visible"):Connect(function() -- the quest box never hides behind a menu
+	quest.Visible = state ~= nil and not state.Profile.Tutorial.Done and not (Ui.Window :: Frame).Visible
+end)
+local function draw()
+	local p, d, run = state.Profile, state.Derived, state.Run
+	rankLabel.Text = `{d.Rank}   Lv. {p.Level}`
+	local need = Formulas.XpForNext(p.Level)
+	local capped = p.Level >= Balance.LevelCap
+	xpFill.Size = UDim2.fromScale(if capped then 1 else math.clamp(p.Xp / need, 0, 1), 1)
+	xpLabel.Text = if capped then "MAX LEVEL" else `{comma(p.Xp)} / {comma(need)} XP`
+	goldLabel.Text = `{comma(p.Gold)} Gold`
+	rateLabel.Text = if d.Rate > 0 then `Farm: +{d.Rate}/s` else ""
+	sideButtons.Skills.Text = if p.Points > 0 then `Skills ({p.Points})` else "Skills"
+	sideButtons["My Farm"].Visible = run == nil
+	waveBox.Visible = run ~= nil
+	leave.Visible = run ~= nil and run.State ~= "Completed"
+	attackButton.Visible = run ~= nil and run.State ~= "Completed" and UserInputService.TouchEnabled
+	if run then
+		waveTitle.Text = if run.State == "Completed" then "VICTORY!" elseif run.State == "Starting" then run.Name else WAVE_NAMES[run.Wave]
+		waveSub.Text = if run.State == "Starting" then "Get ready..." elseif run.State == "Transition" then "Next wave is coming..." elseif run.State == "Completed" then "" else `Enemies left: {run.Left}`
+	elseif resultFrame then
+		resultFrame:Destroy()
+		resultFrame = nil
+	end
+	for kind, slot in hotbar do
+		local key = bestWeapon(kind)
+		slot.Button.Text = `{slot.Number}  {kind}` .. (if key then `\n{gearStat(p.Gear[key])}` else "\n-")
+		slot.Button.BackgroundColor3 = if key and p.Equipped.Weapon == key then Ui.Green elseif key then Ui.Wood else Ui.Grey
+	end
+	local step = Text.Tutorial[p.Tutorial.Step]
+	quest.Visible = not p.Tutorial.Done and step ~= nil and not Ui.Window.Visible
+	if step then
+		questTitle.Text = `{p.Tutorial.Step}/{#Text.Tutorial}  {step.Title}`
+		questHint.Text = step.Hint
+	end
+	if wasDone == false and p.Tutorial.Done then
+		Ui.Toast(Text.TutorialDone)
+	end
+	wasDone = p.Tutorial.Done
+	Ui.Refresh()
+end
+
+Remotes.GameState.OnClientEvent:Connect(function(new)
+	local first = state == nil
+	state = new
+	draw()
+	if first and new.SaveOff then
+		Ui.Toast("Test mode: progress is not saved.")
+	end
+end)
+Remotes.Notification.OnClientEvent:Connect(function(message)
+	Ui.Toast(message)
+end)
+Remotes.CombatFeedback.OnClientEvent:Connect(function(kind, data)
+	if kind == "Result" then
+		showResult(data.Result)
+	else
+		Scene.Feedback(kind, data)
+	end
+end)
+
+Scene.Start()
+task.spawn(function() -- ask until the server has loaded our profile
+	while not state do
+		pcall(Remotes.RequestAction.InvokeServer, Remotes.RequestAction, "Ready")
+		task.wait(1)
+	end
+end)
+local slow = 0
+RunService.Heartbeat:Connect(function(dt)
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		hpFill.Size = UDim2.fromScale(math.clamp(humanoid.Health / math.max(1, humanoid.MaxHealth), 0, 1), 1)
+		hpLabel.Text = `{math.ceil(humanoid.Health)} / {math.floor(humanoid.MaxHealth)} HP`
+	end
+	slow += dt
+	if slow >= 0.5 and state then
+		slow = 0
+		Scene.PointTo(arrowTarget())
+		-- running timers: refresh only the tabs that show one
+		if Ui.Open and not pressing and ((Ui.Open.Tab == "Eggs" and Ui.Open.Title ~= "Egg Shop" and next(state.Profile.Eggs)) or Ui.Open.Tab == "Farm") then
+			Ui.Refresh()
+		end
+	end
+end)
