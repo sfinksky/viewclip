@@ -18,6 +18,7 @@ local RECORD = 22 -- kind, group, colour (2), position (6), size (6), rotation (
 
 local libraries = {}
 local RarityEggs = require(script.RarityEggs)
+local Things = require(script.Things)
 local function library(kind)
 	local lib = libraries[kind]
 	if not lib and FOLDERS[kind] then
@@ -45,8 +46,8 @@ end
 function Models.Get(id: string): any
 	if id == "mob_crystal_colossus" then
 		return require(script.Colossus)
-	elseif RarityEggs[id] then
-		return RarityEggs[id]
+	elseif RarityEggs[id] or Things[id] then
+		return RarityEggs[id] or Things[id]
 	end
 	local lib = library(string.match(id, "^%a+"))
 	local line = lib and lib.Lines[id]

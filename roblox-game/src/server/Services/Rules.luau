@@ -383,7 +383,7 @@ end
 -------------------------------------------------------------- eggs and pets
 function Rules.BuyEgg(p: Profile, eggId: unknown, now: number): (boolean, string?)
 	local egg = if type(eggId) == "string" then Eggs.ById[eggId] else nil
-	if not egg then
+	if not egg or egg.Id == "Royal" then -- the Royal Egg never costs gold
 		return false, E.Invalid
 	elseif not Stock.Has(egg.Id, now, p.Restock) then
 		return false, E.NoStock
@@ -396,6 +396,14 @@ function Rules.BuyEgg(p: Profile, eggId: unknown, now: number): (boolean, string
 	p.Eggs[newKey(p, "e")] = { Egg = egg.Id }
 	Rules.Tutorial(p, "BuyEgg")
 	return true, `{egg.Name} bought! Put it in a nest on your farm.`
+end
+-- an egg that was paid with Robux always arrives, even when the bag is full
+function Rules.EggSpace(p: Profile): boolean
+	return count(p.Eggs) < Balance.MaxEggs
+end
+function Rules.GiveEgg(p: Profile, eggId: string): string
+	p.Eggs[newKey(p, "e")] = { Egg = eggId }
+	return `{Eggs.ById[eggId].Name}! Look at the bar at the bottom.`
 end
 -- new dice for the eggs that are sold out (only this player, only until the next stock)
 function Rules.CanRestock(p: Profile, now: number): boolean

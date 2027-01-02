@@ -88,6 +88,7 @@ local function place(each)
 			view.Position = each.Position
 			view.Size = each.Size
 			view.ZIndex = each.Z
+			view.ImageColor3 = if each.Dark then Color3.fromRGB(34, 28, 58) else Color3.new(1, 1, 1) -- dark: only the shape, not found yet
 			view.Parent = each.Parent
 			return true
 		end
@@ -101,11 +102,11 @@ RunService.Heartbeat:Connect(function()
 		place(table.remove(waiting, 1))
 	end
 end)
-function Icon.Put(id, slot, parent, position, size, z)
+function Icon.Put(id, slot, parent, position, size, z, dark)
 	if not Models.Get(id) then
 		return false
 	end
-	local each = { Id = id, Slot = slot, Parent = parent, Position = position, Size = size, Z = z, Ready = true }
+	local each = { Id = id, Slot = slot, Parent = parent, Position = position, Size = size, Z = z, Dark = dark, Ready = true }
 	if not place(each) then
 		each.Ready = nil
 		table.insert(waiting, each)

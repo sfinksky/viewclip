@@ -327,6 +327,9 @@ local function drawCard(parent, card, x, w, h, big)
 	sunburst(frame, at, if big then 260 else 200, 0.42)
 	Ui.New("Frame", { Name = "Inside", Parent = frame, Position = UDim2.fromOffset(4, 4), Size = UDim2.new(1, -8, 1, -8), BackgroundTransparency = 1, ZIndex = 12 }, { Ui.Corner(13), Ui.Stroke(card.Colors[1]:Lerp(Color3.new(1, 1, 1), 0.55), 3) })
 	local picture = Ui.Sheet(card.Picture, { Parent = frame, AnchorPoint = Vector2.new(0.5, 0.5), Position = at, Size = UDim2.fromOffset(pictureSize, pictureSize), ZIndex = 13 })
+	if not picture and card.Icon then
+		picture = Icon.Single(card.Icon, nil, { Parent = frame, AnchorPoint = Vector2.new(0.5, 0.5), Position = at, Size = UDim2.fromOffset(pictureSize, pictureSize), ZIndex = 13 })
+	end
 	if picture and not Ui.Calm then
 		picture.Rotation = -4
 		TweenService:Create(picture, TweenInfo.new(1.3, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Rotation = 4 }):Play()
@@ -386,7 +389,7 @@ local function presses(row): boolean -- does the tutorial want a button of this 
 	return false
 end
 local function picture(row, parent, at, size)
-	if row.Icon and Icon.Put(row.Icon, row.IconSlot, parent, at, UDim2.fromOffset(size, size), 13) then
+	if row.Icon and Icon.Put(row.Icon, row.IconSlot, parent, at, UDim2.fromOffset(size, size), 13, row.Dark) then
 		return
 	elseif row.Sign then
 		Ui.Text({ Name = "Sign", Parent = parent, Position = at, Size = UDim2.fromOffset(size, size), Text = row.Sign, TextSize = math.floor(size * 0.7), ZIndex = 13 })
@@ -614,7 +617,11 @@ function Ui.Refresh()
 		end
 		local left = 12
 		local back = Ui.Frame({ Name = "Back", Parent = frame, Visible = false, Position = UDim2.fromOffset(5, 5), Size = UDim2.fromOffset(64, 64), BackgroundColor3 = if row.Rarity == "Secret" then C(70, 62, 92) else tint, ZIndex = 12 }, { Ui.Corner(10), Ui.Stroke(Ui.Line, 2), Ui.Shine() })
-		if row.Icon and Icon.Put(row.Icon, row.IconSlot, frame, UDim2.fromOffset(5, 5), UDim2.fromOffset(64, 64), 13) then
+		if row.Photo then -- the face of a player
+			Ui.New("ImageLabel", { Name = "Photo", Parent = frame, Position = UDim2.fromOffset(5, 5), Size = UDim2.fromOffset(64, 64), BackgroundTransparency = 1, Image = `rbxthumb://type=AvatarHeadShot&id={row.Photo}&w=150&h=150`, ZIndex = 13 }, { Ui.Corner(10) })
+			back.Visible = true
+			left = 80
+		elseif row.Icon and Icon.Put(row.Icon, row.IconSlot, frame, UDim2.fromOffset(5, 5), UDim2.fromOffset(64, 64), 13, row.Dark) then
 			back.Visible = true
 			left = 80
 		elseif row.Color then

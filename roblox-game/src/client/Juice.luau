@@ -265,11 +265,11 @@ function Juice.Reel(egg, petId, spot)
 		finish()
 		return
 	end
-	local color = if egg.Id == "Secret" then C(255, 255, 255) else Balance.RarityColor[egg.Id]
+	local color = if egg.Rarity == "Secret" then C(255, 255, 255) else Balance.RarityColor[egg.Rarity]
 	local back = cover("Reel")
 	back.BackgroundTransparency = 1
 	local stage = if spot then Show.Hatch(egg, spot) else nil
-	local OPEN, POP, ROW = if stage then Show.HatchSeconds else 0, if stage then Show.PopSeconds(egg.Id) else 0, 3.4
+	local OPEN, POP, ROW = if stage then Show.HatchSeconds else 0, if stage then Show.PopSeconds(egg.Rarity) else 0, 3.4
 	local name = Ui.Text({ Parent = back, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, -136), Size = O(600, 60), Text = egg.Name, TextSize = 46, TextColor3 = color, Visible = false, Outline = true, ZIndex = 54 })
 	Ui.Text({ Parent = back, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -18), Size = O(600, 30), Text = "Tap to skip", TextSize = 20, Outline = true, ZIndex = 54 })
 	local case = Ui.Frame({ Name = "Case", Parent = back, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = O(700, 172), BackgroundColor3 = C(74, 56, 150), BackgroundTransparency = 0.25, Visible = false, ClipsDescendants = true, ZIndex = 53 }, { Ui.Corner(20), Ui.Stroke(color, 4) })

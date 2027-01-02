@@ -23,11 +23,12 @@ local List: { Item } = {
 -- Not offered yet because the content does not exist: Custom Animations and Pet Skins.
 local Store = { List = List }
 -- Things that can be bought again and again (Developer Products, not passes). Same rule: Id = 0 means "not for sale yet".
--- Both have to do with chance, so Roblox wants: show the numbers before buying, and do not offer them to players
+-- All of them have to do with chance, so Roblox wants: show the numbers before buying, and do not offer them to players
 -- for whom PolicyService says ArePaidRandomItemsRestricted. https://create.roblox.com/docs/production/monetization/paid-random-items
-export type Product = { Key: string, Id: number, Price: number, Name: string, Luck: number? }
+export type Product = { Key: string, Id: number, Price: number, Name: string, Luck: number?, Egg: string? }
 Store.Products = {
 	{ Key = "Restock", Id = 0, Price = 9, Name = "New Eggs" },
+	{ Key = "RoyalEgg", Id = 0, Price = 99, Name = "Royal Egg", Egg = "Royal" },
 	{ Key = "Luck2", Id = 0, Price = 199, Name = "Server Luck x2", Luck = 2 },
 	{ Key = "Luck3", Id = 0, Price = 299, Name = "Server Luck x3", Luck = 3 },
 	{ Key = "Luck4", Id = 0, Price = 449, Name = "Server Luck x4", Luck = 4 },

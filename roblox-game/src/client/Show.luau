@@ -408,7 +408,7 @@ end
 -- Step(t): egg and portal. Pop(t, petId): the pet jumps out. Close(): camera back.
 function Show.Hatch(egg, spot)
 	local order = Balance.RarityOrder
-	local goal = table.find(order, egg.Id) or 1
+	local goal = table.find(order, egg.Rarity) or 1
 	local me = body()
 	local out = if me then V(me.Position.X - spot.X, 0, me.Position.Z - spot.Z) else V(0, 0, 1)
 	out = if out.Magnitude > 0.5 then out.Unit else V(0, 0, 1)
@@ -431,9 +431,9 @@ function Show.Hatch(egg, spot)
 			end
 		end
 	end
-	local glow = if egg.Id == "Secret" then C(160, 80, 255) else rarityColor(egg.Id)
+	local glow = if egg.Rarity == "Secret" then C(160, 80, 255) else rarityColor(egg.Rarity)
 	local function shine(t) -- colour of the portal
-		return if egg.Id == "Eternal" then Color3.fromHSV(t * 0.35 % 1, 0.5, 1) else glow
+		return if egg.Rarity == "Eternal" then Color3.fromHSV(t * 0.35 % 1, 0.5, 1) else glow
 	end
 	local center = spot + V(0, 3.4, 0)
 	local function beat(name, t, at) -- one clear step: sound, one ring, the camera comes a little closer
@@ -447,7 +447,7 @@ function Show.Hatch(egg, spot)
 	-- One calm movement without cuts: the egg rises, shakes three times, silence, falls into the portal.
 	function stage.Step(t)
 		if once(stage.Seen, "Swirl", t, 0.5) then -- thin ribbons of light wind around the egg
-			Anime.Swirl(spot, 4, 7, if egg.Id == "Eternal" then { C(255, 150, 200), C(120, 255, 240), C(255, 226, 110) } else glow, 3, 1.5, 1.2)
+			Anime.Swirl(spot, 4, 7, if egg.Rarity == "Eternal" then { C(255, 150, 200), C(120, 255, 240), C(255, 226, 110) } else glow, 3, 1.5, 1.2)
 		end
 		beat("One", t, 0.6)
 		beat("Two", t, 1)
@@ -485,7 +485,7 @@ function Show.Hatch(egg, spot)
 		Anime.Focus()
 		Anime.Bars()
 	end
-	local seconds, big = Show.PopSeconds(egg.Id), 1.35 + goal * 0.09
+	local seconds, big = Show.PopSeconds(egg.Rarity), 1.35 + goal * 0.09
 	function stage.Pop(t, petId)
 		if not pet then
 			pet = Visuals.Create(petId, Fx.Folder, big)
@@ -494,9 +494,9 @@ function Show.Hatch(egg, spot)
 			Fx.Shake(0.5 + goal * 0.1)
 			Anime.Impact(glow, 0.4)
 			Anime.Punch(8 + goal)
-			Anime.Signature(egg.Id, spot + V(0, 0.2, 0), view) -- every rarity has its own
+			Anime.Signature(egg.Rarity, spot + V(0, 0.2, 0), view) -- every rarity has its own
 		end
-		if egg.Id == "Secret" then
+		if egg.Rarity == "Secret" then
 			Anime.Mood(0.8 * (1 - soft((t - seconds + 0.5) / 0.4)), C(120, 70, 220))
 		end
 		local k = math.clamp(t / 0.75, 0, 1)
@@ -549,8 +549,8 @@ function Show.Buy(egg)
 	end
 	local cf = counter.CFrame
 	local hand, float = (cf * CFrame.new(2.2, 2.6, 1.4)).Position, (cf * CFrame.new(0, 6.6, -9)).Position
-	local color = rarityColor(egg.Id)
-	local rank = table.find(Balance.RarityOrder, egg.Id) or 1
+	local color = rarityColor(egg.Rarity)
+	local rank = table.find(Balance.RarityOrder, egg.Rarity) or 1
 	local view = CFrame.lookAt((cf * CFrame.new(0, 7.4, -22)).Position, float - V(0, 0.4, 0))
 	local visual = Visuals.Create(egg.Model, Fx.Folder, 1.5)
 	local sign
@@ -589,10 +589,10 @@ function Show.Buy(egg)
 				Scene.Sound("Hatch")
 				Fx.Star(float, 7 + rank * 0.5, color:Lerp(WHITE, 0.35))
 				Fx.Burst(float, color, 8 + rank * 2)
-				Anime.Impact(Anime.Colors[egg.Id] or color, 0.5 + rank * 0.06)
+				Anime.Impact(Anime.Colors[egg.Rarity] or color, 0.5 + rank * 0.06)
 				Anime.Punch(10 + rank)
 				Anime.Needles(float, 8 + rank, color:Lerp(WHITE, 0.3), 14 + rank, 0.4)
-				Anime.Element(egg.Id, (cf * CFrame.new(0, -2, -9)).Position, 0.45 + rank * 0.03)
+				Anime.Element(egg.Rarity, (cf * CFrame.new(0, -2, -9)).Position, 0.45 + rank * 0.03)
 				Anime.Shout(string.upper(egg.Id) .. "!", color:Lerp(WHITE, 0.25), 70 + rank * 4, 0.85, 0.8)
 				Fx.Debris(float, color, 6 + rank * 2, 15, 0.45)
 				local anchor = this.Keep(piece(Fx.Folder, Enum.PartType.Block, WHITE))

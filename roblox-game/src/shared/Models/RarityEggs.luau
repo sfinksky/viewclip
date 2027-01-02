@@ -10,6 +10,7 @@ local LOOK = { -- shell, spots, rings, glowing spots, crown
 	egg_legendary = { C(255, 176, 40), C(255, 246, 170), 2, true, false },
 	egg_mythical = { C(246, 66, 76), C(255, 176, 60), 2, true, false },
 	egg_secret = { C(46, 40, 66), C(178, 110, 255), 2, true, true },
+	egg_royal = { C(255, 84, 160), C(255, 226, 110), 2, true, true }, -- the Robux egg
 	egg_eternal = { C(60, 214, 226), WHITE, 2, true, true },
 }
 local WIDE, HIGH, MIDDLE = 0.95, 1.25, 1.27

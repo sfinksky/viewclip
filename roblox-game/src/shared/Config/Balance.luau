@@ -14,6 +14,7 @@ Balance.RarityColor = {
 	Mythical = Color3.fromHex("FF5050"),
 	Secret = Color3.fromHex("000000"), -- always on a light plate
 	Eternal = Color3.fromHex("00BFCF"),
+	Royal = Color3.fromHex("FF7AB8"), -- only the Robux egg, not a rarity
 } :: { [string]: Color3 }
 
 -- Economy
@@ -53,7 +54,7 @@ Balance.PerPoint = { Strength = 0.02, Magic = 0.02, Agility = 0.005, Defense = 2
 Balance.MaxAgilityBonus = 0.3
 
 -- Pets
-Balance.HatchSeconds = { Common = 5, Uncommon = 15, Rare = 30, Epic = 120, Legendary = 600, Mythical = 3600, Secret = 18000, Eternal = 28800 } :: { [string]: number }
+Balance.HatchSeconds = { Common = 5, Uncommon = 15, Rare = 30, Epic = 120, Legendary = 600, Mythical = 3600, Secret = 18000, Eternal = 28800, Royal = 60 } :: { [string]: number }
 Balance.DaySeconds = 270
 Balance.NightSeconds = 30
 Balance.NightHatchFactor = 5

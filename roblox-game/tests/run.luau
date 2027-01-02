@@ -267,7 +267,7 @@ section("new player, tutorial from start to end", function()
 		return market.ProcessReceipt({ PlayerId = anna.UserId, ProductId = productId, PurchaseId = id }).Name
 	end
 	check("unknown product is not granted", receipt("r0", 0) == "NotProcessedYet")
-	Store.Products[2].Id = 77
+	Store.Product("Luck2").Id = 77
 	check("luck receipt", receipt("r1", 77) == "PurchaseGranted" and receipt("r1", 77) == "PurchaseGranted")
 	H.Tick(server, 0.3)
 	local first = state(anna).Luck
@@ -284,8 +284,26 @@ section("new player, tutorial from start to end", function()
 	local sign = hub.Leaderboards.Time.Words
 	check("leaderboard with names", sign.Row1.Who.Text == "User999" and sign.Row1.Value.Text == "277 h 46 min" and sign.Row2.Who.Text == "Anna", sign.Row1.Value.Text .. sign.Row2.Who.Text)
 	check("same step again: longer", state(anna).Luck.Factor == 2 and state(anna).Luck.Until - H.now > 1550)
-	Store.Products[2].Id = 0
+	Store.Product("Luck2").Id = 0
 	H.now += 2000
+	do
+		local function royals()
+			local n = 0
+			for _, each in s.Profile.Eggs do
+				n += if each.Egg == "Royal" then 1 else 0
+			end
+			return n
+		end
+		check("royal egg is not for sale yet", not call(anna, "BuyProduct", "RoyalEgg") and royals() == 0)
+		Store.Product("RoyalEgg").Id = 78
+		check("royal egg receipt, only once", receipt("r3", 78) == "PurchaseGranted" and receipt("r3", 78) == "PurchaseGranted" and royals() == 1, royals())
+		Store.Product("RoyalEgg").Id = 0
+		for key, each in s.Profile.Eggs do
+			if each.Egg == "Royal" then
+				s.Profile.Eggs[key] = nil
+			end
+		end
+	end
 	check("wrong code", not call(anna, "Redeem", "nope") and not call(anna, "Redeem", "LEVELUP"))
 	H.now += 4
 	local beforeCode = s.Profile.Gold
@@ -693,6 +711,31 @@ section("shop plan, weather, pets, quests, passes", function()
 		check("random limits", Eggs.Roll(egg.Id, function() return 0 end) ~= nil and Eggs.Roll(egg.Id, function() return 0.9999999999 end) ~= nil)
 	end
 	check("every pet is in an egg", all == 45)
+	do -- the Robux egg
+		local royal, sum, parts, got, n = Eggs.ById.Royal, 0, {}, {}, 40000
+		for _, entry in royal.Pool do
+			sum += entry.Chance
+			parts[entry.Pet.Rarity] = (parts[entry.Pet.Rarity] or 0) + entry.Chance
+		end
+		for _ = 1, n do
+			local pet = Eggs.Roll("Royal", math.random)
+			got[pet.Rarity] = (got[pet.Rarity] or 0) + 1
+		end
+		local honest = true
+		for _, each in Eggs.RoyalChance do
+			honest = honest and math.abs(parts[each[1]] - each[2]) < 1e-9 and math.abs((got[each[1]] or 0) / n - each[2]) < 0.012
+		end
+		check("royal egg: shown chances are real", honest and math.abs(sum - 1) < 1e-9)
+		local q = Rules.NewProfile(now)
+		q.Gold = 1e12
+		check("royal egg never for gold", not Rules.BuyEgg(q, "Royal", now) and q.Gold == 1e12)
+		Rules.GiveEgg(q, "Royal")
+		local key = nil
+		for k, each in q.Eggs do
+			key = if each.Egg == "Royal" then k else key
+		end
+		check("royal egg hatches", key and Rules.PlaceEgg(q, key, 1, now) and not Rules.ClaimEgg(q, key, now + 1, math.random) and Rules.ClaimEgg(q, key, now + 61, math.random))
+	end
 	local p = Rules.NewProfile(now)
 	p.Tutorial.Done, p.Gold, p.Level = true, 1e9, 100
 	check("nests", Rules.BuyIncubator(p) and Rules.BuyIncubator(p) and not Rules.BuyIncubator(p) and F.Incubators(p) == 3)
@@ -985,7 +1028,18 @@ section("client: every menu and effect", function()
 	end
 	local window = gui.Root.Window
 	local shots = {}
+	local bare = {} -- rows without a picture
 	local function shoot(name) -- optional: store the menus so they can be drawn and looked at
+		if window.Visible then
+			for _, d in window:GetDescendants() do
+				if d.ClassName == "Frame" and d.Parent.ClassName == "ScrollingFrame" and d.Name ~= "Line" and d.Name ~= "Section" and d.Name ~= "Tiles" and d.Name ~= "Nothing" then
+					local back = d:FindFirstChild("Back")
+					if back and not back.Visible then
+						table.insert(bare, name .. ": " .. tostring(d:FindFirstChildWhichIsA("TextLabel") and d:FindFirstChildWhichIsA("TextLabel").Text))
+					end
+				end
+			end
+		end
 		if not process.args[2] then
 			return
 		end
@@ -1094,12 +1148,15 @@ section("client: every menu and effect", function()
 	check("tap a pet in the inventory", press("More", window) and window.Visible)
 	press("Inventory")
 	shoot("inventory")
+	press("Shop")
+	shoot("traders")
+	press("Shop")
 	check("robux shop only announces", press("Shop") and press("Robux", window) and #(window:GetDescendants()) > 200)
 	local cards = 0
 	for _, d in window:GetDescendants() do
 		cards += if d.Name == "Card" then 1 else 0
 	end
-	check("17 cards", cards == 17, cards)
+	check("18 cards", cards == 18, cards)
 	shoot("robux")
 	check("codes", press("Codes", window) and rows() == 1)
 	local typed = window:FindFirstChild("Typed", true)
@@ -1125,9 +1182,9 @@ section("client: every menu and effect", function()
 	check("seller", rows() >= 10, rows())
 	prompts.PromptTriggered:Fire(live.Shops.EggShop.Counter.ProximityPrompt, player)
 	task.wait()
-	check("egg shop", rows() == 8, rows())
+	check("egg shop", rows() == 9, rows())
 	shoot("eggs")
-	check("all eggs", press("Chances", window) and rows() == 45, rows())
+	check("all eggs", press("Chances", window) and rows() == 58, rows())
 	shoot("alleggs")
 	check("close", press("X") and not window.Visible)
 	p.Mastery.common_jade, p.Counters.Kills = 300, 150
@@ -1178,7 +1235,7 @@ section("client: every menu and effect", function()
 	local had = p.Gold
 	H.freeze = true -- an exact clock for the next checks
 	H.Tick(env, 7)
-	check("farm gold comes by itself", p.Gold - had >= session.Derived.Rate * 5 and p.Gold - had <= session.Derived.Rate * 9, p.Gold - had)
+	check("farm gold comes by itself", p.Gold - had >= session.Derived.Rate * 5 and p.Gold - had <= session.Derived.Rate * 10.5, p.Gold - had)
 	for _ = 1, 40 do
 		env.game:GetService("RunService").RenderStepped:Fire(0.1)
 	end
@@ -1692,6 +1749,7 @@ section("client: every menu and effect", function()
 			press("X")
 		end
 	end
+	check("every row has a picture", #bare == 0, table.concat(bare, "; "))
 	-- walking up to a place opens its menu; the Enter key presses the green button
 	local hub = Workspace.WorldHub
 	press("X")

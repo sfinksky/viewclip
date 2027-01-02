@@ -32,11 +32,21 @@ local function clock(seconds)
 	return string.format("%d:%02d", seconds // 60, seconds % 60)
 end
 
-function Extra.GearIcon(kind, gemId)
+function Extra.GearIcon(kind: any, gemId: string): (string, any)
+	if gemId == "wooden" then
+		return "thing_wooden", nil
+	end
 	if Balance.ArmorShare[kind] then
 		return "armor_" .. gemId, kind
 	end
 	return string.lower(kind) .. "_" .. gemId, nil
+end
+-- every quest and its title have a picture of what you have to do
+local QUEST = { set_any = "armor_rare_ruby", gems = "gem_rare_sapphire", hatch = "egg_rare", plus = "thing_anvil", kills = "thing_skull", world = "mob_crystal_colossus", pets = "pet_fox", mastery = "sword_legendary_dragonfire", hard = "sword_epic_diamond" }
+function Extra.QuestIcon(quest)
+	local rank = string.match(quest.Id, "^clear_(%a)")
+	local dungeon = rank and Dungeons.ByRank[string.upper(rank)]
+	return if dungeon then dungeon.Waves[3].Id else QUEST[quest.Id] or QUEST[string.match(quest.Id, "^%a+")] or "thing_gift"
 end
 function Extra.PetName(pet)
 	return (if pet.Size then pet.Size .. " " else "") .. (if pet.Mutation then pet.Mutation .. " " else "") .. Pets.ById[pet.Pet].Name
@@ -54,7 +64,12 @@ function Extra.LoadoutView()
 				table.insert(names, Extra.GearName(gear))
 			end
 		end
-		table.insert(rows, { Color = Ui.Blue, Title = `Preset {i}`, Sub = if loadout then table.concat(names, ", ") else "Empty - save what you are wearing now", Buttons = {
+		local chest = loadout and (p.Gear[loadout.Equipped.Chest or ""] or p.Gear[loadout.Equipped.Weapon or ""])
+		local icon, iconSlot = "thing_shirt", nil
+		if chest then
+			icon, iconSlot = Extra.GearIcon(chest.Kind, chest.Gem)
+		end
+		table.insert(rows, { Color = Ui.Blue, Icon = icon, IconSlot = iconSlot, Title = `Preset {i}`, Sub = if loadout then table.concat(names, ", ") else "Empty - save what you are wearing now", Buttons = {
 			{ Text = "Save", Color = Ui.Blue, Width = 70, Run = function()
 				if loadout then
 					Ui.Confirm(`Replace preset {i} with what you are wearing now?`, "Save", function()
@@ -85,7 +100,7 @@ function Extra.MasteryView()
 		local gem, level = Gems.ById[entry.Id], Formulas.Mastery(entry.Points)
 		local need = Balance.MasteryStep * (level + 1) ^ 2
 		table.insert(rows, {
-			Color = if gem then gem.Color else C(150, 104, 64), Icon = if gem then "sword_" .. gem.Id else nil,
+			Color = if gem then gem.Color else C(150, 104, 64), Icon = if gem then "sword_" .. gem.Id else "thing_wooden",
 			Title = `{if gem then gem.Name else "Wooden"} weapons: Mastery {level}/{Balance.MaxMastery}`,
 			Sub = `+{level}% damage  |  {if level >= Balance.MaxMastery then "maximum reached" else `{entry.Points} / {need} points`}`,
 		})
@@ -105,7 +120,7 @@ function Extra.WeatherView()
 	for _, kind in Weather.List do
 		local chosen, tokens = p.Weather.Goal == kind.Id, p.Weather.Tokens[kind.Id] or 0
 		table.insert(rows, {
-			Color = kind.Color, Title = `{kind.Name}: {kind.Mutation} (x{string.format("%g", kind.Factor)} gold)`,
+			Color = kind.Color, Icon = "thing_" .. kind.Id, Title = `{kind.Name}: {kind.Mutation} (x{string.format("%g", kind.Factor)} gold)`,
 			Sub = `{p.Weather.Progress[kind.Id] or 0} / {kind.Clears} dungeons{if tokens > 0 then `  |  {tokens} ready! Choose a pet > More` else ""}`,
 			Buttons = { { Text = if chosen then "Active" else "Choose", Enabled = not chosen, Run = function()
 				if not chosen then
@@ -162,6 +177,24 @@ function Extra.Restock()
 		request("BuyProduct", "Restock")
 	end)
 end
+-- the egg for Robux: the real chances are always shown before the purchase
+function Extra.RoyalNumbers()
+	local parts = {}
+	for _, each in Eggs.RoyalChance do
+		table.insert(parts, `{each[1]} {string.format("%g", each[2] * 100)}%`)
+	end
+	return table.concat(parts, "  |  ")
+end
+function Extra.Royal()
+	local product = Store.Product("RoyalEgg")
+	if not buyable(product) then
+		Ui.Toast("This comes later. You can not buy it yet.", true)
+		return
+	end
+	Ui.Confirm(`Royal Egg: you get 1 pet.\n{Extra.RoyalNumbers()}\nEvery pet: Egg Shop > Chances`, if product.Id > 0 then `{ROBUX} {product.Price}` else "Test", function()
+		request("BuyProduct", "RoyalEgg")
+	end)
+end
 function Extra.StoreView()
 	local state = getState()
 	local owned, cards = state.Profile.Entitlements, {}
@@ -172,6 +205,9 @@ function Extra.StoreView()
 		local active, left = Extra.ServerLuck()
 		local product = Store.NextLuck(active)
 		local top = active >= product.Luck
+		local royal = Store.Product("RoyalEgg")
+		table.insert(cards, { Header = "ROYAL EGG" })
+		table.insert(cards, { Big = { Tag = "NEW", TagColor = C(255, 176, 30), Icon = "egg_royal", Colors = { C(255, 176, 214), C(226, 52, 130) }, Button = price(royal), Enabled = buyable(royal), Title = "Royal Egg", Sub = `Only good pets!\n{Extra.RoyalNumbers()}`, Run = Extra.Royal } })
 		table.insert(cards, { Header = "SERVER LUCK" })
 		table.insert(cards, { Big = {
 			Tag = "FOR ALL", Picture = "Luck", Colors = { C(140, 240, 110), C(28, 160, 90) }, Button = price(product), Enabled = buyable(product),
@@ -216,7 +252,7 @@ function Extra.CodesView()
 		Input = { Hint = "Your code...", Button = "Redeem", Run = function(text)
 			request("Redeem", text)
 		end },
-		Rows = { { Color = Ui.Gold, Title = "Where do I find codes?", Sub = "The makers of the game give them away, for example for updates." } },
+		Rows = { { Color = Ui.Gold, Icon = "thing_gift", Title = "Where do I find codes?", Sub = "The makers of the game give them away, for example for updates." } },
 	}
 end
 
@@ -288,7 +324,7 @@ function Extra.Init(ctx)
 						table.insert(names, member.Name)
 						inside = inside or member.UserId == player.UserId
 					end
-					table.insert(rows, { Color = d.Color, Title = `{party.Rank} Rank{if party.Hard then " (Hard)" else ""}  {#party.Members}/{Balance.MaxParty}`, Sub = table.concat(names, ", "), Buttons = { { Text = if inside then "Joined" else "Join", Enabled = not inside and #party.Members < Balance.MaxParty and p.Level >= d.MinLevel, Run = function()
+					table.insert(rows, { Color = d.Color, Icon = "thing_party", Title = `{party.Rank} Rank{if party.Hard then " (Hard)" else ""}  {#party.Members}/{Balance.MaxParty}`, Sub = table.concat(names, ", "), Buttons = { { Text = if inside then "Joined" else "Join", Enabled = not inside and #party.Members < Balance.MaxParty and p.Level >= d.MinLevel, Run = function()
 						if not inside then
 							request("PartyJoin", party.Members[1].UserId)
 							Ui.Close()
@@ -322,22 +358,22 @@ function Extra.Init(ctx)
 
 	-------------------------------------------------- egg shop
 	local function percent(chance)
-		return string.format("%.1f%%", chance * 100)
+		return string.format(if chance < 0.01 then "%.2f%%" else "%.1f%%", chance * 100)
 	end
 	function Menus.EggShop()
 		Ui.Show("Egg Shop", { "Eggs", "Chances" }, function(tab)
 			local p, rows = getState().Profile, {}
 			if tab == "Chances" then
-				for _, egg in Eggs.List do
+				for _, egg in if getState().Random then Eggs.All else Eggs.List do
 					for _, entry in egg.Pool do
-						table.insert(rows, rarityRow({ Color = entry.Pet.Color, Icon = entry.Pet.Id, Title = `{entry.Pet.Name}  -  {percent(entry.Chance)}`, Sub = `{entry.Pet.GoldPerSecond} gold/s` }, egg.Id))
+						table.insert(rows, rarityRow({ Color = entry.Pet.Color, Icon = entry.Pet.Id, Title = `{entry.Pet.Name}  -  {percent(entry.Chance)}`, Sub = `{egg.Name}  |  {entry.Pet.GoldPerSecond} gold/s` }, entry.Pet.Rarity))
 					end
 				end
 				return { Head = "Which pet can be in which egg? The chances never change.", Rows = rows, Filter = true }
 			end
 			local t = serverTime()
 			if p.Tutorial.Done and getState().Random and buyable(Store.Product("Restock")) then
-				table.insert(rows, { Color = Ui.Blue, Title = "New eggs now!", Sub = "A new chance for all sold out eggs, only for you", Buttons = { { Text = price(Store.Product("Restock")), Width = 130, Color = Ui.Blue, Run = Extra.Restock } } })
+				table.insert(rows, { Color = Ui.Blue, Icon = "thing_eggs", Title = "New eggs now!", Sub = "A new chance for all sold out eggs, only for you", Buttons = { { Text = price(Store.Product("Restock")), Width = 130, Color = Ui.Blue, Run = Extra.Restock } } })
 			end
 			for _, egg in Eggs.List do
 				local there, chance = Stock.Has(egg.Id, t, p.Restock), Stock.Chance[egg.Id]
@@ -353,6 +389,10 @@ function Extra.Init(ctx)
 					end)
 				end } } }, egg.Id))
 			end
+			if getState().Random then -- first the free way for beginners; and not for every player: Roblox does not allow bought luck everywhere
+				local royal = Store.Product("RoyalEgg")
+				table.insert(rows, if p.Tutorial.Done then 1 else 2, rarityRow({ Color = Ui.Gold, Icon = "egg_royal", Title = "Royal Egg", Sub = `opens in {clock(Balance.HatchSeconds.Royal)}  |  {Extra.RoyalNumbers()}`, Buttons = { { Text = price(royal), Width = 130, Color = C(255, 84, 160), Run = Extra.Royal } } }, "Royal"))
+			end
 			return { Head = `New eggs in {clock(math.ceil(Stock.Left(t)))}`, Timer = function()
 				return `New eggs in {clock(math.ceil(Stock.Left(serverTime())))}`
 			end, Rows = rows }
@@ -366,7 +406,7 @@ function Extra.Init(ctx)
 			if nest > Formulas.Incubators(p) then
 				local price = Balance.IncubatorPrice[p.Incubators + 1]
 				if price then
-					table.insert(rows, { Color = Ui.Gold, Title = "This nest is locked", Sub = `{comma(price)} gold - hatch more eggs at the same time`, Buttons = { { Text = "Unlock", Enabled = p.Gold >= price, Run = function()
+					table.insert(rows, { Color = Ui.Gold, Icon = "thing_lock", Title = "This nest is locked", Sub = `{comma(price)} gold - hatch more eggs at the same time`, Buttons = { { Text = "Unlock", Enabled = p.Gold >= price, Run = function()
 						Ui.Confirm(`Unlock one more nest for {comma(price)} gold?`, "Unlock", function()
 							request("BuyIncubator")
 						end)
@@ -382,7 +422,7 @@ function Extra.Init(ctx)
 						request("ClaimEgg", key)
 					end } } }, egg.Id))
 					for _, entry in egg.Pool do
-						table.insert(rows, rarityRow({ Color = entry.Pet.Color, Icon = entry.Pet.Id, Title = `{entry.Pet.Name}  -  {percent(entry.Chance)}`, Sub = `{entry.Pet.GoldPerSecond} gold/s` }, egg.Id))
+						table.insert(rows, rarityRow({ Color = entry.Pet.Color, Icon = entry.Pet.Id, Title = `{entry.Pet.Name}  -  {percent(entry.Chance)}`, Sub = `{entry.Pet.GoldPerSecond} gold/s` }, entry.Pet.Rarity))
 					end
 					return { Head = if left <= 0 then "Press OPEN and see which pet comes out!" else "One of these pets is inside:", Rows = rows }
 				end
@@ -394,7 +434,7 @@ function Extra.Init(ctx)
 					amount[placed.Egg].Count += 1
 				end
 			end
-			for _, egg in Eggs.List do
+			for _, egg in Eggs.All do
 				local have = amount[egg.Id]
 				if have then
 					table.insert(rows, rarityRow({ Color = Ui.Gold, Icon = egg.Model, Title = `{have.Count}x {egg.Name}`, Sub = `Takes {clock(Balance.HatchSeconds[egg.Id])}`, Buttons = { { Text = "Place", Main = true, Width = 120, Run = function()
@@ -444,7 +484,7 @@ function Extra.Init(ctx)
 				local active = (pet.Size or "Normal") == size
 				local known = size == "Normal" or (pet.Sizes and pet.Sizes[size])
 				local price = if known then 0 else Formulas.SizePrice(pet.Pet, size)
-				table.insert(rows, { Color = C(200, 170, 120), Title = `Size: {size}`, Sub = "Only the look, same income", Buttons = { { Text = if active then "Active" elseif known then "Use" else `{comma(price)} gold`, Width = 120, Enabled = not active and p.Gold >= price, Run = function()
+				table.insert(rows, { Color = C(200, 170, 120), Icon = info.Id, Title = `Size: {size}`, Sub = "Only the look, same income", Buttons = { { Text = if active then "Active" elseif known then "Use" else `{comma(price)} gold`, Width = 120, Enabled = not active and p.Gold >= price, Run = function()
 					if active then
 						return
 					elseif price > 0 then
@@ -459,7 +499,7 @@ function Extra.Init(ctx)
 			for _, kind in Weather.List do
 				local active = pet.Mutation == kind.Mutation
 				local known, tokens = pet.Unlocked and pet.Unlocked[kind.Mutation], p.Weather.Tokens[kind.Id] or 0
-				table.insert(rows, { Color = kind.Color, Title = `{kind.Mutation} (x{string.format("%g", kind.Factor)} gold)`, Sub = if known then "Unlocked for this pet" elseif tokens > 0 then `{tokens} ready to use` else `Finish the {kind.Name} task in Pets > Weather`, Buttons = { { Text = if active then "Active" elseif known then "Use" else "Apply", Enabled = not active and (known or tokens > 0), Run = function()
+				table.insert(rows, { Color = kind.Color, Icon = "thing_" .. kind.Id, Title = `{kind.Mutation} (x{string.format("%g", kind.Factor)} gold)`, Sub = if known then "Unlocked for this pet" elseif tokens > 0 then `{tokens} ready to use` else `Finish the {kind.Name} task in Pets > Weather`, Buttons = { { Text = if active then "Active" elseif known then "Use" else "Apply", Enabled = not active and (known or tokens > 0), Run = function()
 					if known and not active then
 						request("Mutate", key, kind.Mutation)
 					elseif not active then
@@ -507,7 +547,7 @@ function Extra.Init(ctx)
 						local taken, ready = p.Quests[quest.Id] == true, value >= quest.Need
 						if (if taken then 3 elseif ready then 1 else 2) == pass then
 							done += if taken then 1 else 0
-							table.insert(rows, { Color = if taken then Ui.Grey elseif ready then Ui.Green else Ui.Gold, Title = quest.Name, Sub = `{comma(value)} / {comma(quest.Need)}  |  {comma(quest.Gold)} gold{if quest.Title then ` + title "{quest.Title}"` else ""}`, Buttons = { { Text = if taken then "Done" else "Claim", Enabled = ready and not taken, Run = function()
+							table.insert(rows, { Color = if taken then Ui.Grey elseif ready then Ui.Green else Ui.Gold, Icon = Extra.QuestIcon(quest), Title = quest.Name, Sub = `{comma(value)} / {comma(quest.Need)}  |  {comma(quest.Gold)} gold{if quest.Title then ` + title "{quest.Title}"` else ""}`, Buttons = { { Text = if taken then "Done" else "Claim", Enabled = ready and not taken, Run = function()
 								if not taken then
 									request("ClaimQuest", quest.Id)
 								end
@@ -517,19 +557,19 @@ function Extra.Init(ctx)
 				end
 				return { Head = `{done}/{#Quests.List} finished. No time limit. Each one gives +2% free gem luck (now x{string.format("%.2f", Formulas.Luck(p))}).`, Rows = rows }
 			elseif name == "Titles" then
-				local function add(title, sub, owned)
+				local function add(title, sub, owned, icon)
 					local active = p.Title == title
-					table.insert(rows, { Color = if owned then Ui.Gold else Ui.Grey, Title = if title == "" then "No title" else title, Sub = sub, Buttons = { { Text = if active then "Active" else "Use", Enabled = owned and not active, Run = function()
+					table.insert(rows, { Color = if owned then Ui.Gold else Ui.Grey, Icon = icon, Dark = not owned, Title = if title == "" then "No title" else title, Sub = sub, Buttons = { { Text = if active then "Active" else "Use", Enabled = owned and not active, Run = function()
 						request("SetTitle", title)
 					end } } })
 				end
-				add("", "Only rank, name and level", true)
+				add("", "Only rank, name and level", true, "thing_tag")
 				if p.Entitlements.Vip then
-					add("VIP", "VIP pass", true)
+					add("VIP", "VIP pass", true, "thing_crown")
 				end
 				for _, quest in Quests.List do
 					if quest.Title then
-						add(quest.Title, quest.Name, p.Titles[quest.Title] == true)
+						add(quest.Title, quest.Name, p.Titles[quest.Title] == true, Extra.QuestIcon(quest))
 					end
 				end
 				return { Head = "Titles are shown above your name.", Rows = rows }
@@ -538,7 +578,7 @@ function Extra.Init(ctx)
 				for _, gem in Gems.List do
 					local found = p.Index.Gems[gem.Id]
 					n += if found then 1 else 0
-					table.insert(rows, rarityRow({ Color = if found then gem.Color else Ui.Grey, Icon = if found then "gem_" .. gem.Id else nil, Title = if found then gem.Name else "???", Sub = if found then `{comma(Balance.GemValue[gem.Rarity])} gold  |  you have {p.Gems[gem.Id] or 0}` else "Not discovered yet" }, gem.Rarity))
+					table.insert(rows, rarityRow({ Color = if found then gem.Color else Ui.Grey, Icon = "gem_" .. gem.Id, Dark = not found, Title = if found then gem.Name else "???", Sub = if found then `{comma(Balance.GemValue[gem.Rarity])} gold  |  you have {p.Gems[gem.Id] or 0}` else "Not discovered yet" }, gem.Rarity))
 				end
 				return { Head = `{n}/80 gems discovered`, Rows = rows, Filter = true }
 			elseif name == "Pets" then
@@ -567,15 +607,15 @@ function Extra.Init(ctx)
 						Ui.Refresh()
 					end })
 				end
-				table.insert(rows, { Title = "Sort by", Sub = "", Buttons = buttons })
+				table.insert(rows, { Icon = "thing_party", Title = "Sort by", Sub = "", Buttons = buttons })
 				for i, each in list do
-					table.insert(rows, { Color = if i == 1 then Ui.Gold else C(150, 170, 200), Title = `{i}. {each.DisplayName}`, Sub = `{each:GetAttribute("Rank") or "-"}  |  Level {each:GetAttribute("Level") or 1}  |  {each:GetAttribute("Runs") or 0} dungeons  |  farm {string.format("%g", each:GetAttribute("Rate") or 0)} gold/s` })
+					table.insert(rows, { Color = if i == 1 then Ui.Gold else C(150, 170, 200), Photo = each.UserId, Title = `{i}. {each.DisplayName}`, Sub = `{each:GetAttribute("Rank") or "-"}  |  Level {each:GetAttribute("Level") or 1}  |  {each:GetAttribute("Runs") or 0} dungeons  |  farm {string.format("%g", each:GetAttribute("Rate") or 0)} gold/s` })
 				end
 				return { Head = "Players on this server. Farm income is counted without paid extras.", Rows = rows }
 			end
-			for _, def in { { "Music", "Music", "Songs in the hub, the dungeons and boss fights" }, { "Sound", "Sound", "Hits, clicks and victory sounds" }, { "ReducedEffects", "Fewer effects", "Less rain, snow and sparks - good for slow phones" } } do
+			for _, def in { { "Music", "Music", "Songs in the hub, the dungeons and boss fights", "note" }, { "Sound", "Sound", "Hits, clicks and victory sounds", "speaker" }, { "ReducedEffects", "Fewer effects", "Less rain, snow and sparks - good for slow phones", "sparkles" } } do
 				local on = p.Settings[def[1]] == true
-				table.insert(rows, { Color = if on then Ui.Green else Ui.Grey, Title = def[2], Sub = def[3], Buttons = { { Text = if on then "On" else "Off", Color = if on then Ui.Green else Ui.Grey, Run = function()
+				table.insert(rows, { Color = if on then Ui.Green else Ui.Grey, Icon = "thing_" .. def[4], Title = def[2], Sub = def[3], Buttons = { { Text = if on then "On" else "Off", Color = if on then Ui.Green else Ui.Grey, Run = function()
 					request("SetSetting", def[1], not on)
 				end } } })
 			end
@@ -585,12 +625,12 @@ function Extra.Init(ctx)
 					request("SetSetting", "Volume", i)
 				end })
 			end
-			table.insert(rows, 3, { Color = Ui.Blue, Title = "Sound volume", Sub = "How loud hits and clicks are", Buttons = loud })
-			table.insert(rows, { Color = Ui.Gold, Title = "Tutorial", Sub = "Show all steps again (start gifts only once)", Buttons = { { Text = "Start", Run = function()
+			table.insert(rows, 3, { Color = Ui.Blue, Icon = "thing_volume", Title = "Sound volume", Sub = "How loud hits and clicks are", Buttons = loud })
+			table.insert(rows, { Color = Ui.Gold, Icon = "thing_book", Title = "Tutorial", Sub = "Show all steps again (start gifts only once)", Buttons = { { Text = "Start", Run = function()
 				request("ReplayTutorial")
 				Ui.Close()
 			end } } })
-			table.insert(rows, { Color = Ui.Blue, Title = "Controls", Sub = "Attack: click, F or R2  |  1 = sword, 2 = staff, 3 - 5 = eggs  |  phone: red button" })
+			table.insert(rows, { Color = Ui.Blue, Icon = "thing_pad", Title = "Controls", Sub = "Attack: click, F or R2  |  1 = sword, 2 = staff, 3 - 5 = eggs  |  phone: red button" })
 			return { Head = "", Rows = rows }
 		end, tab)
 	end

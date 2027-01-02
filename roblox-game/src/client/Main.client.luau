@@ -236,7 +236,7 @@ local function gearRows(makeButtons)
 		local gem = Gems.ById[gear.Gem]
 		local worn = p.Equipped[slotOf(gear.Kind)] == key
 		local icon, iconSlot = Extra.GearIcon(gear.Kind, gear.Gem)
-		table.insert(rows, rarityRow({ Color = if gem then gem.Color else C(150, 104, 64), Key = "gear" .. key, Short = gearName(gear), Sign = if gear.Kind == "Staff" then "🪄" else "🗡️", On = worn, Icon = icon, IconSlot = iconSlot, Title = gearName(gear) .. (if worn then "  (equipped)" else ""), Sub = gearStat(gear) .. (if worn then "" else `   {compare(gear)}`), Buttons = makeButtons(key, gear, worn) }, if gem then gem.Rarity else "Common"))
+		table.insert(rows, rarityRow({ Color = if gem then gem.Color else C(150, 104, 64), Key = "gear" .. key, Short = gearName(gear), On = worn, Icon = icon, IconSlot = iconSlot, Title = gearName(gear) .. (if worn then "  (equipped)" else ""), Sub = gearStat(gear) .. (if worn then "" else `   {compare(gear)}`), Buttons = makeButtons(key, gear, worn) }, if gem then gem.Rarity else "Common"))
 	end
 	return rows
 end
@@ -285,7 +285,7 @@ function Menus.Inventory()
 				amount[egg.Egg] = (amount[egg.Egg] or 0) + 1
 			end
 		end
-		for _, egg in Eggs.List do
+		for _, egg in Eggs.All do
 			if amount[egg.Id] then
 				table.insert(eggs, rarityRow({ Key = "egg" .. egg.Id, Short = egg.Name, Count = amount[egg.Id], Color = Ui.Gold, Icon = egg.Model, Title = egg.Name, Sub = "Put it in a nest on your farm", Buttons = { { Text = "Put in nest", Enabled = state.Run == nil, Run = function()
 					Ui.Close()
@@ -295,7 +295,7 @@ function Menus.Inventory()
 		end
 		local outfits = Extra.LoadoutView().Rows
 		for i, row in outfits do
-			row.Key, row.Short, row.Sign = "outfit" .. i, `Outfit {i}`, "👕"
+			row.Key, row.Short = "outfit" .. i, `Outfit {i}`
 			row.Title = row.Short
 		end
 		local gems = gemRows(function()
@@ -328,9 +328,9 @@ function Menus.Pets()
 			return Extra.WeatherView()
 		end
 		local price = Balance.FarmSlotPrice[p.Farm.Slots + 1]
-		local rows = { { Color = Ui.Gold, Title = `+{string.format("%g", state.Derived.Rate)} gold every second`, Sub = "Goes straight to you, even when you are offline" } }
+		local rows = { { Color = Ui.Gold, Icon = "thing_coins", Title = `+{string.format("%g", state.Derived.Rate)} gold every second`, Sub = "Goes straight to you, even when you are offline" } }
 		if price then
-			table.insert(rows, { Color = Ui.Green, Title = `Farm slot {p.Farm.Slots + 1}`, Sub = `{comma(price)} gold`, Buttons = { { Text = "Unlock", Enabled = p.Gold >= price, Run = function()
+			table.insert(rows, { Color = Ui.Green, Icon = "thing_fence", Title = `Farm slot {p.Farm.Slots + 1}`, Sub = `{comma(price)} gold`, Buttons = { { Text = "Unlock", Enabled = p.Gold >= price, Run = function()
 				Ui.Confirm(`Unlock farm slot {p.Farm.Slots + 1} for {comma(price)} gold?`, "Unlock", function()
 					request("BuyFarmSlot")
 				end)
@@ -338,7 +338,7 @@ function Menus.Pets()
 		end
 		local nextPrice = Balance.IncubatorPrice[p.Incubators + 1]
 		if nextPrice then
-			table.insert(rows, { Color = C(240, 160, 90), Title = `Egg nest {p.Incubators + 1}`, Sub = `{comma(nextPrice)} gold - hatch more eggs at the same time`, Buttons = { { Text = "Unlock", Enabled = p.Gold >= nextPrice, Run = function()
+			table.insert(rows, { Color = C(240, 160, 90), Icon = "thing_nest", Title = `Egg nest {p.Incubators + 1}`, Sub = `{comma(nextPrice)} gold - hatch more eggs at the same time`, Buttons = { { Text = "Unlock", Enabled = p.Gold >= nextPrice, Run = function()
 				Ui.Confirm(`Unlock egg nest {p.Incubators + 1} for {comma(nextPrice)} gold?`, "Unlock", function()
 					request("BuyIncubator")
 				end)
@@ -348,6 +348,7 @@ function Menus.Pets()
 	end)
 end
 local STAT_TEXT = { Strength = "Sword damage +2%", Agility = "Move and attack speed +0.5% (max 30%)", Defense = "Armor +2", Vitality = "Health +5", Magic = "Staff damage +2%" }
+local STAT_ICON = { Strength = "sword_rare_ruby", Agility = "thing_boot", Defense = "thing_shield", Vitality = "thing_heart", Magic = "staff_epic_astral_lotus" }
 function Menus.Skills()
 	Ui.Show("Skills", { "Stats", "Mastery" }, function(tab)
 		if tab == "Mastery" then
@@ -355,7 +356,7 @@ function Menus.Skills()
 		end
 		local p, rows = state.Profile, {}
 		for _, stat in Balance.Stats do
-			table.insert(rows, { Title = `{stat}: {p.Stats[stat]}`, Sub = STAT_TEXT[stat] .. " per point", Buttons = { { Text = "+", Width = 60, Enabled = p.Points > 0, Run = function()
+			table.insert(rows, { Icon = STAT_ICON[stat], Title = `{stat}: {p.Stats[stat]}`, Sub = STAT_TEXT[stat] .. " per point", Buttons = { { Text = "+", Width = 60, Enabled = p.Points > 0, Run = function()
 				request("SpendPoint", stat)
 			end } } })
 		end
@@ -441,8 +442,8 @@ function Menus.Shop(first)
 			return Extra.CodesView()
 		end
 		local rows = {}
-		for _, def in { { "EggShop", "Egg Shop", "Buy pet eggs" }, { "GemSeller", "Gem Seller", "Sell your gems for gold" }, { "Blacksmith", "Blacksmith", "Craft and upgrade swords, staffs and armor" }, { "Wheel", "Lucky Wheel", "A free spin every few hours" } } do
-			table.insert(rows, { Title = def[2], Sub = def[3], Buttons = { { Text = "Show way", Width = 110, Enabled = state.Run == nil, Run = function()
+		for _, def in { { "EggShop", "Egg Shop", "Buy pet eggs", "egg_legendary" }, { "GemSeller", "Gem Seller", "Sell your gems for gold", "gem_rare_sapphire" }, { "Blacksmith", "Blacksmith", "Craft and upgrade swords, staffs and armor", "thing_anvil" }, { "Wheel", "Lucky Wheel", "A free spin every few hours", "thing_wheel" } } do
+			table.insert(rows, { Icon = def[4], Title = def[2], Sub = def[3], Buttons = { { Text = "Show way", Width = 110, Enabled = state.Run == nil, Run = function()
 				if state.Run then
 					Ui.Toast("The traders are in the hub.", true)
 					return
@@ -523,7 +524,34 @@ local function showResult(result)
 		found = `SECRET GEM: {Gems.ById[result.Secret].Name}!\n{found}`
 	end
 	local box = Ui.Frame({ Parent = frame, Position = O(20, 152), Size = UDim2.new(1, -40, 0, 124), BackgroundColor3 = Ui.Paper, ZIndex = 41 }, { Ui.Corner(10) })
-	Ui.Text({ Parent = box, Position = O(10, 6), Size = UDim2.new(1, -20, 1, -12), Text = found, TextSize = 16, FontFace = Ui.Body, TextColor3 = Ui.Ink, ZIndex = 42 })
+	local prizes = {} -- a picture for every kind of gem, the best first
+	for _, id in sortedKeys(result.Gems, function(_, key)
+		return rarityIndex(Gems.ById[key].Rarity)
+	end) do
+		if id ~= result.Secret then
+			table.insert(prizes, id)
+		end
+	end
+	if result.Secret then
+		table.insert(prizes, 1, result.Secret)
+	end
+	if #prizes == 0 then
+		Ui.Text({ Parent = box, Position = O(10, 6), Size = UDim2.new(1, -20, 1, -12), Text = found, TextSize = 16, FontFace = Ui.Body, TextColor3 = Ui.Ink, ZIndex = 42 })
+	end
+	local shownPrizes = math.min(#prizes, 5)
+	for i = 1, shownPrizes do
+		local gem = Gems.ById[prizes[i]]
+		local many, more = result.Gems[gem.Id] or 1, if i == 5 then #prizes - 5 else 0
+		local tile = Ui.Frame({ Name = "Prize", Parent = box, Position = UDim2.new(0.5, (i - 1 - shownPrizes / 2) * 86 + 3, 0, 8), Size = O(80, 108), BackgroundColor3 = Color3.new(1, 1, 1):Lerp(Balance.RarityColor[gem.Rarity], 0.45), ZIndex = 42 }, { Ui.Corner(12), Ui.Stroke(if gem.Id == result.Secret then Ui.Gold else Ui.Line, 3) })
+		local picture = Icon.Single("gem_" .. gem.Id, nil, { Position = O(10, 2), Size = O(60, 60), ZIndex = 43 })
+		if picture then
+			picture.Parent = tile
+		end
+		Ui.Text({ Parent = tile, Position = O(2, 62), Size = O(76, 42), Text = if more > 0 then `+{more} more` else gem.Name, TextSize = 13, Outline = 2, ZIndex = 44 })
+		if many > 1 and more == 0 then
+			Ui.Text({ Parent = tile, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -5, 0, 2), Size = O(40, 20), Text = "x" .. many, TextSize = 17, TextXAlignment = Enum.TextXAlignment.Right, Outline = true, ZIndex = 44 })
+		end
+	end
 	local again = Ui.Button({ Parent = frame, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 20, 1, -16), Size = O(212, 54), Text = "Play again", TextSize = 21, BackgroundColor3 = Ui.Blue, ZIndex = 41 }, function()
 		frame:Destroy()
 		resultFrame = nil
@@ -589,9 +617,9 @@ local function drawEggSlots(p, inRun)
 			amount[egg.Egg] = (amount[egg.Egg] or 0) + 1
 		end
 	end
-	for i = #Eggs.List, 1, -1 do
-		if amount[Eggs.List[i].Id] and #list < EGG_SLOTS and not inRun then
-			table.insert(list, Eggs.List[i])
+	for i = #Eggs.All, 1, -1 do
+		if amount[Eggs.All[i].Id] and #list < EGG_SLOTS and not inRun then
+			table.insert(list, Eggs.All[i])
 		end
 	end
 	-- everything stays in the middle: two weapons (118 wide), then the eggs (90 wide)
@@ -620,6 +648,18 @@ local function drawEggSlots(p, inRun)
 			zoom.Scale = 1.5
 			TweenService:Create(zoom, TweenInfo.new(0.5, Enum.EasingStyle.Bounce, Enum.EasingDirection.Out), { Scale = 1 }):Play()
 		end
+	end
+	if eggCount and (amount.Royal or 0) > (eggCount.Royal or 0) then -- bought with Robux: it may arrive at any moment
+		Scene.After(function()
+			Ui.Close()
+			local hub, body = Workspace:FindFirstChild("WorldHub"), player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+			if hub and body and not inRun and (body.Position - hub.Shops.EggShop.Counter.Position).Magnitude < 45 then
+				Show.Buy(Eggs.ById.Royal)
+			else
+				Scene.Sound("Hatch")
+				Juice.Confetti(0.5, 0.45, 34)
+			end
+		end)
 	end
 	eggCount = amount
 end

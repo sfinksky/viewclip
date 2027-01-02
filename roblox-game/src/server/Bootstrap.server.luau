@@ -435,6 +435,9 @@ local function giveProduct(session, product)
 		end
 		return `Server Luck x{luck.Factor}!`
 	end
+	if product.Egg then
+		return Rules.GiveEgg(session.Profile, product.Egg)
+	end
 	return Rules.Restock(session.Profile, now(), math.random)
 end
 local grant -- below
@@ -558,6 +561,8 @@ local Actions = {
 			return false, E.Invalid
 		elseif product.Key == "Restock" and not Rules.CanRestock(session.Profile, now()) then
 			return false, E.AllInStock
+		elseif product.Egg and not Rules.EggSpace(session.Profile) then
+			return false, E.BagFull
 		elseif product.Id > 0 then
 			Passes.PromptProduct(session.Player, product)
 			return true

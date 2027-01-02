@@ -624,6 +624,12 @@ function World.BuildHub(): Model
 		for i, id in { "egg_common", "egg_rare", "egg_legendary", "egg_secret" } do
 			show(eggShop, id, at(-52, 0.2, 14, -90) * CFrame.new(-10 + i * 4, 0.9, 4.2), 1.3)
 		end
+		do -- the Royal Egg on its own golden stand
+			local stand = at(-52, 0.2, 14, -90) * CFrame.new(16, 0, -9)
+			disc(eggShop, "RoyalStand", 5, 0.9, stand * CFrame.new(0, 0.45, 0), C(255, 198, 50), M.SmoothPlastic)
+			disc(eggShop, "RoyalStand", 4, 0.9, stand * CFrame.new(0, 1.3, 0), C(226, 52, 130), M.SmoothPlastic)
+			show(eggShop, "egg_royal", stand * CFrame.new(0, 1.75, 0), 1.7)
+		end
 		for i, id in { "gem_rare_sapphire", "gem_epic_phoenix_heart", "gem_legendary_dragonfire" } do
 			show(seller, id, at(52, 0.2, 14, 90) * CFrame.new(-10 + i * 5, if i == 2 then 10.2 else 6.8, 5.4), 2.2)
 		end
