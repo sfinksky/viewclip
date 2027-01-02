@@ -891,10 +891,8 @@ RunService.PreSimulation:Connect(function()
 end)
 
 -------------------------------------------------------------- tutorial arrow
--- A big bouncing arrow over the goal, a sign with the distance and a row of arrows on the floor.
+-- A big bouncing arrow and a column of light over the goal, and a row of arrows on the floor.
 local guide = nil
-Scene.GuideWord = "GO HERE!"
-Scene.Compass = nil :: any -- set by Main: (angle, metres), or nil when there is no goal
 function Scene.PointTo(target)
 	goalPart = target
 end
@@ -931,15 +929,7 @@ local function moveGuide(t)
 		if not show then
 			return
 		end
-		guide = { Parts = {}, Frames = {}, Anchor = Instance.new("Attachment"), On = false }
-		guide.Anchor.Parent = Workspace.Terrain
-		guide.Gui, guide.Label = label(guide.Anchor, "", UDim2.fromOffset(230, 62), Vector3.zero, C(255, 236, 80))
-		guide.Gui.MaxDistance = 2000
-		guide.Label.TextStrokeTransparency = 1
-		local line = Instance.new("UIStroke")
-		line.Thickness = 3.5
-		line.Color = C(20, 15, 34)
-		line.Parent = guide.Label
+		guide = { Parts = {}, Frames = {}, On = false }
 		guide.Arrow = Instance.new("Model")
 		guide.Arrow.Name = "GuideArrow"
 		guide.Arrow.Parent = folder
@@ -963,10 +953,6 @@ local function moveGuide(t)
 	if not show then
 		if guide.On then
 			guide.On = false
-			guide.Gui.Enabled = false
-			if Scene.Compass then
-				Scene.Compass(nil)
-			end
 			for i in guide.Parts do
 				guide.Frames[i] = AWAY
 			end
@@ -975,17 +961,10 @@ local function moveGuide(t)
 		return
 	end
 	guide.On = true
-	guide.Gui.Enabled = true
 	local goal, from = goalPart.Position, root.Position
 	local way = Vector3.new(goal.X - from.X, 0, goal.Z - from.Z)
 	local far = way.Magnitude
 	local top = goal + Vector3.new(0, goalPart.Size.Y / 2 + 7 + math.sin(t * 5) * 1.1, 0)
-	guide.Anchor.WorldPosition = top + Vector3.new(0, 7.5, 0)
-	guide.Label.Text = `{Scene.GuideWord}\n{math.floor(far / 3 + 0.5)} m`
-	if Scene.Compass then
-		local seen = Workspace.CurrentCamera.CFrame:Inverse() * goal
-		Scene.Compass(math.deg(math.atan2(seen.X, -seen.Z)), math.floor(far / 3 + 0.5))
-	end
 	local upright = CFrame.Angles(0, t * 2, 0) * CFrame.Angles(0, 0, math.pi / 2)
 	for k = 1, 9 do
 		guide.Frames[k] = CFrame.new(top + Vector3.new(0, if k <= 2 then 1.1 + (k - 1) * 2 else -(k - 3) * 0.6, 0)) * upright

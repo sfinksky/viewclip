@@ -778,10 +778,10 @@ section("client: every menu and effect", function()
 	local images = {}
 	for _, d in pg:GetDescendants() do
 		if d:IsA("ImageLabel") then
-			images[string.match(d.Parent.Text, "^%a+")] = d.Image
+			images[string.match(d.Parent.Text, "%a+")] = d.Image
 		end
 	end
-	check("uploaded pictures on the buttons", images.Inventory == "rbxassetid://112313372460159" and images.Skills == "rbxassetid://71027027180187" and images.Pets == "rbxassetid://78460432151774")
+	check("uploaded pictures on the buttons", images.Inventory == "rbxassetid://112313372460159" and images.Skills == "rbxassetid://71027027180187" and images.Pets == "rbxassetid://78460432151774" and images.Sword == "rbxassetid://83497299906128" and images.Staff == "rbxassetid://85643993119451")
 	-- a rich profile, so that every kind of row is drawn
 	local D = env.require(env.game:GetService("ServerScriptService").Services.Dungeon)
 	local myRules = env.require(env.game:GetService("ServerScriptService").Services.Rules)
@@ -1181,8 +1181,6 @@ section("client: every menu and effect", function()
 			end
 		end
 		check(`step {step} shows where to go`, if each.Target ~= "" then shown >= 11 and not hand else shown == 0 and hand == each.Open, `{shown} {hand}`)
-		local compass = player.PlayerGui:FindFirstChild("Compass", true)
-		check(`step {step} compass`, compass.Visible == (each.Target ~= ""))
 		if step == 4 then
 			shoot("compass")
 		end
@@ -1225,11 +1223,18 @@ section("client: every menu and effect", function()
 	send()
 	H.Tick(env, 1)
 	render:Fire(0.016)
-	local arrow = player.PlayerGui:FindFirstChild("Compass", true)
-	check("arrow stays after the tutorial", arrow.Visible)
+	local function pointing()
+		local shown = 0
+		for _, each in Workspace.ClientVisuals:GetDescendants() do
+			shown += if each.Name == "Guide" and each.CFrame.Position.Y > -100 then 1 else 0
+		end
+		return shown >= 11
+	end
+	check("arrow stays after the tutorial", pointing())
+	check("no GO HERE signs", not player.PlayerGui:FindFirstChild("Compass", true))
 	gui.Root.WhereTo.Activated:Fire()
 	render:Fire(0.016)
-	check("arrow can be switched off", not arrow.Visible)
+	check("arrow can be switched off", not pointing())
 	gui.Root.WhereTo.Activated:Fire()
 	stand(pad, Vector3.new(0, 3, 0))
 	local key = { UserInputType = roblox.Enum.UserInputType.Keyboard, KeyCode = roblox.Enum.KeyCode.Return }
@@ -1245,14 +1250,6 @@ section("client: every menu and effect", function()
 	end
 	check("ATTACK button also on a computer", attack.Visible)
 	tutorial.Step, tutorial.Done = old, done
-	-- the error box
-	task.spawn(env.run, env.game:GetService("StarterPlayer").StarterPlayerScripts.LevelUp:FindFirstChild("Watch"), "Watch")
-	env.game:GetService("LogService").MessageOut:Fire("something broke", roblox.Enum.MessageType.MessageError)
-	env.game:GetService("LogService").MessageOut:Fire("only info", roblox.Enum.MessageType.MessageOutput)
-	env.game:GetService("ReplicatedStorage").Remotes.Problem.OnClientEvent:Fire("server broke")
-	local box = pg:FindFirstChild("LevelUpProblems")
-	local text = box and box:FindFirstChildOfClass("TextButton").Text or ""
-	check("error box", string.find(text, "something broke") and string.find(text, "server broke") and not string.find(text, "only info"), text)
 end)
 
 print(string.format("\n%d checks passed, %d failed", passed, failed))

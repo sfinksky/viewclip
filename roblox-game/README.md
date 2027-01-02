@@ -23,11 +23,10 @@ Steuerung: WASD laufen, roten **ATTACK**-Knopf oder Maustaste gedrückt halten z
 
 - **Animationen:** fliegende Münzen und hochzählendes Gold, Ei wackelt und schlüpft, Konfetti, Level-Up, Treffer-Stern mit Würfeln, hüpfende Pets. Weniger davon: **More > Settings > Fewer effects**
 - **Dorf in den Bergen:** runde Häuser mit spitzen Dächern, hohe Berge mit Schnee, ein Wasserfall. Abends wird das Licht warm, aber nie richtig dunkel (Eier schlüpfen abends schneller)
-- **Wegweiser im Tutorial:** gelbe Pfeile am Boden, ein großer Pfeil über dem Ziel mit Entfernung, eine Hand zeigt auf den richtigen Knopf. Wenn Roblox auf Deutsch steht, sind die Tutorial-Texte deutsch
+- **Wegweiser im Tutorial:** gelbe Pfeile am Boden, ein großer Pfeil und ein Lichtstrahl über dem Ziel, eine Hand zeigt auf den richtigen Knopf. Wenn Roblox auf Deutsch steht, sind die Tutorial-Texte deutsch
 - **Spaß im Dorf:** Pilze sind Jumppads, sie werfen dich hoch in die Luft, dann öffnet sich ein Regenbogen-Gleiter (Springen schließt ihn). Dazu Doppelsprung und Combo-Anzeige im Kampf
 - **Leute an den Ständen:** Opa Otto (Eier), Madam Luna (Edelsteine), Big Bruno (Schmied), alle bewegen sich
-- **Kompass:** oben in der Mitte dreht sich ein Pfeil zum Ziel. Er bleibt auch nach dem Tutorial; der Knopf „Pfeil: AN“ schaltet ihn aus
-- **Fehler-Anzeige:** Geht beim Testen etwas kaputt, erscheint unten links ein roter Kasten mit dem Fehler (nur in Studio und für den Besitzer). Unten links steht auch die Version
+- **Pfeil:** bleibt auch nach dem Tutorial und zeigt zum besten offenen Portal; der Knopf „Pfeil: AN“ schaltet ihn aus. Unten links steht die Version
 - **Menüs:** jeder Reiter hat ein Bild, oben steht ein kurzer Tipp, grüne Pfeile zeigen bessere Ausrüstung, **Wear my best gear** zieht alles Beste an, rote Punkte zeigen, wo etwas wartet
 
 ## Musik und Töne
@@ -56,7 +55,7 @@ Nicht gebaut: Custom Animations und Pet Skins (dafür fehlen Animationen und Ent
 | `src/server` | Regeln, Dungeon, Welt, Speichern (hier wird alles entschieden) |
 | `src/client` | Anzeigen, Menüs, Steuerung, Animationen |
 | `audio/` | eigene Musik und Töne |
-| `pictures/` | Spiel-Icon und Knopf-Bilder, mit ForgeGUI gemacht, die drei Knopf-Bilder sind bei Roblox hochgeladen, das Icon noch nicht (Nummern in `src/shared/Config/Pictures.luau`) |
+| `pictures/` | Spiel-Icon und Knopf-Bilder, mit ForgeGUI gemacht (Schwert und Stab selbst gezeichnet), die Knopf-Bilder sind bei Roblox hochgeladen, das Icon noch nicht (Nummern in `src/shared/Config/Pictures.luau`) |
 | `tools/`, `tests/` | Datei bauen und automatisch prüfen |
 | `blend/`, `import/`, `previews/`, `blender/` | 3D-Modelle, Importdateien, Bilder, Generator |
 

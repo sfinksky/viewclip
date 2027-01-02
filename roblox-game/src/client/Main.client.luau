@@ -493,6 +493,10 @@ for i, kind in { "Sword", "Staff" } do
 	local slot = Ui.Button({ Parent = root, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, (i - 1.5) * 118, 1, -54), Size = O(108, 78), Text = "", TextSize = 14, TextYAlignment = Enum.TextYAlignment.Bottom, BackgroundColor3 = Ui.Wood }, function()
 		useSlot(kind)
 	end)
+	local id = Pictures[kind] or 0
+	if id > 0 then
+		Ui.New("ImageLabel", { Name = "Sign", Parent = slot, Position = O(27, -6), Size = O(54, 54), BackgroundTransparency = 1, Image = "rbxassetid://" .. id, ScaleType = Enum.ScaleType.Fit })
+	end
 	hotbar[kind] = { Button = slot, Number = i }
 end
 
@@ -664,21 +668,6 @@ local function drawTraining()
 	waveSub.Text = `{hits[#hits].Amount} per hit - just for testing, no rewards`
 	return true
 end
-Scene.GuideWord = words.GoHere
--- compass at the top: always turns to the goal, also when it is behind you
-local compass = Ui.Frame({ Name = "Compass", Parent = root, Visible = false, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 84), Size = O(216, 62), BackgroundColor3 = C(255, 214, 40) }, { Ui.Corner(31), Ui.Stroke(), Ui.Shine(0.9) })
-local needle = Ui.New("Frame", { Name = "Needle", Parent = compass, Position = O(8, 6), Size = O(50, 50), BackgroundTransparency = 1 })
-for _, v in { { 22, 12, 9, 32, 0 }, { 15, 7, 9, 24, 42 }, { 29, 7, 9, 24, -42 } } do -- arrow from three bars
-	Ui.Frame({ Parent = needle, Position = O(v[1] - 1, v[2]), Size = O(v[3], v[4]), Rotation = v[5], BackgroundColor3 = Ui.Ink }, { Ui.Corner(4) })
-end
-local compassText = Ui.Text({ Parent = compass, Position = O(62, 6), Size = O(146, 50), TextSize = 20, TextColor3 = Ui.Ink })
-Scene.Compass = function(angle, metres)
-	compass.Visible = angle ~= nil and not Ui.Window.Visible
-	if angle then
-		needle.Rotation = angle
-		compassText.Text = `{words.GoHere} {metres} m`
-	end
-end
 local glideHints = 0
 Scene.OnGlide = function()
 	glideHints += 1
@@ -779,25 +768,6 @@ local function draw()
 	for kind, slot in hotbar do
 		local key = bestWeapon(kind)
 		slot.Button.Text = `{slot.Number}  {kind}` .. (if key then `\n{gearStat(p.Gear[key])}` else "\n-")
-		local gem = if key then p.Gear[key].Gem else nil
-		if slot.Gem ~= gem then
-			slot.Gem = gem
-			if slot.Picture then
-				slot.Picture:Destroy()
-			end
-			local id, part = Extra.GearIcon(kind, gem or "wooden")
-			slot.Picture = if gem then Icon.Single(id, part, { Position = O(31, 0), Size = O(46, 46) }) else nil
-			if gem and not slot.Picture then -- the wooden start weapon, drawn with four shapes
-				local picture = Ui.New("Frame", { Position = O(31, 0), Size = O(46, 46), BackgroundTransparency = 1, Rotation = 40 })
-				for _, v in { { 19, 0, 8, 30, C(222, 160, 92) }, { 21, 2, 3, 26, C(246, 196, 128) }, { 12, 29, 22, 5, C(150, 90, 48) }, { 20, 34, 6, 12, C(122, 72, 42) } } do
-					Ui.Frame({ Parent = picture, Position = O(v[1], v[2]), Size = O(v[3], v[4]), BackgroundColor3 = v[5] }, { Ui.Corner(3) })
-				end
-				slot.Picture = picture
-			end
-			if slot.Picture then
-				slot.Picture.Parent = slot.Button
-			end
-		end
 		slot.Button.BackgroundColor3 = if key and p.Equipped.Weapon == key then Ui.Green elseif key then Ui.Wood else Ui.Grey
 	end
 	if wasDone == false and p.Tutorial.Done then

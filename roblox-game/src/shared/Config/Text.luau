@@ -14,15 +14,13 @@ return {
 		{ Event = "PlacePet", Title = "Put your pet on the farm", Hint = "Open PETS and press PLACE. It makes gold for you!", Target = "", Open = "Pets", Press = "Place" },
 		{ Event = "SpendPoint", Title = "Get stronger", Hint = "Open SKILLS on the left and press +.", Target = "", Open = "Skills", Press = "+" },
 	},
-	Version = "Version 8",
+	Version = "Version 9",
 	Loading = "One moment, the game is still loading...",
-	GoHere = "GO HERE!",
 	Glide = "You are flying! Steer with the normal keys. Jump = close the glider",
 	WhereTo = "Arrow: ON",
 	WhereToOff = "Arrow: OFF",
 	-- same order as above; shown to players whose Roblox is set to German
 	German = {
-		GoHere = "HIER HIN!",
 		Glide = "Du fliegst! Lenke ganz normal. Springen = Gleiter zu",
 		WhereTo = "Pfeil: AN",
 		WhereToOff = "Pfeil: AUS",
