@@ -102,6 +102,30 @@ function Juice.Confetti(x, y, count)
 		task.delay(1.45, bit.Destroy, bit)
 	end
 end
+-- hits quickly one after another: 2, 3, 4 ... COMBO
+local combo, lastHit = 0, 0
+function Juice.Combo()
+	local t = os.clock()
+	combo = if t - lastHit < 4 then combo + 1 else 1
+	lastHit = t
+	local sign = root:FindFirstChild("Combo")
+	if combo < 3 then
+		return
+	end
+	if not sign then
+		sign = Ui.Text({ Name = "Combo", Parent = root, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.78, 0.5), Size = O(260, 60), TextSize = 40, Rotation = -8, Outline = true, ZIndex = 4 })
+	end
+	sign.Text = if combo >= 30 then `{combo}x SUPER!!!` elseif combo >= 15 then `{combo}x WOW!!` else `{combo}x COMBO!`
+	sign.TextColor3 = if combo >= 30 then C(255, 90, 200) elseif combo >= 15 then C(255, 150, 40) else C(255, 226, 74)
+	if not calm() then
+		Juice.Bump(sign, 1.35)
+	end
+	task.delay(4.1, function()
+		if os.clock() - lastHit >= 4 and sign.Parent then
+			sign:Destroy()
+		end
+	end)
+end
 function Juice.Banner(text, sub, color)
 	local old = root:FindFirstChild("Banner")
 	if old then

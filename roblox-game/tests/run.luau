@@ -1081,10 +1081,81 @@ section("client: every menu and effect", function()
 	check("cleared with client running", run.State == "Completed", run.State)
 	check("enemy models were built", #env.game:GetService("Workspace").ClientVisuals:GetChildren() > 2)
 	H.Tick(env, 0.5)
+	for _ = 1, 3 do
+		env.game:GetService("ReplicatedStorage"):FindFirstChild("CombatFeedback", true):FireClient(player, "Hit", { Position = root.CFrame.Position, Amount = 5 })
+	end
+	check("combo sign while fighting", player.PlayerGui:FindFirstChild("Combo", true) ~= nil)
 	shoot("result")
 	check("result screen", press("Return to the hub"))
 	H.Tick(env, 0.5)
 	check("back", next(D.Runs) == nil)
+
+	for e, info in known do -- the last enemies left with the arena
+		info.Enemies.ChildRemoved:Fire(e)
+	end
+
+	-- fun in the village: coins, mushrooms, double jump
+	local Workspace = env.game:GetService("Workspace")
+	local render = env.game:GetService("RunService").RenderStepped
+	local humanoid = player.Character.Humanoid
+	local coin = Workspace.WorldHub.Coins:GetChildren()[1]
+	local profile = session.Profile
+	local before = profile.Gold
+	root.CFrame = CFrame.new(coin:GetAttribute("Home"))
+	H.Tick(env, 0.2)
+	local first = profile.Gold
+	check("coin pays", first > before, first - before)
+	check("coin is gone", coin:GetChildren()[1].Transparency == 1)
+	root.CFrame = CFrame.new(0, 3, 62)
+	H.Tick(env, 50)
+	check("coin comes back", coin:GetChildren()[1].Transparency == 0)
+	local top = Workspace.WorldHub.Bouncers:FindFirstChild("Top")
+	root.CFrame = CFrame.new(top.CFrame.Position + Vector3.new(0, 3, 0))
+	render:Fire(0.016)
+	check("mushroom throws up", root.TestVelocity.Y > 80, root.TestVelocity.Y)
+	root.CFrame = CFrame.new(0, 12, 62)
+	root.TestVelocity = Vector3.new()
+	humanoid.TestFloor = roblox.Enum.Material.Air
+	H.Tick(env, 0.5)
+	local jump = env.game:GetService("UserInputService").JumpRequest
+	jump:Fire()
+	check("double jump", root.TestVelocity.Y > 40)
+	root.TestVelocity = Vector3.new()
+	H.Tick(env, 0.5)
+	jump:Fire()
+	check("no third jump", root.TestVelocity.Y == 0)
+
+	-- the tutorial guide: arrow over the goal, arrows on the floor, sign with the distance, hand at the button
+	local tutorial = profile.Tutorial
+	local old, done = tutorial.Step, tutorial.Done
+	tutorial.Done = false
+	local Steps = env.require(env.game:GetService("ReplicatedStorage").Shared.Config.Text).Tutorial
+	for step, each in Steps do
+		tutorial.Step = step
+		env.game:GetService("ReplicatedStorage").Remotes.GameState.OnClientEvent:Fire(session)
+		H.Tick(env, 1)
+		render:Fire(0.016)
+		local shown = 0
+		for _, each in Workspace.ClientVisuals:GetChildren() do
+			if each.Name == "Guide" and each.CFrame.Position.Y > -100 then
+				shown += 1
+			end
+		end
+		local hand = nil -- the button on the left that the hand points to
+		for _, d in player.PlayerGui:GetDescendants() do
+			if d.Name == "PointFrame" and d.Parent.Parent == player.PlayerGui:FindFirstChild("Combo", true).Parent then
+				hand = string.match(d.Parent.Text, "^%a+")
+			end
+		end
+		check(`step {step} shows where to go`, if each.Target ~= "" then shown >= 11 and not hand else shown == 0 and hand == each.Open, `{shown} {hand}`)
+		if step == 5 then
+			shoot("guide")
+			press("Inventory")
+			shoot("guide2")
+			press("X")
+		end
+	end
+	tutorial.Step, tutorial.Done = old, done
 end)
 
 print(string.format("\n%d checks passed, %d failed", passed, failed))

@@ -18,6 +18,8 @@ local SIGN = {
 	Upgrade = "⬆️", Traders = "🛒", Extras = "🎁", Quests = "📜", Titles = "👑", Players = "👥", Settings = "⚙️", Play = "▶️", Parties = "👥", Today = "⭐", ["All eggs"] = "🥚", Details = "🐾",
 }
 Ui.Calm = false -- set by Main: fewer animations
+Ui.Press = nil -- set by Main: start of the button text the tutorial is waiting for
+Ui.PressRow = nil -- and, if needed, a word that must be in the small text of that row
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "LevelUpUI"
@@ -134,6 +136,23 @@ function Ui.Bar(props, color)
 	return Ui.New("Frame", props, { Ui.Corner(9), Ui.Stroke(), fill, label }), fill, label
 end
 
+-- pulsing yellow frame and a pointing hand: "press this!"
+function Ui.Point(button, on)
+	local hand = button:FindFirstChild("Hand")
+	if hand and not on then
+		hand:Destroy()
+		button.PointFrame:Destroy()
+		button.ZIndex -= 5
+	elseif on and not hand then
+		button.ZIndex += 5 -- in front of the buttons next to it
+		hand = Ui.Text({ Name = "Hand", Parent = button, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(1, 2, 0.5, 0), Size = UDim2.fromOffset(46, 46), Text = "👈", TextSize = 40, TextWrapped = false, ZIndex = 30 })
+		local frame = Ui.New("Frame", { Name = "PointFrame", Parent = button, Position = UDim2.fromOffset(-5, -5), Size = UDim2.new(1, 10, 1, 10), BackgroundTransparency = 1, ZIndex = 29 }, { Ui.Corner(16), Ui.Stroke(C(255, 236, 60), 5) })
+		if not Ui.Calm then
+			TweenService:Create(hand, TweenInfo.new(0.35, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Rotation = 14 }):Play()
+			TweenService:Create(frame, TweenInfo.new(0.35, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Position = UDim2.fromOffset(-9, -9), Size = UDim2.new(1, 18, 1, 18) }):Play()
+		end
+	end
+end
 -- red bubble on a button: something is waiting for you there
 function Ui.Badge(button, text)
 	local badge = button:FindFirstChild("Badge")
@@ -286,6 +305,7 @@ function Ui.Refresh()
 	if #view.Rows == 0 then
 		table.insert(view.Rows, { Title = if nothing then view.Empty or "Nothing here yet." else "Nothing matches your search.", Sub = "" })
 	end
+	local pointed = false
 	for i, row in view.Rows do
 		local buttons = row.Buttons or {}
 		local width = 10
@@ -298,7 +318,14 @@ function Ui.Refresh()
 		for b = #buttons, 1, -1 do
 			local def = buttons[b]
 			local w = def.Width or 92
-			Ui.Button({ Parent = frame, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -width, 0.5, 0), Size = UDim2.fromOffset(w, 46), Text = def.Text, TextSize = 17, BackgroundColor3 = if def.Enabled == false then Ui.Grey else def.Color or Ui.Green, ZIndex = 13 }, def.Run)
+			local button = Ui.Button({ Parent = frame, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -width, 0.5, 0), Size = UDim2.fromOffset(w, 46), Text = def.Text, TextSize = 17, BackgroundColor3 = if def.Enabled == false then Ui.Grey else def.Color or Ui.Green, ZIndex = 13 }, def.Run)
+			if Ui.Press and not pointed and def.Enabled ~= false and string.sub(def.Text, 1, #Ui.Press) == Ui.Press and (not Ui.PressRow or string.find(row.Sub or "", Ui.PressRow, 1, true)) then
+				pointed = true
+				Ui.Point(button, true)
+				button.Hand.AnchorPoint = Vector2.new(1, 0.5) -- inside the window, left of the button
+				button.Hand.Text = "👉"
+				button.Hand.Position = UDim2.new(0, -4, 0.5, 0)
+			end
 			width += w + 6
 		end
 		local left = 12

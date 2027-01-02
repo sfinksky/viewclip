@@ -42,17 +42,6 @@ local function disc(parent, name, diameter, height, cf, color, material, extra)
 	extra.Shape = Enum.PartType.Cylinder
 	return part(parent, name, Vector3.new(height, diameter, diameter), cf * CFrame.Angles(0, 0, math.rad(90)), color, material, extra)
 end
-local function wedge(parent, size, cf, color, material)
-	local w = Instance.new("WedgePart")
-	w.Name = "Roof"
-	w.Size = size
-	w.CFrame = cf
-	w.Color = color
-	w.Material = material or M.SmoothPlastic
-	w.Anchored = true
-	w.Parent = parent
-	return w
-end
 local DECO = { CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false }
 local function deco(extra)
 	local t = table.clone(DECO)
@@ -139,23 +128,59 @@ local function lantern(parent, cf, lit)
 		light(lamp, C(255, 200, 120), 18, 0.9)
 	end
 end
--- simple half-timbered house, door towards -Z of cf
+-- round pointed roof out of many thin discs, a little bent like in a fairy tale
+local function cone(m, cf, width, height, color, tip)
+	local n = 12
+	for k = 0, n - 1 do
+		local f = k / n
+		disc(m, "Roof", math.max(0.7, width * (1 - f) ^ 1.25), height / n + 0.06, cf * CFrame.new(f * f * width * 0.06, height * (f + 0.5 / n), 0), if k % 4 == 3 then color:Lerp(C(255, 255, 255), 0.35) else color, nil, { CanCollide = false })
+	end
+	ball(m, "RoofBall", width * 0.11, cf * CFrame.new(width * 0.06, height * 1.02, 0), tip or GOLD)
+end
+-- round cottage, door towards -Z of cf
 local function house(parent, cf, w, d, h, wall, roof)
 	local m = model(parent, "House")
-	part(m, "Base", Vector3.new(w + 0.8, 1.4, d + 0.8), cf * CFrame.new(0, 0.7, 0), STONE, M.SmoothPlastic)
-	part(m, "Walls", Vector3.new(w, h, d), cf * CFrame.new(0, 1.4 + h / 2, 0), wall, M.SmoothPlastic)
-	for _, sx in { -1, 1 } do
-		for _, sz in { -1, 1 } do
-			part(m, "Beam", Vector3.new(0.9, h, 0.9), cf * CFrame.new(sx * w / 2, 1.4 + h / 2, sz * d / 2), DARKWOOD, M.SmoothPlastic, deco({ CastShadow = true }))
-		end
-		-- a roof half: wedge slope faces +Z/-Z, so turn it sideways
-		wedge(m, Vector3.new(d + 3, h * 0.75, w / 2 + 1.4), cf * CFrame.new(sx * (w / 4 + 0.7), 1.4 + h + h * 0.375, 0) * CFrame.Angles(0, math.rad(-90 * sx), 0), roof, M.SmoothPlastic)
+	local white, r = C(255, 250, 240), w / 2
+	disc(m, "Base", w + 1.4, 1.2, cf * CFrame.new(0, 0.6, 0), STONE)
+	disc(m, "Walls", w, h, cf * CFrame.new(0, 1.2 + h / 2, 0), wall)
+	disc(m, "Belt", w + 0.3, h * 0.09, cf * CFrame.new(0, 1.2 + h * 0.06, 0), roof:Lerp(white, 0.45), nil, deco())
+	disc(m, "Belt", w + 0.5, h * 0.1, cf * CFrame.new(0, 1.2 + h * 0.96, 0), white, nil, deco())
+	cone(m, cf * CFrame.new(0, 1.2 + h, 0), w * 1.42, h * 1.15, roof)
+	for k = 0, 13 do -- soft drops around the edge of the roof
+		local a = k / 14 * math.pi * 2
+		ball(m, "RoofDrop", w * 0.17, cf * CFrame.new(math.sin(a) * w * 0.68, 1.2 + h, math.cos(a) * w * 0.68), if k % 2 == 0 then roof else white)
 	end
-	part(m, "Beam", Vector3.new(w + 0.3, 0.8, d + 0.3), cf * CFrame.new(0, 1.8 + h, 0), DARKWOOD, M.SmoothPlastic, deco())
-	part(m, "Beam", Vector3.new(w + 0.3, 0.6, d + 0.3), cf * CFrame.new(0, 1.6 + h * 0.5, 0), DARKWOOD, M.SmoothPlastic, deco())
-	part(m, "Door", Vector3.new(w * 0.24, h * 0.62, 0.5), cf * CFrame.new(0, 1.4 + h * 0.31, -d / 2 - 0.15), DARKWOOD, M.SmoothPlastic, deco())
-	for _, sx in { -1, 1 } do
-		part(m, "Window", Vector3.new(w * 0.16, h * 0.28, 0.4), cf * CFrame.new(sx * w * 0.32, 1.4 + h * 0.6, -d / 2 - 0.2), C(255, 226, 150), M.Neon, deco())
+	-- flat round pieces that look out of the wall at an angle
+	local function round(name, a, y, size, deep, color, material)
+		disc(m, name, size, 0.5, cf * CFrame.Angles(0, a, 0) * CFrame.new(0, y, -r + 0.1 - deep) * CFrame.Angles(math.rad(90), 0, 0), color, material, deco())
+	end
+	local door, top = w * 0.3, 1.2 + h * 0.42
+	part(m, "DoorFrame", Vector3.new(door + 0.8, top - 1.2, 0.5), cf * CFrame.new(0, 1.2 + (top - 1.2) / 2, -r), white, nil, deco())
+	round("DoorFrame", 0, top, door + 0.8, 0, white)
+	part(m, "Door", Vector3.new(door, top - 1.2, 0.5), cf * CFrame.new(0, 1.2 + (top - 1.2) / 2, -r - 0.2), WOOD, nil, deco())
+	round("Door", 0, top, door, 0.4, WOOD)
+	ball(m, "Knob", door * 0.16, cf * CFrame.new(door * 0.3, 1.2 + h * 0.24, -r - 0.5), GOLD)
+	round("DoorWindow", 0, top + door * 0.05, door * 0.5, 0.55, C(255, 236, 150), M.Neon)
+	for _, a in { -0.95, 0.95, 2.2, -2.2 } do
+		round("WindowFrame", a, 1.2 + h * 0.56, h * 0.42, 0, white)
+		round("Window", a, 1.2 + h * 0.56, h * 0.31, 0.15, C(255, 232, 140), M.Neon)
+		local cross = cf * CFrame.Angles(0, a, 0) * CFrame.new(0, 1.2 + h * 0.56, -r - 0.32)
+		part(m, "WindowBar", Vector3.new(h * 0.32, h * 0.03, 0.2), cross, white, nil, deco())
+		part(m, "WindowBar", Vector3.new(h * 0.03, h * 0.32, 0.2), cross, white, nil, deco())
+		for k = -1, 1 do -- flowers under the window
+			ball(m, "WindowFlower", h * 0.11, cross * CFrame.new(k * h * 0.11, -h * 0.24, 0), ({ C(255, 110, 170), C(255, 214, 70), C(170, 120, 255) })[k + 2])
+		end
+	end
+	disc(m, "Step", door + 2.4, 0.5, cf * CFrame.new(0, 0.25, -r - 1.2), LIGHTSTONE)
+	disc(m, "Step", door + 1.2, 0.9, cf * CFrame.new(0, 0.45, -r - 0.6), LIGHTSTONE)
+	local chimney = cf * CFrame.new(w * 0.34, 1.2 + h * 1.35, w * 0.12)
+	disc(m, "Chimney", w * 0.14, h * 0.7, chimney, C(226, 126, 110), nil, deco())
+	disc(m, "Chimney", w * 0.18, h * 0.1, chimney * CFrame.new(0, h * 0.36, 0), white, nil, deco())
+	for k = 1, 3 do
+		ball(m, "Smoke", w * (0.07 + k * 0.035), chimney * CFrame.new(k * k * w * 0.035, h * (0.36 + k * 0.2), 0), white, nil, { Transparency = 0.1 + k * 0.15 })
+	end
+	for _, v in { { -1, 0.17 }, { 1, 0.17 }, { -0.82, 0.13 }, { 0.82, 0.13 } } do
+		ball(m, "Bush", w * v[2] * 1.5, cf * CFrame.new(v[1] * w * 0.38, 0.9, -r * 0.88 - 0.4), C(76, 196, 76))
 	end
 	return m
 end
@@ -210,6 +235,13 @@ local function shop(parent, id, title, action, cf, a, b)
 		part(m, "CounterPanel", Vector3.new(2.5, 2, 0.2), cf * CFrame.new(i * 3.2, 2.2, -4.95), b, M.SmoothPlastic, deco())
 	end
 	part(m, "CounterTop", Vector3.new(18, 0.6, 3.5), cf * CFrame.new(0, 4.05, -3.6), C(255, 206, 110), M.SmoothPlastic)
+	for _, x in { -11.6, 11.6 } do -- two little round towers
+		disc(m, "Tower", 4.6, 17, cf * CFrame.new(x, 8.7, 7.4), C(255, 250, 240))
+		for _, y in { 2, 9, 16.4 } do
+			disc(m, "TowerRing", 5.1, 1, cf * CFrame.new(x, y, 7.4), a, nil, deco())
+		end
+		cone(m, cf * CFrame.new(x, 17.2, 7.4), 7.4, 8, a)
+	end
 	-- big painted name sign on the roof
 	part(m, "SignEdge", Vector3.new(17, 4.8, 0.7), cf * CFrame.new(0, 16, -9.9), C(255, 206, 70), M.SmoothPlastic, deco())
 	local sign = part(m, "Sign", Vector3.new(16, 3.9, 0.7), cf * CFrame.new(0, 16, -10.1), a:Lerp(C(20, 15, 34), 0.25), M.SmoothPlastic, deco())
@@ -278,10 +310,11 @@ local function plot(parent, index, cf)
 	local function fence(x, z, length, turned)
 		local f = cf * CFrame.new(x, 0, z) * CFrame.Angles(0, if turned then math.rad(90) else 0, 0)
 		for _, y in { 1.5, 2.7 } do
-			part(m, "Rail", Vector3.new(length, 0.4, 0.3), f * CFrame.new(0, y, 0), WOOD, M.SmoothPlastic, deco())
+			part(m, "Rail", Vector3.new(length, 0.4, 0.3), f * CFrame.new(0, y, 0), C(255, 255, 255), M.SmoothPlastic, deco())
 		end
 		for i = 0, math.floor(length / 5.5) do
-			part(m, "FencePost", Vector3.new(0.7, 3.4, 0.7), f * CFrame.new(-length / 2 + i * length / math.floor(length / 5.5), 1.9, 0), DARKWOOD, M.SmoothPlastic, deco())
+			disc(m, "FencePost", 0.9, 3.4, f * CFrame.new(-length / 2 + i * length / math.floor(length / 5.5), 1.9, 0), C(255, 255, 255), nil, deco())
+			ball(m, "FenceBall", 1.1, f * CFrame.new(-length / 2 + i * length / math.floor(length / 5.5), 3.8, 0), C(255, 255, 255))
 		end
 	end
 	fence(-21.5, 0, 43, true)
@@ -308,6 +341,75 @@ local function plot(parent, index, cf)
 	end
 end
 
+World.Bouncers = { { -66, 76 }, { 66, 76 }, { -93, -1 }, { 93, -1 }, { -46, -112 }, { 46, -112 }, { 0, -150 }, { -96, 120 }, { 96, 120 } }
+function World.Coins(): { Vector3 }
+	local list = {}
+	for _, x in { -84, 84 } do -- along the farm path
+		for z = -75, 75, 30 do
+			table.insert(list, Vector3.new(x, 3, z))
+		end
+	end
+	for _, v in World.Bouncers do -- high above every mushroom
+		table.insert(list, Vector3.new(v[1], 21, v[2]))
+	end
+	for i = -2, 2 do -- at the pond
+		table.insert(list, Vector3.new(i * 13, 3, -146 - math.abs(i) * 4))
+	end
+	return list
+end
+-- The village lies in a valley: round green hills, high mountains with snow, fir trees and a waterfall.
+local function mountains(m)
+	part(m, "Land", Vector3.new(1000, 4, 1000), CFrame.new(0, -2.6, 0), C(88, 190, 70))
+	-- a step on a rounded rectangle around the village; far = distance from the edge
+	local function edge(f, far)
+		local a = f * math.pi * 2
+		local x, z = math.sin(a), math.cos(a)
+		local k = (math.abs(x) ^ 5 + math.abs(z) ^ 5) ^ -0.2
+		return x * k * (222 + far), z * k * (202 + far)
+	end
+	local greens = { C(104, 212, 84), C(86, 194, 76), C(124, 224, 96) }
+	local function fir(cf, size)
+		disc(m, "Trunk", 1.6 * size, 5, cf * CFrame.new(0, 0.5, 0), DARKWOOD, nil, deco())
+		for k = 0, 3 do
+			disc(m, "Fir", (9 - k * 2.1) * size, 3 * size, cf * CFrame.new(0, (3.6 + k * 2.7) * size, 0), if k % 2 == 0 then C(44, 158, 92) else C(58, 180, 104), nil, deco())
+		end
+	end
+	for i = 0, 43 do -- soft hills close to the village
+		local x, z = edge(i / 44, 9 + i % 3 * 5)
+		local size = 46 + i * 7 % 5 * 6
+		ball(m, "Hill", size, CFrame.new(x, -size * 0.24, z), greens[i % 3 + 1])
+		fir(CFrame.new(x, size * 0.25, z), 0.9 + i % 4 * 0.2)
+		if i % 2 == 0 then
+			fir(CFrame.new(x * 0.95, size * 0.19, z * 0.95), 0.8)
+		end
+	end
+	local rocks = { { C(150, 142, 196), C(176, 168, 220) }, { C(134, 150, 204), C(160, 178, 228) }, { C(176, 146, 190), C(202, 172, 212) } }
+	for i = 0, 27 do
+		local back = i % 2
+		local x, z = edge((i + 0.5) / 28, 62 + back * 62)
+		local wide, high = 108 + i * 5 % 4 * 12 + back * 34, 74 + i * 7 % 5 * 13 + back * 46
+		local colors, n = rocks[i % 3 + 1], 20
+		for k = 0, n - 1 do
+			local f = k / n
+			local snow = f > 0.62
+			local color = if snow then C(250, 252, 255) elseif f < 0.14 then greens[k % 2 + 1] else colors[1]:Lerp(colors[2], f * 1.3 + k % 3 * 0.12)
+			disc(m, if snow then "Snow" else "Rock", wide * 1.15 * (1 - f) ^ 1.16, high / n + 0.3, CFrame.new(x + math.sin(k * 0.6 + i) * 3, high * (f + 0.5 / n) - 1, z + math.cos(k * 0.5 + i) * 3), color, nil, deco())
+		end
+		ball(m, "Snow", wide * 0.045, CFrame.new(x + math.sin(12 + i) * 3, high - 1, z + math.cos(10 + i) * 3), C(250, 252, 255))
+	end
+	-- waterfall behind the portals
+	local fall = CFrame.new(0, 0, -206)
+	disc(m, "Cliff", 52, 58, fall * CFrame.new(0, 28, -18), C(150, 142, 196), nil, deco())
+	disc(m, "CliffTop", 55, 4, fall * CFrame.new(0, 58, -18), greens[1], nil, deco())
+	for k = -3, 3 do
+		disc(m, "Water", 4.4, 58, fall * CFrame.new(k * 2.9, 29, 7.4 - math.abs(k) * 0.5), if k % 2 == 0 then C(92, 200, 255) else C(190, 236, 255), nil, deco())
+	end
+	disc(m, "PondEdge", 46, 0.7, CFrame.new(0, 0.1, -178), LIGHTSTONE)
+	disc(m, "Pond", 42, 0.8, CFrame.new(0, 0.15, -178), C(92, 200, 255), nil, deco())
+	for k = 0, 8 do
+		ball(m, "Foam", 4 + k % 3, CFrame.new(k * 2.9 - 11.6, 0.6, -196 + k % 2 * 2), C(255, 255, 255))
+	end
+end
 function World.BuildHub(): Model
 	local hub = Instance.new("Model")
 	hub.Name = "WorldHub"
@@ -538,9 +640,33 @@ function World.BuildHub(): Model
 			part(decoModel, "Flower", Vector3.new(0.9, 0.5, 0.9), at(x, 1.1, z, i * 30), ({ C(250, 120, 150), C(255, 214, 90), C(240, 240, 255), C(170, 130, 240) })[i % 4 + 1], nil, deco())
 		end
 	end
-	for _, v in { { 0, -199, 440, 3 }, { 0, 199, 440, 3 }, { -219, 0, 3, 400 }, { 219, 0, 3, 400 } } do -- low wall + invisible barrier
-		part(hub, "Wall", Vector3.new(v[3], 7, v[4]), at(v[1], 3.5, v[2]), STONE, M.SmoothPlastic)
-		part(hub, "Barrier", Vector3.new(v[3], 60, v[4]), at(v[1], 34, v[2]), STONE, nil, { Transparency = 1, CanQuery = false })
+	for _, v in { { 0, -199, 440, 3 }, { 0, 199, 440, 3 }, { -219, 0, 3, 400 }, { 219, 0, 3, 400 } } do
+		part(hub, "Barrier", Vector3.new(v[3], 70, v[4]), at(v[1], 33, v[2]), STONE, nil, { Transparency = 1, CanQuery = false })
+	end
+	mountains(model(hub, "Mountains"))
+	-- bouncy mushrooms (the client lets the player fly up) and coins to collect (the server pays)
+	local bouncers = model(hub, "Bouncers")
+	for i, v in World.Bouncers do
+		local color = ({ C(255, 84, 110), C(255, 150, 50), C(176, 96, 255), C(70, 170, 255) })[i % 4 + 1]
+		disc(bouncers, "Stem", 3.4, 2, at(v[1], 1, v[2]), C(255, 244, 224))
+		disc(bouncers, "Cap", 9, 1, at(v[1], 2.2, v[2]), color)
+		disc(bouncers, "Cap", 7.4, 0.9, at(v[1], 3, v[2]), color)
+		local top = disc(bouncers, "Top", 5, 0.6, at(v[1], 3.6, v[2]), color:Lerp(C(255, 255, 255), 0.25))
+		top:SetAttribute("Bounce", true)
+		for k = 0, 5 do
+			disc(bouncers, "Dot", 1.5, 0.2, at(v[1], 2.72, v[2], k * 60) * CFrame.new(0, 0, 4), C(255, 255, 255), nil, deco())
+		end
+	end
+	local coins = Instance.new("Folder")
+	coins.Name = "Coins"
+	coins.Parent = hub
+	for _, v in World.Coins() do
+		local m = model(coins, "Coin")
+		m:SetAttribute("Spin", true)
+		m:SetAttribute("Home", v)
+		local cf = CFrame.new(v) * CFrame.Angles(math.rad(90), 0, 0)
+		disc(m, "Edge", 3, 0.5, cf, C(255, 170, 30), nil, deco())
+		disc(m, "Face", 2.3, 0.62, cf, C(255, 226, 74), nil, deco())
 	end
 	return hub
 end

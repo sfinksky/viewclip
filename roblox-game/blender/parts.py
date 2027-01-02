@@ -151,7 +151,11 @@ def convert(item, size):
     small = max(.16, size * .05)
     if kind == 'ball': got, _ = fit(W, ax, 99)
     elif kind == 'plain': got, _ = fit(W, ax, 99, flat=True)
-    elif not rows: got, _ = fit(W, ax, small)
+    elif not rows and item[7] > .3 and ax is not None or not rows and item[7] > 0 and len(W) in range(10, 15):
+        F = ax if ax is not None else np.eye(3); L = np.array([tuple(v) for v in W]) @ F; lo, hi = L.min(0), L.max(0); got = [('E', F @ ((lo + hi) / 2), hi - lo, F)]
+    elif not rows: got, _ = fit(W, ax, small, flat=len(W) <= 16)
+    elif len(item) > 7 and item[7] > .3 and kind == 'hull' and ax is not None:      # cut stone: one smooth gem instead of crooked halves
+        L = np.array([tuple(v) for v in W]) @ ax; lo, hi = L.min(0), L.max(0); got = [('E', ax @ ((lo + hi) / 2), hi - lo, ax)]
     else:
         n, m, closed = rows; R_ = [W[i * m:(i + 1) * m] for i in range(n)]
         if kind == 'tube':
@@ -265,20 +269,33 @@ def rotvec(r):
     ax, an = q.to_axis_angle(); return [a * an for a in ax]
 
 
+def mirror(parts):
+    """The same pieces on the other side of the body, so left and right always match."""
+    S_ = np.diag([-1., 1, 1]); return [(k, S_ @ p, z, S_ @ r @ np.diag([1., 1, -1]) if k == 'C' else S_ @ r @ S_, col, glow) for k, p, z, r, col, glow in parts]
+
+
+def key(item, side=1): return tuple(sorted((round(side * v[0], 3) + 0., round(v[1], 3) + 0., round(v[2], 3) + 0.) for v in item[0])), str(item[1]), item[2]
+
+
 def model(fn, d, budget, slots=None):
     b = PartBuilder(); J = fn(b, d); raw = []
     allv = [v for it in b.parts.values() for i in it for v in i[0]]; size = max(max(v[i] for v in allv) - min(v[i] for v in allv) for i in range(3))
     def area(p): x = np.sort(p[2]); return x[2] * x[1] * (3 if p[5] else 1) * (4 if sum(rgb(p[4])) < 130 and x[2] < .6 else 1)
-    groups = {}
+    groups = {}; seen = {}
     for name, items in b.parts.items():
         for it in items:
-            s = size if not slots else 2.2; cheap = convert(it, s)
-            if cheap: groups.setdefault(name.split('-')[0] if slots else '', []).append([name, it, cheap, s])
+            s = size if not slots else 2.2; twin = seen.get(key(it, -1)) if slots else None
+            if twin and not twin[4]: twin[4] = name; continue
+            cheap = convert(it, s)
+            if cheap:
+                x = [name, it, cheap, s, None]; groups.setdefault(name.split('-')[0] if slots else '', []).append(x)
+                if slots: seen[key(it)] = x
+    def many(x): return 2 if x[4] else 1
     out = []
     for g in groups.values():
         g.sort(key=lambda x: max(map(area, x[2])), reverse=True); use = []; n = 0
         for x in g:                         # first every piece in its simple form, big ones first ...
-            if n + len(x[2]) <= budget: use.append(x); n += len(x[2])
+            if n + len(x[2]) * many(x) <= budget: use.append(x); n += len(x[2]) * many(x)
         def gain(x):
             W = x[1][0]; d = [max(v[i] for v in W) - min(v[i] for v in W) for i in range(3)]; return max(d) * sorted(d)[1] * (1 + 4 * (x[1][7] > .3) + 2 * bool(x[1][2]))
         for x in sorted(use, key=gain, reverse=True):   # ... then the most visible ones get their exact faces
@@ -286,8 +303,13 @@ def model(fn, d, budget, slots=None):
             if it[5] in ('ball', 'plain', 'plate') or ext < x[3] * .07 or len(it[6]) > 120: continue
             if it[7] < .3 and len(it[6]) > 10 and fit(W, it[3], .01)[1] > .93: continue
             exact = skin(it)
-            if exact and n - len(x[2]) + len(exact) <= budget: n += len(exact) - len(x[2]); x[2] = exact
-        out += [(x[0], *p) for x in use for p in x[2]]
+            if exact and n + (len(exact) - len(x[2])) * many(x) <= budget: n += (len(exact) - len(x[2])) * many(x); x[2] = exact
+        for x in use:
+            out += [(x[0], *p) for p in x[2]]
+            if x[4]: out += [(x[4], *p) for p in mirror(x[2])]
+    if slots:                                # a hair of difference in size: two faces in the same place would flicker
+        rank = {id(p): i for i, p in enumerate(sorted(out, key=lambda p: -float(np.prod(np.sort(p[3])[1:]))))}
+        out = [(*p[:3], p[3] + .003 + .0045 * (rank[id(p)] % 9), *p[4:]) for p in out]
     return out, J if isinstance(J, dict) else None
 
 
@@ -298,8 +320,9 @@ def jobs():
 
 
 def main(kinds):
+    only = os.environ.get('ONLY')            # a few ids for a quick look, nothing is written to src
     for kind in kinds:
-        pre, fn, items, budget = jobs()[kind]; pal = {}; lines = []; stats = []; dump = {}
+        pre, fn, items, budget = jobs()[kind]; items = [x for x in items if not only or any(o in x[1] for o in only.split(','))]; pal = {}; lines = []; stats = []; dump = {}
         for d, i in items:
             parts, J = model(fn, d, budget, kind == 'Armor'); stats.append(len(parts)); names = []; body = ''; dl = []
             for nm, k, p, s, r, col, glow in parts:
@@ -318,8 +341,12 @@ def main(kinds):
         for l in lines:
             if not halves or room + len(l) > 165000: halves.append(('' if not halves else str(len(halves) + 1), [])); room = 0
             halves[-1][1].append(l); room += len(l)
+        if not only:
+            for old in '23456789':            # files of an earlier, bigger run
+                if os.path.exists(f'{ROOT}/src/shared/Models/{kind}{old}.luau'): os.remove(f'{ROOT}/src/shared/Models/{kind}{old}.luau')
         for suffix, some in halves:
             src = ['--!strict', '-- GENERATED by blender/parts.py from the Blender models - do not edit by hand.', 'return {', '\tPalette = "' + ''.join('%02x%02x%02x' % c for c in pal) + '",', '\tData = [[', *some, ']],', '}']
+            if only: continue
             open(f'{ROOT}/src/shared/Models/{kind}{suffix}.luau', 'w').write('\n'.join(src) + '\n'); size += len('\n'.join(src))
         if os.environ.get('DUMP'): json.dump(dump, open(f"{os.environ['DUMP']}/{kind}.json", 'w'))
         print(kind, len(items), 'parts min/avg/max', min(stats), sum(stats) // len(stats), max(stats), 'colours', len(pal), 'bytes', size, flush=True)

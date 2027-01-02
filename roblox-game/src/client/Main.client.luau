@@ -94,10 +94,10 @@ local waveBox = Ui.Frame({ Parent = root, Visible = false, AnchorPoint = Vector2
 local waveTitle = Ui.Text({ Parent = waveBox, Position = O(8, 4), Size = O(324, 30), TextSize = 23, Outline = true })
 local waveSub = Ui.Text({ Parent = waveBox, Position = O(8, 34), Size = O(324, 22), TextSize = 16, TextColor3 = C(255, 226, 120), Outline = true })
 
-local quest = Ui.Frame({ Parent = root, Visible = false, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 88), Size = O(270, 106), BackgroundColor3 = C(255, 250, 222) }, { Ui.Corner(14), Ui.Stroke(), Ui.Shine(0.9) })
-local questTitle = Ui.Text({ Parent = quest, Position = O(12, 6), Size = O(246, 26), TextSize = 17, TextColor3 = Ui.Ink, TextXAlignment = Enum.TextXAlignment.Left })
-local questHint = Ui.Text({ Parent = quest, Position = O(12, 32), Size = O(246, 40), TextSize = 14, Font = Enum.Font.GothamMedium, TextColor3 = Ui.Muted, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top })
-Ui.Button({ Parent = quest, Position = O(172, 74), Size = O(88, 26), Text = "Skip", TextSize = 14, BackgroundColor3 = Ui.Grey }, function()
+local quest = Ui.Frame({ Parent = root, Visible = false, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 88), Size = O(300, 128), BackgroundColor3 = C(255, 240, 130) }, { Ui.Corner(14), Ui.Stroke(), Ui.Shine(0.9) })
+local questTitle = Ui.Text({ Parent = quest, Position = O(12, 6), Size = O(276, 30), TextSize = 21, TextColor3 = Ui.Ink, TextXAlignment = Enum.TextXAlignment.Left })
+local questHint = Ui.Text({ Parent = quest, Position = O(12, 38), Size = O(276, 54), TextSize = 17, Font = Enum.Font.GothamMedium, TextColor3 = Ui.Ink, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top })
+Ui.Button({ Parent = quest, Position = O(202, 94), Size = O(88, 26), Text = "Skip", TextSize = 14, BackgroundColor3 = Ui.Grey }, function()
 	Ui.Confirm("Skip the tutorial? You can still do everything on your own.", "Skip", function()
 		request("SkipTutorial")
 	end)
@@ -186,7 +186,7 @@ local function eggRows()
 		local ready = egg.Start and done >= need
 		table.insert(rows, rarityRow({
 			Color = pet.Color, Icon = pet.EggId, Title = pet.Name .. " Egg",
-			Sub = if ready then "Ready to hatch!" elseif egg.Start then `{math.ceil(need - done)} s left (nights count x{Balance.NightHatchFactor})` else "Waiting for the incubator",
+			Sub = if ready then "Ready to hatch!" elseif egg.Start then `{math.ceil(need - done)} s left (evenings count x{Balance.NightHatchFactor})` else "Waiting for the incubator",
 			Buttons = { { Text = "Hatch", Enabled = ready, Run = function()
 				request("ClaimEgg", key)
 			end } },
@@ -567,15 +567,16 @@ local function arrowTarget()
 		return Workspace.WorldHub.Shops[guideTo].Counter
 	end
 	local step = Text.Tutorial[p.Tutorial.Step]
-	if p.Tutorial.Done or not step or run or step.Target == "" then
+	if p.Tutorial.Done or not step then
+		return nil
+	elseif run then -- inside the dungeon: to the next monster
+		return if run.State == "Completed" then nil else Scene.NearestEnemy()
+	elseif step.Target == "" then
 		return nil
 	end
 	local hub = Workspace:FindFirstChild("WorldHub")
 	if not hub then
 		return nil
-	elseif step.Target == "Farm" then
-		local plot = hub.FarmPlots:FindFirstChild("Plot" .. tostring(state.Plot))
-		return plot and plot:FindFirstChild("Base")
 	elseif step.Target == "Portal_E" then
 		return hub.Portals.Portal_E.Pad
 	end
@@ -600,6 +601,11 @@ local function drawTraining()
 	waveSub.Text = `{hits[#hits].Amount} per hit - just for testing, no rewards`
 	return true
 end
+local _, locale = pcall(function()
+	return player.LocaleId
+end)
+local german = type(locale) == "string" and string.sub(locale, 1, 2) == "de"
+Scene.GuideWord = if german then Text.German.GoHere else Text.GoHere
 local wasDone, lastGold, lastLevel = nil, nil, nil
 Ui.Window:GetPropertyChangedSignal("Visible"):Connect(function() -- the quest box never hides behind a menu
 	quest.Visible = state ~= nil and not state.Profile.Tutorial.Done and not (Ui.Window :: Frame).Visible
@@ -690,9 +696,16 @@ local function draw()
 	end
 	local step = Text.Tutorial[p.Tutorial.Step]
 	quest.Visible = not p.Tutorial.Done and step ~= nil and not Ui.Window.Visible
+	local active = if p.Tutorial.Done or run then nil else step
 	if step then
-		questTitle.Text = `{p.Tutorial.Step}/{#Text.Tutorial}  {step.Title}`
-		questHint.Text = step.Hint
+		local words = if german then Text.German[p.Tutorial.Step] else nil
+		questTitle.Text = `{p.Tutorial.Step}/{#Text.Tutorial}  {if words then words[1] else step.Title}`
+		questHint.Text = if words then words[2] else step.Hint
+	end
+	Ui.Press = active and active.Press
+	Ui.PressRow = active and active.Row
+	for name, button in sideButtons do
+		Ui.Point(button, active ~= nil and active.Open == name)
 	end
 	if wasDone == false and p.Tutorial.Done then
 		Ui.Toast(Text.TutorialDone)
@@ -722,7 +735,17 @@ Remotes.CombatFeedback.OnClientEvent:Connect(function(kind, data)
 			Juice.Gold(data.Gold, true)
 			Scene.FarmGold(data.Amount)
 		end
+	elseif kind == "Coin" then
+		if state then
+			state.Profile.Gold = data.Gold
+			lastGold = data.Gold
+			Juice.Gold(data.Gold, true)
+		end
+		Scene.Coin(data)
 	else
+		if kind == "Hit" and not data.Training then
+			Juice.Combo()
+		end
 		if kind == "Hit" and data.Training then
 			table.insert(hits, { At = os.clock(), Amount = data.Amount })
 			drawTraining()

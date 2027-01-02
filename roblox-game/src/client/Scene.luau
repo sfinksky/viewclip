@@ -5,6 +5,7 @@ local RunService = game:GetService("RunService")
 local Lighting = game:GetService("Lighting")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
+local UserInputService = game:GetService("UserInputService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Visuals = require(Shared.Visuals)
 local Balance = require(Shared.Config.Balance)
@@ -328,8 +329,12 @@ local function burst(position, color, amount)
 		task.delay(0.65, p.Destroy, p)
 	end
 end
+local goalPart = nil -- where the yellow arrows point to
 local function removeEnemy(root)
 	local data = enemies[root]
+	if goalPart == root then
+		goalPart = nil
+	end
 	if data then
 		enemies[root] = nil
 		local sample = data.Visual.Model:FindFirstChildWhichIsA("BasePart", true)
@@ -607,6 +612,61 @@ function Scene.Feedback(kind, data)
 		end
 	end
 end
+function Scene.Coin(data)
+	Scene.Sound("Drop")
+	debris(data.Position, C(255, 214, 60), 8, 14, 0.5)
+	star(data.Position, 4, C(255, 236, 120))
+	local anchor = Instance.new("Attachment")
+	anchor.Parent = Workspace.Terrain
+	anchor.WorldPosition = data.Position
+	label(anchor, `+{data.Amount} gold`, UDim2.fromScale(5, 2), Vector3.new(0, 2.5, 0), C(255, 226, 74))
+	task.delay(0.9, anchor.Destroy, anchor)
+end
+-- double jump, and mushrooms that throw the player into the air
+local jumped, lastPress, lastBounce = false, 0, 0
+local function jumper()
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	return root, humanoid
+end
+local function push(root, speed)
+	root.AssemblyLinearVelocity = Vector3.new(root.AssemblyLinearVelocity.X, speed, root.AssemblyLinearVelocity.Z)
+	wave(root.Position - Vector3.new(0, 2.8, 0), 9, C(255, 255, 255))
+	debris(root.Position - Vector3.new(0, 2.5, 0), C(255, 255, 255), 6, 9, 0.5)
+	Scene.Sound("Swing")
+end
+UserInputService.JumpRequest:Connect(function()
+	local now = os.clock()
+	local fresh = now - lastPress > 0.12 -- the event repeats while the key is held
+	lastPress = now
+	local root, humanoid = jumper()
+	if fresh and root and humanoid and humanoid.Health > 0 and humanoid.FloorMaterial == Enum.Material.Air and not jumped then
+		jumped = true
+		push(root, 56)
+	end
+end)
+local bouncers = {}
+local function bounce(t)
+	local root, humanoid = jumper()
+	if not root or not humanoid then
+		return
+	end
+	if humanoid.FloorMaterial ~= Enum.Material.Air then
+		jumped = false
+	end
+	if Scene.Theme or t - lastBounce < 0.5 or root.AssemblyLinearVelocity.Y > 20 then
+		return
+	end
+	for _, top in bouncers do
+		local away = root.Position - top.Position
+		if away.Y > 0 and away.Y < 5 and Vector3.new(away.X, 0, away.Z).Magnitude < 4.5 then
+			lastBounce, jumped = t, false
+			push(root, 92)
+			return
+		end
+	end
+end
 -- every few seconds the own pets jump and throw their gold into the air
 function Scene.FarmGold(amount)
 	if Scene.Theme or Scene.Settings.ReducedEffects then
@@ -673,30 +733,100 @@ RunService.PreSimulation:Connect(function()
 end)
 
 -------------------------------------------------------------- tutorial arrow
-local beam, from, to
+-- A big bouncing arrow over the goal, a sign with the distance and a row of arrows on the floor.
+local guide = nil
+Scene.GuideWord = "GO HERE!"
 function Scene.PointTo(target)
+	goalPart = target
+end
+function Scene.NearestEnemy()
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-	if beam and (not target or not root or to.Parent ~= target or from.Parent ~= root) then
-		beam:Destroy()
-		from:Destroy()
-		to:Destroy()
-		beam = nil
+	local best, near = nil, math.huge
+	for each, data in enemies do
+		local far = if root and not data.Defeated then (each.Position - root.Position).Magnitude else math.huge
+		if far < near then
+			best, near = each, far
+		end
 	end
-	if target and root and not beam then
-		from, to, beam = Instance.new("Attachment"), Instance.new("Attachment"), Instance.new("Beam")
-		from.Position = Vector3.new(0, -1.5, 0)
-		from.Parent = root
-		to.Parent = target
-		beam.Attachment0 = from
-		beam.Attachment1 = to
-		beam.Color = ColorSequence.new(C(255, 226, 90))
-		beam.Width0 = 1.6
-		beam.Width1 = 0.4
-		beam.LightEmission = 0.6
-		beam.FaceCamera = true
-		beam.Transparency = NumberSequence.new(0.15)
-		beam.Parent = root
+	return best
+end
+local function guidePart(size, color, round)
+	local p = Instance.new("Part")
+	p.Name = "Guide"
+	p.Size = size
+	p.Color = color
+	p.Material = Enum.Material.Neon
+	if round then
+		p.Shape = Enum.PartType.Cylinder
 	end
+	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+	p.CFrame = AWAY
+	p.Parent = folder
+	return p
+end
+local STEPS = 14
+local function moveGuide(t)
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	local show = goalPart ~= nil and goalPart.Parent ~= nil and root ~= nil
+	if not guide then
+		if not show then
+			return
+		end
+		guide = { Parts = {}, Frames = {}, Anchor = Instance.new("Attachment"), On = false }
+		guide.Anchor.Parent = Workspace.Terrain
+		guide.Gui, guide.Label = label(guide.Anchor, "", UDim2.fromOffset(230, 62), Vector3.zero, C(255, 236, 80))
+		guide.Gui.MaxDistance = 2000
+		guide.Label.TextStrokeTransparency = 1
+		local line = Instance.new("UIStroke")
+		line.Thickness = 3.5
+		line.Color = C(20, 15, 34)
+		line.Parent = guide.Label
+		for k = 1, 9 do -- arrow pointing down: a stick and a round tip
+			table.insert(guide.Parts, guidePart(if k <= 2 then Vector3.new(2, 2.2, 2.2) else Vector3.new(0.6, 6 - (k - 3) * 0.95, 6 - (k - 3) * 0.95), C(255, 214, 40), true))
+		end
+		for _ = 1, STEPS * 2 do
+			table.insert(guide.Parts, guidePart(Vector3.new(0.9, 0.25, 2.6), C(255, 226, 60)))
+		end
+	end
+	if not show then
+		if guide.On then
+			guide.On = false
+			guide.Gui.Enabled = false
+			for i in guide.Parts do
+				guide.Frames[i] = AWAY
+			end
+			Workspace:BulkMoveTo(guide.Parts, guide.Frames, Enum.BulkMoveMode.FireCFrameChanged)
+		end
+		return
+	end
+	guide.On = true
+	guide.Gui.Enabled = true
+	local goal, from = goalPart.Position, root.Position
+	local way = Vector3.new(goal.X - from.X, 0, goal.Z - from.Z)
+	local far = way.Magnitude
+	local top = goal + Vector3.new(0, goalPart.Size.Y / 2 + 7 + math.sin(t * 5) * 1.1, 0)
+	guide.Anchor.WorldPosition = top + Vector3.new(0, 7.5, 0)
+	guide.Label.Text = `{Scene.GuideWord}\n{math.floor(far / 3 + 0.5)} m`
+	local upright = CFrame.Angles(0, t * 2, 0) * CFrame.Angles(0, 0, math.pi / 2)
+	for k = 1, 9 do
+		guide.Frames[k] = CFrame.new(top + Vector3.new(0, if k <= 2 then 1.1 + (k - 1) * 2 else -(k - 3) * 0.6, 0)) * upright
+	end
+	-- arrows run from the feet to the goal
+	local forward = if far > 0.1 then way.Unit else Vector3.new(0, 0, -1)
+	local floor = from.Y - 2.35
+	local gap = 5
+	for k = 1, STEPS do
+		local along = 3 + (k - 1) * gap + t * 9 % gap
+		local i = 9 + k * 2
+		if along > far - 3 then
+			guide.Frames[i - 1], guide.Frames[i] = AWAY, AWAY
+		else
+			local spot = CFrame.lookAt(Vector3.new(from.X, floor, from.Z) + forward * along, Vector3.new(from.X, floor, from.Z) + forward * (along + 1))
+			guide.Frames[i - 1] = spot * CFrame.new(-0.8, 0, 0) * CFrame.Angles(0, math.rad(-42), 0)
+			guide.Frames[i] = spot * CFrame.new(0.8, 0, 0) * CFrame.Angles(0, math.rad(42), 0)
+		end
+	end
+	Workspace:BulkMoveTo(guide.Parts, guide.Frames, Enum.BulkMoveMode.FireCFrameChanged)
 end
 
 -------------------------------------------------------------- start
@@ -712,6 +842,11 @@ function Scene.Start()
 	local nextStep, nextSpark, lastStep, portals = 0, 0, Vector3.zero, {}
 	for _, each in Workspace.WorldHub.Portals:GetChildren() do
 		table.insert(portals, each:FindFirstChild("Surface"))
+	end
+	for _, top in Workspace.WorldHub.Bouncers:GetChildren() do
+		if top:GetAttribute("Bounce") then
+			table.insert(bouncers, top)
+		end
 	end
 	watch(Workspace:WaitForChild("FarmPets"), addPet, removePet)
 	watch(Workspace:WaitForChild("ActiveDungeons"), function(arena)
@@ -756,6 +891,8 @@ function Scene.Start()
 		moveBits(dt)
 		shakeCamera(dt)
 		carpet()
+		moveGuide(t)
+		bounce(t)
 		-- small cubes behind the feet, sparkles from the portals
 		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 		if root and t >= nextStep then
@@ -867,7 +1004,7 @@ function Scene.Sky()
 		rainfall(nil)
 		return
 	end
-	-- 270 s day, 30 s night, same clock as the server's egg timers
+	-- 270 s day, 30 s evening (warm light, never really dark), same clock as the server's egg timers
 	local cycle = Balance.DaySeconds + Balance.NightSeconds
 	local p = now % cycle
 	local target = if Formulas.IsNight(p) then 0 else 1
@@ -885,11 +1022,11 @@ function Scene.Sky()
 	local look = LOOKS[shown or ""]
 	local strength = if look then look[2] * mix else 0
 	local tint = if look then look[1] else C(255, 255, 255)
-	Lighting.ClockTime = 18.6 - 5.1 * day * (if look then 1 - look[3] * mix * 0.9 else 1)
-	Lighting.Brightness = (1 + 1.6 * day) * (1 - strength * 0.5)
-	Lighting.Ambient = C(96, 96, 130):Lerp(C(140, 136, 140), day):Lerp(tint, strength * 0.4)
-	Lighting.OutdoorAmbient = C(86, 90, 140):Lerp(C(150, 150, 156), day):Lerp(tint, strength * 0.4)
-	Lighting.FogColor = C(190, 210, 235):Lerp(tint, strength)
+	Lighting.ClockTime = 17.5 - 4 * day * (if look then 1 - look[3] * mix * 0.9 else 1)
+	Lighting.Brightness = (1.9 + 0.7 * day) * (1 - strength * 0.5)
+	Lighting.Ambient = C(142, 128, 150):Lerp(C(146, 142, 146), day):Lerp(tint, strength * 0.4)
+	Lighting.OutdoorAmbient = C(146, 128, 150):Lerp(C(152, 152, 158), day):Lerp(tint, strength * 0.4)
+	Lighting.FogColor = C(255, 206, 190):Lerp(C(190, 216, 244), day):Lerp(tint, strength)
 	Lighting.FogEnd = 1600 - 900 * strength
 	rainfall(shown)
 	if shown == "Meteor" and mix > 0.5 then

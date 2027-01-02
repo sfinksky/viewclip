@@ -58,7 +58,7 @@ local function prop(class, name, default)
 end
 for class, names in {
 	Players = { "PlayerAdded", "PlayerRemoving" }, Player = { "CharacterAdded", "CharacterAppearanceLoaded" }, Humanoid = { "Died" }, RunService = { "Heartbeat", "RenderStepped", "PreSimulation" },
-	RemoteEvent = { "OnClientEvent" }, TextButton = { "Activated", "MouseButton1Down", "MouseButton1Up" }, TextBox = { "FocusLost" }, MarketplaceService = { "PromptGamePassPurchaseFinished" }, GuiObject = { "InputBegan", "InputEnded", "MouseEnter", "MouseLeave" }, UserInputService = { "InputBegan", "InputEnded" }, ProximityPromptService = { "PromptTriggered" },
+	RemoteEvent = { "OnClientEvent" }, TextButton = { "Activated", "MouseButton1Down", "MouseButton1Up" }, TextBox = { "FocusLost" }, MarketplaceService = { "PromptGamePassPurchaseFinished" }, GuiObject = { "InputBegan", "InputEnded", "MouseEnter", "MouseLeave" }, UserInputService = { "InputBegan", "InputEnded", "JumpRequest" }, ProximityPromptService = { "PromptTriggered" },
 	Instance = { "ChildAdded", "ChildRemoved", "Destroying" },
 } do
 	for _, name in names do
@@ -67,6 +67,8 @@ for class, names in {
 end
 prop("Players", "LocalPlayer")
 prop("Player", "Character")
+prop("Humanoid", "TestFloor", roblox.Enum.Material.Grass)
+prop("BasePart", "TestVelocity", roblox.Vector3.new())
 prop("RemoteFunction", "OnServerInvoke")
 prop("UserInputService", "TestTouch", true)
 prop("GuiBase2d", "TestSize", roblox.Vector2.new(1100, 620))

@@ -615,6 +615,38 @@ game:BindToClose(function()
 	end
 end)
 
+-- coins in the village: whoever is close gets the gold, the coin comes back later
+local coins = {}
+for _, coin in hub.Coins:GetChildren() do
+	table.insert(coins, { Model = coin, At = coin:GetAttribute("Home"), Back = 0 })
+end
+local function showCoin(coin, visible)
+	for _, part in coin.Model:GetChildren() do
+		part.Transparency = if visible then 0 else 1
+	end
+end
+local function collectCoins()
+	local clock = os.clock()
+	for _, coin in coins do
+		if coin.Back > 0 and clock >= coin.Back then
+			coin.Back = 0
+			showCoin(coin, true)
+		end
+		if coin.Back == 0 then
+			for _, session in sessions do
+				local root = session.Player.Character and session.Player.Character:FindFirstChild("HumanoidRootPart")
+				if root and (root.Position - coin.At).Magnitude <= Balance.Coin.Reach then
+					local gold = Balance.CoinGold(session.Profile.Level)
+					session.Profile.Gold += gold
+					coin.Back = clock + Balance.Coin.Back
+					showCoin(coin, false)
+					Dungeon.Feedback("Coin", { Player = session.Player, Gold = session.Profile.Gold, Amount = gold, Position = coin.At })
+					break
+				end
+			end
+		end
+	end
+end
 local pushTimer, farmTimer = 0, 0
 RunService.Heartbeat:Connect(function(dt)
 	Dungeon.Step(math.min(dt, 0.1))
@@ -622,6 +654,7 @@ RunService.Heartbeat:Connect(function(dt)
 	farmTimer += dt
 	if pushTimer >= 0.1 then
 		pushTimer = 0
+		collectCoins()
 		for _, session in sessions do
 			if session.Dirty then
 				push(session)

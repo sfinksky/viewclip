@@ -2,17 +2,32 @@
 -- Every sentence the player can read. Translate here later.
 return {
 	GameName = "LEVEL UP",
+	-- Target: place in the hub. Open: button on the left side. Press: button inside the menu.
 	Tutorial = {
-		{ Event = "EnterDungeon", Title = "Enter the E Rank Portal", Hint = "Follow the arrow to the green portal.", Target = "Portal_E" },
-		{ Event = "ClearDungeon", Title = "Clear the Forgotten Mine", Hint = "Click / tap ATTACK near an enemy. Leave the red circles!", Target = "Portal_E" },
-		{ Event = "SellGem", Title = "Sell some gems", Hint = "Visit the Gem Seller. Keep at least one Common gem!", Target = "GemSeller" },
-		{ Event = "CraftArmor", Title = "Craft your first armor piece", Hint = "Visit the Blacksmith: 1 gem + 60 gold.", Target = "Blacksmith" },
-		{ Event = "EquipArmor", Title = "Put it on", Hint = "Open Inventory > Gear and press Equip.", Target = "" },
-		{ Event = "BuyEgg", Title = "Buy a Puppy Egg", Hint = "Visit the Egg Shop: 25 gold.", Target = "EggShop" },
-		{ Event = "ClaimPet", Title = "Hatch your egg", Hint = "Open Pets and press Hatch when the timer is done.", Target = "" },
-		{ Event = "PlacePet", Title = "Place your pet on your farm", Hint = "Open Pets and press Place. The gold comes by itself, even offline!", Target = "Farm" },
-		{ Event = "SpendPoint", Title = "Spend a skill point", Hint = "Open Skills and press +.", Target = "" },
+		{ Event = "EnterDungeon", Title = "Go to the green portal", Hint = "Follow the yellow arrows. Then press ENTER.", Target = "Portal_E", Press = "Enter" },
+		{ Event = "ClearDungeon", Title = "Beat all monsters", Hint = "Go close and click ATTACK. Run out of red circles!", Target = "Portal_E", Press = "Enter" },
+		{ Event = "SellGem", Title = "Sell one gem", Hint = "Follow the arrows to the Gem Seller. Press SELL 1.", Target = "GemSeller", Press = "Sell 1" },
+		{ Event = "CraftArmor", Title = "Make your first armor", Hint = "Follow the arrows to the Blacksmith. Press the green button.", Target = "Blacksmith", Press = "1 gem" },
+		{ Event = "EquipArmor", Title = "Put your armor on", Hint = "Open INVENTORY on the left. Press EQUIP.", Target = "", Open = "Inventory", Press = "Equip", Row = "Armor " },
+		{ Event = "BuyEgg", Title = "Buy a Puppy Egg", Hint = "Follow the arrows to the Egg Shop. It costs 25 gold.", Target = "EggShop", Press = "25 gold" },
+		{ Event = "ClaimPet", Title = "Hatch your egg", Hint = "Open PETS on the left. Wait a moment, then press HATCH.", Target = "", Open = "Pets", Press = "Hatch" },
+		{ Event = "PlacePet", Title = "Put your pet on the farm", Hint = "Open PETS and press PLACE. It makes gold for you!", Target = "", Open = "Pets", Press = "Place" },
+		{ Event = "SpendPoint", Title = "Get stronger", Hint = "Open SKILLS on the left and press +.", Target = "", Open = "Skills", Press = "+" },
 	},
+	GoHere = "GO HERE!",
+	-- same order as above; shown to players whose Roblox is set to German
+	German = {
+		GoHere = "HIER HIN!",
+		{ "Geh zum grünen Portal", "Folge den gelben Pfeilen. Drücke dann ENTER." },
+		{ "Besiege alle Monster", "Geh nah ran und klicke auf ATTACK. Lauf aus roten Kreisen raus!" },
+		{ "Verkaufe einen Edelstein", "Folge den Pfeilen zum Gem Seller. Drücke SELL 1." },
+		{ "Mach deine erste Rüstung", "Folge den Pfeilen zum Blacksmith. Drücke den grünen Knopf." },
+		{ "Zieh die Rüstung an", "Öffne links INVENTORY. Drücke EQUIP." },
+		{ "Kaufe ein Hunde-Ei", "Folge den Pfeilen zum Egg Shop. Es kostet 25 Gold." },
+		{ "Lass dein Ei schlüpfen", "Öffne links PETS. Warte kurz und drücke HATCH." },
+		{ "Setz dein Pet auf die Farm", "Öffne PETS und drücke PLACE. Es macht Gold für dich!" },
+		{ "Werde stärker", "Öffne links SKILLS und drücke +." },
+	} :: { [any]: any },
 	TutorialDone = "Tutorial completed! Next goal: craft a full armor set.",
 	Error = {
 		Busy = "Please wait a moment.",

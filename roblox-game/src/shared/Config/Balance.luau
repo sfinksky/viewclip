@@ -93,4 +93,10 @@ Balance.ExtraLoadouts = 3
 -- World boss (TEST): every hit counts the same, so all levels can help
 Balance.WorldBoss = { HitsPerPlayer = 90, MinHits = 10, Gold = 400, Xp = 200, DamageShare = 0.14, StaffHit = 1.3 }
 
+-- coins that lie around in the village
+Balance.Coin = { Reach = 6, Back = 45 } -- studs, seconds until it is back
+function Balance.CoinGold(level: number): number
+	return 2 + math.floor(level / 2)
+end
+
 return Balance

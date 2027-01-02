@@ -12,6 +12,8 @@ function Env.Adapt(source)
 	source = string.gsub(source, "%.AbsoluteSize%f[^%w_]", ".TestSize") -- no layout engine here
 	source = string.gsub(source, "%.TouchEnabled%f[^%w_]", ".TestTouch")
 	source = string.gsub(source, "%.IsPlaying%f[^%w_]", ".TestPlaying")
+	source = string.gsub(source, "%.AssemblyLinearVelocity%f[^%w_]", ".TestVelocity")
+	source = string.gsub(source, "%.FloorMaterial%f[^%w_]", ".TestFloor")
 	local from = 1
 	while true do
 		local a, b = string.find(source, "%.Position%f[^%w_]", from)
