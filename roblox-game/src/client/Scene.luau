@@ -64,11 +64,38 @@ local function soundOf(name)
 	end
 	return sound
 end
-function Scene.Sound(name)
-	local sound = Scene.Settings.Sound and soundOf(name)
-	if sound then
-		sound.TimePosition = 0
-		sound:Play()
+-- little melodies and mixed sounds: { sound, seconds later, speed }
+local MIX = {
+	LevelUp = { { "LevelUp", 0, 1 }, { "LevelUp", 0.13, 1.26 }, { "LevelUp", 0.26, 1.5 }, { "LevelUp", 0.42, 2 }, { "Victory", 0.42, 1 } },
+	Victory = { { "Victory", 0, 1 }, { "Hatch", 0.2, 1 }, { "Hatch", 0.35, 1.26 }, { "Hatch", 0.5, 1.5 } },
+	Hatch = { { "Slam", 0, 1.8 }, { "Hatch", 0.1, 1 }, { "Hatch", 0.22, 1.33 }, { "Hatch", 0.34, 1.68 } },
+	Craft = { { "Slam", 0, 1.9 }, { "Slam", 0.16, 2.1 }, { "Craft", 0.3, 1 }, { "Coin", 0.38, 1.5 } },
+	Coin = { { "Coin", 0, 1 }, { "Coin", 0.07, 1.34 } },
+	Drop = { { "Drop", 0, 1 }, { "Drop", 0.08, 1.26 }, { "Drop", 0.16, 1.5 } },
+	Jump = { { "Jump", 0, 1 }, { "Drop", 0.05, 0.8 } },
+}
+local VARY = { Swing = true, Staff = true, Hit = true, Hurt = true, Slam = true, Click = true }
+local function playOne(name, speed)
+	local sound = soundOf(name)
+	if sound then -- a copy, so that quick sounds do not cut each other off
+		local copy = sound:Clone()
+		copy.PlaybackSpeed = sound.PlaybackSpeed * speed
+		copy.Parent = SoundService
+		copy:Play()
+		task.delay(4, copy.Destroy, copy)
+	end
+end
+function Scene.Sound(name, speed)
+	if not Scene.Settings.Sound then
+		return
+	end
+	speed = (speed or 1) * (if VARY[name] then 0.92 + math.random() * 0.16 else 1)
+	for _, each in MIX[name] or { { name, 0, 1 } } do
+		if each[2] == 0 then
+			playOne(each[1], each[3] * speed)
+		else
+			task.delay(each[2], playOne, each[1], each[3] * speed)
+		end
 	end
 end
 -- soft change from one song to the next
@@ -117,6 +144,7 @@ local function safe(name, run, ...)
 		warn(`[LEVEL UP] {name}: {problem}`)
 	end
 end
+Scene.Safe = safe
 local function collectSpinning(hub)
 	for _, model in hub:GetDescendants() do
 		if model:IsA("Model") and model:GetAttribute("Keeper") then
@@ -204,7 +232,7 @@ local function debris(position, color, amount, power, size)
 		table.insert(bits, { Part = p, At = position, Speed = Vector3.new(math.cos(angle) * speed * 0.7, speed, math.sin(angle) * speed * 0.7), Turn = math.random() * 12 - 6, Age = 0, Life = 0.6 + math.random() * 0.4 })
 	end
 end
-local AWAY = CFrame.new(0, -500, 0)
+local AWAY = CFrame.new(0, -300, 0) -- hidden; Roblox deletes things below -500
 local function moveBits(dt)
 	if not bits[1] then
 		return
@@ -928,6 +956,9 @@ local function moveGuide(t)
 		for _ = 1, STEPS * 2 do
 			table.insert(guide.Parts, guidePart(Vector3.new(1.2, 0.3, 3.4), C(255, 200, 20)))
 		end
+		local light = guidePart(Vector3.new(120, 5, 5), C(255, 226, 90), true) -- tall column of light over the goal
+		light.Transparency = 0.65
+		table.insert(guide.Parts, light)
 	end
 	if not show then
 		if guide.On then
@@ -959,6 +990,7 @@ local function moveGuide(t)
 	for k = 1, 9 do
 		guide.Frames[k] = CFrame.new(top + Vector3.new(0, if k <= 2 then 1.1 + (k - 1) * 2 else -(k - 3) * 0.6, 0)) * upright
 	end
+	guide.Frames[#guide.Parts] = CFrame.new(goal + Vector3.new(0, 60, 0)) * CFrame.Angles(0, 0, math.pi / 2)
 	-- arrows run from the feet to the goal
 	local forward = if far > 0.1 then way.Unit else Vector3.new(0, 0, -1)
 	local floor = from.Y - 2.35
@@ -986,8 +1018,14 @@ local function watch(container, add, remove)
 	end
 end
 function Scene.Start()
+	RunService.RenderStepped:Connect(function(dt) -- first of all: these must work even if something else is late or broken
+		local t = os.clock()
+		safe("guide", moveGuide, t)
+		safe("jump pad", bounce, t)
+		safe("music", fadeMusic, dt)
+	end)
 	local hub = waitForHub()
-	collectSpinning(hub)
+	safe("people and signs", collectSpinning, hub)
 	local nextStep, nextSpark, lastStep, portals = 0, 0, Vector3.zero, {}
 	for _, each in hub.Portals:GetChildren() do
 		table.insert(portals, each:FindFirstChild("Surface"))
@@ -1021,9 +1059,6 @@ function Scene.Start()
 	end, function() end)
 	RunService.RenderStepped:Connect(function(dt)
 		local t = os.clock()
-		safe("guide", moveGuide, t)
-		safe("jump pad", bounce, t)
-		safe("music", fadeMusic, dt)
 		safe("signs", spin, t)
 		safe("people", moveKeepers, t)
 		for _, data in enemies do

@@ -25,25 +25,32 @@ local Extra = require(script.Parent:WaitForChild("Extra"))
 local Juice = require(script.Parent:WaitForChild("Juice"))
 local Weather = require(Shared.Config.Weather)
 local Quests = require(Shared.Config.Quests)
+local Pictures = require(Shared.Config.Pictures)
 
 local player = Players.LocalPlayer
 local state = nil -- last message from the server
 local C, O = Color3.fromRGB, UDim2.fromOffset
 local comma = Formulas.Comma
 
-local pendingAction = false
+local _, locale = pcall(function()
+	return player.LocaleId
+end)
+local german = type(locale) == "string" and string.sub(locale, 1, 2) == "de"
+local words = if german then Text.German else Text
+
+local pendingAction = 0 -- until when; a lost answer must not lock the buttons
 local function request(action, ...)
-	if pendingAction then
+	if os.clock() < pendingAction then
 		return
 	end
-	pendingAction = true
+	pendingAction = os.clock() + 4
 	local args = table.pack(...)
 	local egg = if action == "ClaimEgg" and state then state.Profile.Eggs[args[1]] else nil
 	task.spawn(function()
 		local sent, ok, message = pcall(function()
 			return Remotes.RequestAction:InvokeServer(action, table.unpack(args, 1, args.n))
 		end)
-		pendingAction = false
+		pendingAction = 0
 		if not sent then
 			Ui.Toast(Text.Error.Busy, true)
 		elseif message then
@@ -392,6 +399,7 @@ local SIDE = { -- name, colour, picture, armour slot, or a sign
 for i, def in SIDE do
 	sideButtons[def[1]] = Ui.Button({ Parent = root, Position = O(14 + (i - 1) % 2 * 84, 98 + (i - 1) // 2 * 84), Size = O(76, 76), Text = def[1], TextSize = 15, TextYAlignment = Enum.TextYAlignment.Bottom, BackgroundColor3 = def[2] }, function()
 		if not state then
+			Ui.Toast(words.Loading, true)
 			return
 		elseif def[1] == "My Farm" then
 			Ui.Close()
@@ -403,7 +411,8 @@ for i, def in SIDE do
 			Ui.Open.Menu = def[1]
 		end
 	end)
-	local picture = if def[3] then Icon.Single(def[3], def[4], { Position = O(10, 1), Size = O(56, 56) }) else Ui.Text({ Name = "Sign", Position = O(8, 4), Size = O(60, 50), Text = def[5], TextSize = 42 })
+	local id = Pictures[def[1]] or 0
+	local picture = if id > 0 then Ui.New("ImageLabel", { Name = "Sign", Position = O(6, 0), Size = O(64, 58), BackgroundTransparency = 1, Image = "rbxassetid://" .. id, ScaleType = Enum.ScaleType.Fit }) elseif def[3] then Icon.Single(def[3], def[4], { Position = O(10, 1), Size = O(56, 56) }) else Ui.Text({ Name = "Sign", Position = O(8, 4), Size = O(60, 50), Text = def[5], TextSize = 42 })
 	if picture then
 		picture.Parent = sideButtons[def[1]]
 	end
@@ -491,7 +500,11 @@ end
 local attackButton = Ui.Button({ Parent = root, Visible = false, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -150, 1, -40), Size = O(120, 120), Text = "ATTACK", TextSize = 22, BackgroundColor3 = Ui.Red })
 attackButton:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(1, 0)
 local held, nextAttack = false, 0
-local pressing = false -- a menu must not be rebuilt under the finger
+local pressing = 0 -- a menu must not be rebuilt under the finger (at most for one second)
+local redraw = false
+Ui.Pressing = function()
+	return os.clock() < pressing
+end
 attackButton.InputBegan:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
 		held = true
@@ -499,12 +512,14 @@ attackButton.InputBegan:Connect(function(input)
 end)
 UserInputService.InputBegan:Connect(function(input, overUi)
 	if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
-		pressing = true
+		pressing = os.clock() + 1
 	end
 	if overUi then
 		return
 	elseif input.UserInputType == Enum.UserInputType.MouseButton1 or input.KeyCode == Enum.KeyCode.ButtonR2 or input.KeyCode == Enum.KeyCode.F then
 		held = true
+	elseif (input.KeyCode == Enum.KeyCode.Return or input.KeyCode == Enum.KeyCode.KeypadEnter) and Ui.PressNow then
+		Ui.PressNow()
 	elseif input.KeyCode == Enum.KeyCode.One then
 		useSlot("Sword")
 	elseif input.KeyCode == Enum.KeyCode.Two then
@@ -514,7 +529,7 @@ end)
 UserInputService.InputEnded:Connect(function(input)
 	local kind = input.UserInputType
 	if kind == Enum.UserInputType.Touch or kind == Enum.UserInputType.MouseButton1 then
-		pressing = false
+		pressing = 0
 	end
 	if kind == Enum.UserInputType.MouseButton1 or input.KeyCode == Enum.KeyCode.ButtonR2 or input.KeyCode == Enum.KeyCode.F then
 		held = false
@@ -538,11 +553,7 @@ RunService.Heartbeat:Connect(function()
 	end
 end)
 
-ProximityPromptService.PromptTriggered:Connect(function(prompt, who)
-	if who ~= player or not state then
-		return
-	end
-	local kind, value = prompt:GetAttribute("Kind"), prompt:GetAttribute("Value")
+local function openPlace(kind, value)
 	guideTo = nil
 	Ui.Close()
 	if kind == "Shop" and Menus[value] then
@@ -558,7 +569,46 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt, who)
 			request("EnterWorld")
 		end)
 	end
+end
+ProximityPromptService.PromptTriggered:Connect(function(prompt, who)
+	if who == player and state then
+		openPlace(prompt:GetAttribute("Kind"), prompt:GetAttribute("Value"))
+	end
 end)
+-- shops and portals open by themselves when you walk up to them, and close when you walk away
+local visiting = nil -- { Part, Shown }
+local function autoOpen()
+	local r = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	local hub = Workspace:FindFirstChild("WorldHub")
+	if not r or not hub or state.Run then
+		visiting = nil
+		return
+	end
+	if visiting then
+		if (visiting.Part.Position - r.Position).Magnitude > 17 then
+			if visiting.Shown and Ui.Open == visiting.Shown then
+				Ui.Close()
+			end
+			visiting = nil
+		end
+		return
+	end
+	for name, reach in { Shops = 9, Portals = 7 } do
+		local group = hub:FindFirstChild(name)
+		for _, each in if group then group:GetChildren() else {} do
+			local spot = each:FindFirstChild("Counter") or each:FindFirstChild("Pad")
+			local prompt = spot and spot:FindFirstChildOfClass("ProximityPrompt")
+			if prompt and (spot.Position - r.Position).Magnitude < reach then
+				visiting = { Part = spot, Shown = nil }
+				if not Ui.Window.Visible then
+					openPlace(prompt:GetAttribute("Kind"), prompt:GetAttribute("Value"))
+					visiting.Shown = Ui.Open
+				end
+				return
+			end
+		end
+	end
+end
 
 -------------------------------------------------------------- updates
 local function place(name) -- a shop or a portal; nil while the village is still loading
@@ -567,14 +617,27 @@ local function place(name) -- a shop or a portal; nil while the village is still
 	local spot = group and group:FindFirstChild(name)
 	return spot and (spot:FindFirstChild("Counter") or spot:FindFirstChild("Pad"))
 end
+local arrowOn = true -- after the tutorial the arrow can be switched off
+local function bestPortal()
+	local best = nil
+	for _, dungeon in Dungeons.List do
+		if state.Profile.Level >= dungeon.MinLevel then
+			best = dungeon
+		end
+	end
+	return best and place("Portal_" .. best.Rank)
+end
 local function arrowTarget()
+	if not state then
+		return place("Portal_E") -- every new player starts there
+	end
 	local p, run = state.Profile, state.Run
 	if guideTo and not run and os.clock() < guideUntil then
 		return place(guideTo)
 	end
 	local step = Text.Tutorial[p.Tutorial.Step]
 	if p.Tutorial.Done or not step then
-		return nil
+		return if run then (if run.State == "Completed" then nil else Scene.NearestEnemy()) elseif arrowOn then bestPortal() else nil
 	elseif run then -- inside the dungeon: to the next monster
 		return if run.State == "Completed" then nil else Scene.NearestEnemy()
 	elseif step.Target == "" then
@@ -601,11 +664,6 @@ local function drawTraining()
 	waveSub.Text = `{hits[#hits].Amount} per hit - just for testing, no rewards`
 	return true
 end
-local _, locale = pcall(function()
-	return player.LocaleId
-end)
-local german = type(locale) == "string" and string.sub(locale, 1, 2) == "de"
-local words = if german then Text.German else Text
 Scene.GuideWord = words.GoHere
 -- compass at the top: always turns to the goal, also when it is behind you
 local compass = Ui.Frame({ Name = "Compass", Parent = root, Visible = false, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 84), Size = O(216, 62), BackgroundColor3 = C(255, 214, 40) }, { Ui.Corner(31), Ui.Stroke(), Ui.Shine(0.9) })
@@ -628,22 +686,36 @@ Scene.OnGlide = function()
 		Ui.Toast(words.Glide)
 	end
 end
--- after the tutorial: shows the way to the best dungeon that is open
-local whereTo = Ui.Button({ Name = "WhereTo", Parent = root, Visible = false, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 88), Size = O(192, 44), Text = words.WhereTo, TextSize = 17, BackgroundColor3 = Ui.Green }, function()
-	local best = nil
-	for _, dungeon in Dungeons.List do
-		if state and state.Profile.Level >= dungeon.MinLevel then
-			best = dungeon
-		end
-	end
-	if best then
-		guideTo, guideUntil = "Portal_" .. best.Rank, os.clock() + 40
-	end
+-- after the tutorial the arrow keeps showing the best dungeon; this button switches it off and on
+local whereTo
+whereTo = Ui.Button({ Name = "WhereTo", Parent = root, Visible = false, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 88), Size = O(160, 44), Text = words.WhereTo, TextSize = 17, BackgroundColor3 = Ui.Green }, function()
+	arrowOn = not arrowOn
+	whereTo.Text = if arrowOn then words.WhereTo else words.WhereToOff
+	whereTo.BackgroundColor3 = if arrowOn then Ui.Green else Ui.Grey
+	Scene.PointTo(arrowTarget())
 end)
+Ui.Text({ Name = "Version", Parent = root, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 12, 1, -8), Size = O(120, 18), Text = Text.Version, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left, Outline = true })
 local wasDone, lastGold, lastLevel = nil, nil, nil
 Ui.Window:GetPropertyChangedSignal("Visible"):Connect(function() -- the quest box never hides behind a menu
 	quest.Visible = state ~= nil and not state.Profile.Tutorial.Done and not (Ui.Window :: Frame).Visible
 end)
+local function drawGuide()
+	local p, run = state.Profile, state.Run
+	local step = Text.Tutorial[p.Tutorial.Step]
+	quest.Visible = not p.Tutorial.Done and step ~= nil and not Ui.Window.Visible
+	whereTo.Visible = p.Tutorial.Done and run == nil
+	local active = if p.Tutorial.Done or run then nil else step
+	if step then
+		local words = if german then Text.German[p.Tutorial.Step] else nil
+		questTitle.Text = `{p.Tutorial.Step}/{#Text.Tutorial}  {if words then words[1] else step.Title}`
+		questHint.Text = if words then words[2] else step.Hint
+	end
+	Ui.Press = active and active.Press
+	Ui.PressRow = active and active.Row
+	for name, button in sideButtons do
+		Ui.Point(button, active ~= nil and active.Open == name)
+	end
+end
 local function draw()
 	local p, d, run = state.Profile, state.Derived, state.Run
 	rankLabel.Text = `{d.Rank}   Lv. {p.Level}`
@@ -696,7 +768,7 @@ local function draw()
 	waveBox.Visible = run ~= nil
 	drawTraining()
 	leave.Visible = run ~= nil and run.State ~= "Completed"
-	attackButton.Visible = run ~= nil and run.State ~= "Completed" and UserInputService.TouchEnabled or (run == nil and atDummy and UserInputService.TouchEnabled)
+	attackButton.Visible = if run then run.State ~= "Completed" else atDummy
 	if run then
 		waveTitle.Text = if run.State == "Completed" then "VICTORY!" elseif run.State == "Starting" then run.Name .. (if run.Hard then " - HARD" else "") elseif run.World then "WORLD BOSS" else WAVE_NAMES[run.Wave]
 		waveSub.Text = if run.State == "Starting" then "Get ready..." elseif run.State == "Transition" then "Next wave is coming..." elseif run.State == "Completed" then "" elseif run.World then `{#run.Members} {if #run.Members == 1 then "player" else "players"} fighting` else `Enemies left: {run.Left}{if #run.Members > 1 then `   |   {#run.Members} players` else ""}`
@@ -728,31 +800,25 @@ local function draw()
 		end
 		slot.Button.BackgroundColor3 = if key and p.Equipped.Weapon == key then Ui.Green elseif key then Ui.Wood else Ui.Grey
 	end
-	local step = Text.Tutorial[p.Tutorial.Step]
-	quest.Visible = not p.Tutorial.Done and step ~= nil and not Ui.Window.Visible
-	whereTo.Visible = p.Tutorial.Done and run == nil
-	local active = if p.Tutorial.Done or run then nil else step
-	if step then
-		local words = if german then Text.German[p.Tutorial.Step] else nil
-		questTitle.Text = `{p.Tutorial.Step}/{#Text.Tutorial}  {if words then words[1] else step.Title}`
-		questHint.Text = if words then words[2] else step.Hint
-	end
-	Ui.Press = active and active.Press
-	Ui.PressRow = active and active.Row
-	for name, button in sideButtons do
-		Ui.Point(button, active ~= nil and active.Open == name)
-	end
 	if wasDone == false and p.Tutorial.Done then
 		Ui.Toast(Text.TutorialDone)
 	end
 	wasDone = p.Tutorial.Done
-	Ui.Refresh()
+	Ui.Gui:SetAttribute("Ready", true)
+end
+local function redrawMenu()
+	redraw = Ui.Pressing()
+	if not redraw then
+		Ui.Refresh()
+	end
 end
 
 Remotes.GameState.OnClientEvent:Connect(function(new)
 	local first = state == nil
 	state = new
-	draw()
+	Scene.Safe("help box", drawGuide) -- one broken part must not stop the others
+	Scene.Safe("screen", draw)
+	Scene.Safe("menu", redrawMenu)
 	if first and new.SaveOff then
 		Ui.Toast("Test mode: progress is not saved.")
 	end
@@ -804,19 +870,26 @@ RunService.Heartbeat:Connect(function(dt)
 		hpLabel.Text = `{math.ceil(humanoid.Health)} / {math.floor(humanoid.MaxHealth)} HP`
 	end
 	slow += dt
-	if slow >= 0.5 and state then
+	if slow >= 0.25 then
 		slow = 0
 		Scene.PointTo(arrowTarget())
+		if not state then
+			return
+		end
+		if redraw then
+			redrawMenu()
+		end
+		Scene.Safe("open by walking", autoOpen)
 		local was = atDummy
 		atDummy = state.Run == nil and nearDummy() == true
 		if was ~= atDummy or hits[1] then
-			attackButton.Visible = UserInputService.TouchEnabled and (atDummy or (state.Run ~= nil and state.Run.State ~= "Completed"))
+			attackButton.Visible = (atDummy or (state.Run ~= nil and state.Run.State ~= "Completed"))
 			if not drawTraining() then
 				waveBox.Visible = state.Run ~= nil
 			end
 		end
 		-- running timers: refresh only the tabs that show one
-		if Ui.Open and not pressing and ((Ui.Open.Tab == "Eggs" and Ui.Open.Title ~= "Egg Shop" and next(state.Profile.Eggs)) or Ui.Open.Tab == "Farm" or Ui.Open.Tab == "Today" or Ui.Open.Tab == "Weather") then
+		if Ui.Open and not Ui.Pressing() and ((Ui.Open.Tab == "Eggs" and Ui.Open.Title ~= "Egg Shop" and next(state.Profile.Eggs)) or Ui.Open.Tab == "Farm" or Ui.Open.Tab == "Today" or Ui.Open.Tab == "Weather") then
 			Ui.Refresh()
 		end
 	end

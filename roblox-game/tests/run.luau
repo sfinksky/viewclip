@@ -1186,7 +1186,66 @@ section("client: every menu and effect", function()
 			press("X")
 		end
 	end
+	-- walking up to a place opens its menu; the Enter key presses the green button
+	local hub = Workspace.WorldHub
+	press("X")
+	humanoid.TestFloor = roblox.Enum.Material.Grass
+	tutorial.Step = 1
+	local function send()
+		env.game:GetService("ReplicatedStorage").Remotes.GameState.OnClientEvent:Fire(session)
+	end
+	local function stand(part, off)
+		root.CFrame = CFrame.new(part.CFrame.Position + off)
+		H.Tick(env, 1)
+	end
+	local pad = hub.Portals.Portal_E.Pad
+	stand(pad, Vector3.new(0, 30, 60))
+	send()
+	check("far away: no menu", not window.Visible)
+	stand(pad, Vector3.new(0, 3, 0))
+	check("portal opens by itself", window.Visible)
+	press("X")
+	H.Tick(env, 2)
+	check("closed stays closed while standing there", not window.Visible)
+	stand(pad, Vector3.new(0, 30, 60))
+	for _, name in { "EggShop", "GemSeller", "Blacksmith" } do
+		stand(hub.Shops[name].Counter, Vector3.new(0, 1, 5))
+		check(name .. " opens by itself", window.Visible)
+		stand(hub.Shops[name].Counter, Vector3.new(0, 40, 40))
+		check(name .. " closes when walking away", not window.Visible)
+	end
+	tutorial.Done = true
+	send()
+	H.Tick(env, 1)
+	render:Fire(0.016)
+	local arrow = player.PlayerGui:FindFirstChild("Compass", true)
+	check("arrow stays after the tutorial", arrow.Visible)
+	gui.Root.WhereTo.Activated:Fire()
+	render:Fire(0.016)
+	check("arrow can be switched off", not arrow.Visible)
+	gui.Root.WhereTo.Activated:Fire()
+	stand(pad, Vector3.new(0, 3, 0))
+	local key = { UserInputType = roblox.Enum.UserInputType.Keyboard, KeyCode = roblox.Enum.KeyCode.Return }
+	env.game:GetService("UserInputService").InputBegan:Fire(key, false)
+	task.wait(0.05)
+	H.Tick(env, 1)
+	check("Enter key starts the dungeon", session.Run ~= nil)
+	local attack = nil
+	for _, b in gui.Root:GetChildren() do
+		if b:IsA("TextButton") and b.Text == "ATTACK" then
+			attack = b
+		end
+	end
+	check("ATTACK button also on a computer", attack.Visible)
 	tutorial.Step, tutorial.Done = old, done
+	-- the error box
+	task.spawn(env.run, env.game:GetService("StarterPlayer").StarterPlayerScripts.LevelUp:FindFirstChild("Watch"), "Watch")
+	env.game:GetService("LogService").MessageOut:Fire("something broke", roblox.Enum.MessageType.MessageError)
+	env.game:GetService("LogService").MessageOut:Fire("only info", roblox.Enum.MessageType.MessageOutput)
+	env.game:GetService("ReplicatedStorage").Remotes.Problem.OnClientEvent:Fire("server broke")
+	local box = pg:FindFirstChild("LevelUpProblems")
+	local text = box and box:FindFirstChildOfClass("TextButton").Text or ""
+	check("error box", string.find(text, "something broke") and string.find(text, "server broke") and not string.find(text, "only info"), text)
 end)
 
 print(string.format("\n%d checks passed, %d failed", passed, failed))

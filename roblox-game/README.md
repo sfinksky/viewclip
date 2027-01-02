@@ -7,7 +7,7 @@ Stand: **alle sechs Ränge E bis S und fast alle Systeme aus dem Plan sind gebau
 2. `LevelUp.rbxl` doppelklicken.
 3. Oben auf **Play** drücken. Der gelbe Pfeil zeigt, wohin du gehen musst.
 
-Steuerung: WASD laufen, Maustaste (gedrückt halten) angreifen, `1` Schwert, `2` Stab, `E` mit Händlern und Portalen reden. Handy: ATTACK-Knopf. Controller: R2.
+Steuerung: WASD laufen, roten **ATTACK**-Knopf oder Maustaste gedrückt halten zum Angreifen, `1` Schwert, `2` Stab. Läden und Portale gehen **von selbst auf**, wenn du hingehst (oder `E`). `Enter` drückt im Menü den grünen Knopf. Controller: R2.
 
 **Speichern:** In einer nur lokal geöffneten Datei startet jeder Test von vorn ("Test mode"). Gespeichert wird erst, wenn der Ort bei Roblox liegt und der API-Zugriff für Studio an ist: https://create.roblox.com/docs/cloud-services/data-stores
 
@@ -26,7 +26,8 @@ Steuerung: WASD laufen, Maustaste (gedrückt halten) angreifen, `1` Schwert, `2`
 - **Wegweiser im Tutorial:** gelbe Pfeile am Boden, ein großer Pfeil über dem Ziel mit Entfernung, eine Hand zeigt auf den richtigen Knopf. Wenn Roblox auf Deutsch steht, sind die Tutorial-Texte deutsch
 - **Spaß im Dorf:** Pilze sind Jumppads, sie werfen dich hoch in die Luft, dann öffnet sich ein Regenbogen-Gleiter (Springen schließt ihn). Dazu Doppelsprung und Combo-Anzeige im Kampf
 - **Leute an den Ständen:** Opa Otto (Eier), Madam Luna (Edelsteine), Big Bruno (Schmied), alle bewegen sich
-- **Kompass:** oben in der Mitte dreht sich ein Pfeil zum Ziel. Nach dem Tutorial zeigt der grüne Knopf „Wo muss ich hin?“ den Weg
+- **Kompass:** oben in der Mitte dreht sich ein Pfeil zum Ziel. Er bleibt auch nach dem Tutorial; der Knopf „Pfeil: AN“ schaltet ihn aus
+- **Fehler-Anzeige:** Geht beim Testen etwas kaputt, erscheint unten links ein roter Kasten mit dem Fehler (nur in Studio und für den Besitzer). Unten links steht auch die Version
 - **Menüs:** jeder Reiter hat ein Bild, oben steht ein kurzer Tipp, grüne Pfeile zeigen bessere Ausrüstung, **Wear my best gear** zieht alles Beste an, rote Punkte zeigen, wo etwas wartet
 
 ## Musik und Töne
@@ -35,7 +36,7 @@ Alle Töne liegen in Studio unter **SoundService > LevelUpAudio** (anklicken, da
 - In `audio/` liegen **eigene Lieder** für Hub, Dungeon und Boss und sieben eigene Töne, selbst komponiert mit `audio/compose.py`, ohne fremde Samples. Einbauen:
   1. https://create.roblox.com/dashboard/creations öffnen, **Development Items > Audio**, `music_hub.mp3`, `music_dungeon.mp3` und `music_boss.mp3` hochladen (Hilfe: https://create.roblox.com/docs/audio/assets).
   2. Die Asset ID kopieren und in Studio bei `Music_Hub`, `Music_Dungeon`, `Music_Boss` in **SoundId** eintragen: `rbxassetid://NUMMER`.
-- Die kurzen Töne sind eingebaute Roblox-Dateien (`src/shared/Config/Sounds.luau`).
+- Die kurzen Töne sind eingebaute Roblox-Dateien (`src/shared/Config/Sounds.luau`). Mehrere zusammen ergeben kleine Melodien (`MIX` in `src/client/Scene.luau`)
 
 ## Aussehen
 Waffen, Rüstungen, Edelsteine, Pets, Eier und Gegner wurden automatisch aus den Blender-Modellen in Roblox-Bausteine umgerechnet (`blender/parts.py`). **Du musst nichts importieren.** Die Form ist etwas einfacher als in Blender.
@@ -55,6 +56,7 @@ Nicht gebaut: Custom Animations und Pet Skins (dafür fehlen Animationen und Ent
 | `src/server` | Regeln, Dungeon, Welt, Speichern (hier wird alles entschieden) |
 | `src/client` | Anzeigen, Menüs, Steuerung, Animationen |
 | `audio/` | eigene Musik und Töne |
+| `pictures/` | Spiel-Icon und Knopf-Bilder, mit ForgeGUI gemacht, noch nicht bei Roblox hochgeladen (Nummern später in `src/shared/Config/Pictures.luau`) |
 | `tools/`, `tests/` | Datei bauen und automatisch prüfen |
 | `blend/`, `import/`, `previews/`, `blender/` | 3D-Modelle, Importdateien, Bilder, Generator |
 

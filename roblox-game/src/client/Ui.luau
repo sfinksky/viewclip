@@ -19,6 +19,8 @@ local SIGN = {
 }
 Ui.Calm = false -- set by Main: fewer animations
 Ui.Press = nil -- set by Main: start of the button text the tutorial is waiting for
+Ui.PressNow = nil -- what the Enter key does in the open menu
+Ui.Pressing = function() return false end -- set by Main: a finger or the mouse is down
 Ui.PressRow = nil -- and, if needed, a word that must be in the small text of that row
 
 local gui = Instance.new("ScreenGui")
@@ -75,9 +77,10 @@ end
 function Ui.Shine(low)
 	local v = math.floor((low or 0.76) * 255)
 	local mid = math.floor((255 + v) / 2)
+	local light = math.min(255, mid + 14)
 	return Ui.New("UIGradient", { Rotation = 90, Color = ColorSequence.new({
 		ColorSequenceKeypoint.new(0, C(255, 255, 255)),
-		ColorSequenceKeypoint.new(0.49, C(mid + 14, mid + 14, mid + 14)),
+		ColorSequenceKeypoint.new(0.49, C(light, light, light)),
 		ColorSequenceKeypoint.new(0.51, C(mid, mid, mid)),
 		ColorSequenceKeypoint.new(1, C(v, v, v)),
 	}) })
@@ -196,6 +199,7 @@ function Ui.Toast(text, bad)
 end
 
 -------------------------------------------------------------- one shared window
+local shade = Ui.Frame({ Name = "Shade", Parent = root, Visible = false, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C(12, 8, 30), BackgroundTransparency = 0.55, ZIndex = 19 }) -- never catches clicks
 local window = Ui.Frame({ Name = "Window", Parent = root, Visible = false, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, -34), Size = UDim2.fromOffset(740, 492), BackgroundColor3 = Ui.Wood, Active = true, ZIndex = 20 }, { Ui.Corner(20), Ui.Stroke(Ui.Line, 5), Ui.Shine(0.8) })
 local zoom = Ui.New("UIScale", { Parent = window })
 for i = 0, 15 do -- studs along the top, like on a toy brick
@@ -248,7 +252,9 @@ Ui.Open = nil -- { Title, Tabs, Tab, Draw }
 
 function Ui.Close()
 	Ui.Open = nil
+	Ui.PressNow = nil
 	window.Visible = false
+	shade.Visible = false
 end
 close.Activated:Connect(Ui.Close)
 
@@ -306,48 +312,54 @@ function Ui.Refresh()
 		table.insert(view.Rows, { Title = if nothing then view.Empty or "Nothing here yet." else "Nothing matches your search.", Sub = "" })
 	end
 	local pointed = false
+	Ui.PressNow = nil
 	for i, row in view.Rows do
 		local buttons = row.Buttons or {}
 		local width = 10
 		local tint = if row.Rarity and row.Rarity ~= "Common" and row.Rarity ~= "Secret" then row.RarityColor else C(176, 190, 226)
-		local frame = Ui.Frame({ Parent = list, LayoutOrder = i, Size = UDim2.new(1, -2, 0, 64), BackgroundColor3 = Color3.new(1, 1, 1):Lerp(tint, 0.16), ZIndex = 12 }, { Ui.Corner(12), Ui.Stroke(Ui.Line, 2) })
+		local frame = Ui.Frame({ Parent = list, LayoutOrder = i, Size = UDim2.new(1, -2, 0, 74), BackgroundColor3 = Color3.new(1, 1, 1):Lerp(tint, 0.2), ZIndex = 12 }, { Ui.Corner(12), Ui.Stroke(Ui.Line, 2) })
 		if fresh and i <= 7 and not Ui.Calm then -- rows pop in one after the other
 			local grow = Ui.New("UIScale", { Parent = frame, Scale = 0.7 })
 			TweenService:Create(grow, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out, 0, false, i * 0.03), { Scale = 1 }):Play()
 		end
 		for b = #buttons, 1, -1 do
 			local def = buttons[b]
-			local w = def.Width or 92
-			local button = Ui.Button({ Parent = frame, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -width, 0.5, 0), Size = UDim2.fromOffset(w, 46), Text = def.Text, TextSize = 17, BackgroundColor3 = if def.Enabled == false then Ui.Grey else def.Color or Ui.Green, ZIndex = 13 }, def.Run)
+			local w = (def.Width or 92) + 10
+			local button = Ui.Button({ Parent = frame, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -width, 0.5, 0), Size = UDim2.fromOffset(w, 54), Text = def.Text, TextSize = 19, BackgroundColor3 = if def.Enabled == false then Ui.Grey else def.Color or Ui.Green, ZIndex = 13 }, def.Run)
 			if Ui.Press and not pointed and def.Enabled ~= false and string.sub(def.Text, 1, #Ui.Press) == Ui.Press and (not Ui.PressRow or string.find(row.Sub or "", Ui.PressRow, 1, true)) then
 				pointed = true
+				Ui.PressNow = def.Run
 				Ui.Point(button, true)
 				button.Hand.AnchorPoint = Vector2.new(1, 0.5) -- inside the window, left of the button
 				button.Hand.Text = "👉"
 				button.Hand.Position = UDim2.new(0, -4, 0.5, 0)
 			end
+			if not Ui.PressNow and def.Text == "Enter" and def.Enabled ~= false then
+				Ui.PressNow = def.Run
+			end
 			width += w + 6
 		end
 		local left = 12
-		local back = Ui.Frame({ Name = "Back", Parent = frame, Visible = false, Position = UDim2.fromOffset(5, 5), Size = UDim2.fromOffset(54, 54), BackgroundColor3 = if row.Rarity == "Secret" then C(70, 62, 92) else tint, ZIndex = 12 }, { Ui.Corner(10), Ui.Stroke(Ui.Line, 2), Ui.Shine() })
-		if row.Icon and Icon.Put(row.Icon, row.IconSlot, frame, UDim2.fromOffset(5, 5), UDim2.fromOffset(54, 54), 13) then
+		local back = Ui.Frame({ Name = "Back", Parent = frame, Visible = false, Position = UDim2.fromOffset(5, 5), Size = UDim2.fromOffset(64, 64), BackgroundColor3 = if row.Rarity == "Secret" then C(70, 62, 92) else tint, ZIndex = 12 }, { Ui.Corner(10), Ui.Stroke(Ui.Line, 2), Ui.Shine() })
+		if row.Icon and Icon.Put(row.Icon, row.IconSlot, frame, UDim2.fromOffset(5, 5), UDim2.fromOffset(64, 64), 13) then
 			back.Visible = true
-			left = 70
+			left = 80
 		elseif row.Color then
-			Ui.Frame({ Parent = frame, Position = UDim2.fromOffset(18, 17), Size = UDim2.fromOffset(28, 28), Rotation = 45, BackgroundColor3 = row.Color, ZIndex = 13 }, { Ui.Corner(6), Ui.Stroke(), Ui.Shine() })
-			left = 66
+			Ui.Frame({ Parent = frame, Position = UDim2.fromOffset(21, 21), Size = UDim2.fromOffset(32, 32), Rotation = 45, BackgroundColor3 = row.Color, ZIndex = 13 }, { Ui.Corner(6), Ui.Stroke(), Ui.Shine() })
+			left = 74
 		end
-		Ui.Text({ Parent = frame, Position = UDim2.fromOffset(left, 6), Size = UDim2.new(1, -left - width, 0, 26), Text = row.Title, TextScaled = false, TextTruncate = Enum.TextTruncate.AtEnd, TextWrapped = false, TextSize = 19, TextColor3 = Ui.Ink, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 13 })
-		local sub = Ui.Text({ Parent = frame, Position = UDim2.fromOffset(left, 31), Size = UDim2.new(1, -left - width, 0, 26), Text = row.Sub or "", RichText = true, TextSize = 14, Font = Enum.Font.GothamMedium, TextColor3 = Ui.Muted, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 13 })
+		Ui.Text({ Parent = frame, Position = UDim2.fromOffset(left, 9), Size = UDim2.new(1, -left - width, 0, 28), Text = row.Title, TextScaled = false, TextTruncate = Enum.TextTruncate.AtEnd, TextWrapped = false, TextSize = 22, TextColor3 = Ui.Ink, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 13 })
+		local sub = Ui.Text({ Parent = frame, Position = UDim2.fromOffset(left, 38), Size = UDim2.new(1, -left - width, 0, 32), Text = row.Sub or "", RichText = true, TextSize = 14, Font = Enum.Font.GothamMedium, TextColor3 = Ui.Muted, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 13 })
 		if row.Rarity then -- rarity always as text on its own dark (Secret: light) plate
-			sub.Position = UDim2.fromOffset(left + 88, 33)
-			sub.Size = UDim2.new(1, -left - width - 88, 0, 26)
-			local plate = Ui.Text({ Parent = frame, Position = UDim2.fromOffset(left, 34), Size = UDim2.fromOffset(82, 21), Text = row.Rarity, TextSize = 14, BackgroundTransparency = 0, BackgroundColor3 = if row.Rarity == "Common" then C(160, 166, 186) else row.RarityColor, Outline = true, ZIndex = 13 })
+			sub.Position = UDim2.fromOffset(left + 88, 40)
+			sub.Size = UDim2.new(1, -left - width - 88, 0, 32)
+			local plate = Ui.Text({ Parent = frame, Position = UDim2.fromOffset(left, 41), Size = UDim2.fromOffset(82, 22), Text = row.Rarity, TextSize = 14, BackgroundTransparency = 0, BackgroundColor3 = if row.Rarity == "Common" then C(160, 166, 186) else row.RarityColor, Outline = true, ZIndex = 13 })
 			Ui.Stroke(if row.Rarity == "Secret" then Color3.new(1, 1, 1) else Ui.Line, 1.5).Parent = plate
 			Ui.Corner(6).Parent = plate
 		end
 	end
 	window.Visible = true
+	shade.Visible = true
 end
 function Ui.Show(name, tabNames, draw, tab)
 	search.Text = ""

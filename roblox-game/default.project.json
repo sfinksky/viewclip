@@ -22,6 +22,9 @@
         },
         "Notification": {
           "$className": "RemoteEvent"
+        },
+        "Problem": {
+          "$className": "RemoteEvent"
         }
       }
     },
