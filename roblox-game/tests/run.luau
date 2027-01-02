@@ -990,6 +990,7 @@ section("client: every menu and effect", function()
 			return
 		end
 		H.Tick(env, 0.3)
+		H.Words(gui.Root)
 		local function dump(o)
 			if not (o:IsA("GuiObject")) or not o.Visible then
 				return nil
@@ -1011,7 +1012,7 @@ section("client: every menu and effect", function()
 						table.insert(n.polys, { p = points, z = depth, c = { part.Color.R, part.Color.G, part.Color.B } })
 					end
 				end
-			elseif o:IsA("TextLabel") or o:IsA("TextButton") or o:IsA("TextBox") then
+			elseif (o:IsA("TextLabel") or o:IsA("TextButton") or o:IsA("TextBox")) and o.TextTransparency < 1 then
 				n.t, n.ts, n.tc = if o.Text == "" and o.ClassName == "TextBox" then o.PlaceholderText else o.Text, o.TextSize, { o.TextColor3.R, o.TextColor3.G, o.TextColor3.B }
 				n.left, n.top = o.TextXAlignment.Name == "Left", o.TextYAlignment.Name == "Top"
 				n.low = o.TextYAlignment.Name == "Bottom"
@@ -1504,6 +1505,11 @@ section("client: every menu and effect", function()
 	local top = Workspace.WorldHub.Bouncers:FindFirstChild("Top")
 	root.CFrame = CFrame.new(top.CFrame.Position + Vector3.new(0, 3, 0))
 	render:Fire(0.016)
+	local pads = 0
+	for _, each in Workspace.WorldHub.Bouncers:GetChildren() do
+		pads += if each.Name == "Beam" and each.Size.X > 40 then 1 else 0
+	end
+	check("every mushroom has a light that is seen from far away", pads == 9, pads)
 	check("mushroom throws up", root.TestVelocity.Y > 150, root.TestVelocity.Y)
 	local function wings()
 		local count = 0
@@ -1644,7 +1650,68 @@ section("client: every menu and effect", function()
 	end
 	check("ATTACK button also on a computer", attack.Visible)
 	tutorial.Step, tutorial.Done = old, done
+
+	-- a monkey presses everything it can see, in the dungeon and in the village
+	math.randomseed(7)
+	local pressed = {}
+	local function seen(o)
+		while o ~= gui.Root do
+			if o == nil or o:IsA("GuiObject") and not o.Visible then
+				return false
+			end
+			o = o.Parent
+		end
+		return true
+	end
+	for turn = 1, 500 do
+		local list = {}
+		for _, b in gui.Root:GetDescendants() do
+			if b:IsA("TextButton") and seen(b) then
+				table.insert(list, b)
+			end
+		end
+		local b = list[math.random(1, #list)]
+		local name = b.Text
+		pressed[name] = true
+		b.Activated:Fire()
+		if turn % 5 == 0 then
+			H.Tick(env, 0.3)
+			for _ = 1, 3 do
+				H.now += 0.3
+				render:Fire(0.05)
+			end
+		end
+		if turn == 250 then
+			env.game:GetService("ReplicatedStorage").Remotes.RequestAction.OnServerInvoke(player, "LeaveDungeon")
+			H.Tick(env, 3)
+		end
+	end
+	local kinds = 0
+	for _ in pressed do
+		kinds += 1
+	end
+	check("the monkey found many buttons", kinds > 40, kinds)
+	-- pictures in a button may never hide its words
+	local bad = {}
+	H.Words(gui.Root)
+	for _, b in gui.Root:GetDescendants() do
+		if b:IsA("TextButton") and b.Text ~= "" then
+			local words = b:FindFirstChild("Words")
+			local picture = b:FindFirstChild("Sign")
+			if not words or words.Text ~= b.Text or picture and picture.ZIndex >= words.ZIndex then
+				table.insert(bad, b.Text)
+			end
+		end
+	end
+	check("words of every button are in front", #bad == 0, table.concat(bad, ", "))
 end)
 
+local unique = {}
+for _, problem in H.errors do
+	unique[problem] = (unique[problem] or 0) + 1
+end
+for problem, times in unique do
+	check("no hidden error in the scripts", false, `{times}x {problem}`)
+end
 print(string.format("\n%d checks passed, %d failed", passed, failed))
 process.exit(if failed == 0 then 0 else 1)

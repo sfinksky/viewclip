@@ -444,7 +444,7 @@ for i, def in SIDE do
 		end
 	end)
 	local id = Pictures[def[1]] or 0
-	local picture = if id > 0 then Ui.New("ImageLabel", { Name = "Sign", Position = O(6, 0), Size = O(64, 58), BackgroundTransparency = 1, Image = "rbxassetid://" .. id, ScaleType = Enum.ScaleType.Fit }) elseif def[3] then Icon.Single(def[3], def[4], { Position = O(10, 1), Size = O(56, 56) }) else Ui.Text({ Name = "Sign", Position = O(8, 4), Size = O(60, 50), Text = def[5], TextSize = 42 })
+	local picture = if id > 0 then Ui.New("ImageLabel", { Name = "Sign", Position = O(11, 2), Size = O(54, 50), BackgroundTransparency = 1, Image = "rbxassetid://" .. id, ScaleType = Enum.ScaleType.Fit }) elseif def[3] then Icon.Single(def[3], def[4], { Position = O(13, 1), Size = O(50, 50) }) else Ui.Text({ Name = "Sign", Position = O(8, 2), Size = O(60, 48), Text = def[5], TextSize = 38 })
 	if picture then
 		picture.Parent = sideButtons[def[1]]
 	end
@@ -458,6 +458,10 @@ local leave = Ui.Button({ Parent = root, Visible = false, Position = UDim2.new(0
 end)
 local resultFrame
 local function showResult(result)
+	local combo = root:FindFirstChild("Combo")
+	if combo then -- nothing may stick out behind the window
+		combo:Destroy()
+	end
 	if resultFrame then
 		resultFrame:Destroy()
 	end
@@ -527,7 +531,7 @@ for i, kind in { "Sword", "Staff" } do
 	end)
 	local id = Pictures[kind] or 0
 	if id > 0 then
-		Ui.New("ImageLabel", { Name = "Sign", Parent = slot, Position = O(27, -6), Size = O(54, 54), BackgroundTransparency = 1, Image = "rbxassetid://" .. id, ScaleType = Enum.ScaleType.Fit })
+		Ui.New("ImageLabel", { Name = "Sign", Parent = slot, Position = O(31, -6), Size = O(46, 46), BackgroundTransparency = 1, Image = "rbxassetid://" .. id, ScaleType = Enum.ScaleType.Fit })
 	end
 	hotbar[kind] = { Button = slot, Number = i }
 end

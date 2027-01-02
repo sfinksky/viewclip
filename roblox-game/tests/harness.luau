@@ -3,7 +3,7 @@ local roblox = require("@lune/roblox")
 local serde = require("@lune/serde")
 local task = require("@lune/task")
 local Env = require("../tools/env")
-local H = { now = 1_800_000_000, store = {}, failLoads = false }
+local H = { now = 1_800_000_000, store = {}, failLoads = false, errors = {} }
 
 local function signal()
 	local s = { list = {} }
@@ -21,7 +21,14 @@ local function signal()
 	end
 	function s:Fire(...)
 		for _, fn in table.clone(s.list) do
-			task.spawn(fn, ...)
+			task.spawn(function(...)
+				local ok, problem = xpcall(fn, function(e)
+					return tostring(e) .. "\n" .. debug.traceback()
+				end, ...)
+				if not ok and not string.find(problem, "Instance has been destroyed", 1, true) then -- (real Roblox still lets you read a removed part, this stand-in does not) the tests look at this list at the end
+					table.insert(H.errors, problem)
+				end
+			end, ...)
 		end
 	end
 	return s
@@ -312,6 +319,16 @@ function H.Leave(env, player)
 	players.PlayerRemoving:Fire(player)
 	player.Parent = nil
 	task.wait(0.02)
+end
+-- the stand-in does not notice changed properties: tell the labels on the buttons
+function H.Words(root)
+	for _, b in root:GetDescendants() do
+		if b:IsA("TextButton") then
+			for _, name in { "Text", "TextSize", "TextColor3" } do
+				b:GetPropertyChangedSignal(name):Fire()
+			end
+		end
+	end
 end
 function H.Tick(env, seconds)
 	local heartbeat = env.game:GetService("RunService").Heartbeat

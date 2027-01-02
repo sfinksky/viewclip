@@ -167,7 +167,7 @@ local function letters(parent, text, y, size, color, rainbow, wait)
 		if not calm() then
 			local zoom = Ui.New("UIScale", { Parent = letter, Scale = 0.01 })
 			task.delay(wait + i * 0.045, function()
-				zoom.Scale = 2.4
+				zoom.Scale = 1.4
 				tween(zoom, 0.16, { Scale = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 			end)
 		end
@@ -187,46 +187,35 @@ function Juice.Reveal(words, name, rarity, id, slot, chance)
 	cover.Activated:Connect(function()
 		cover:Destroy()
 	end)
-	-- two layers of sun rays that turn against each other
+	-- sun rays that turn slowly
 	local layers = {}
-	for layer = 1, if level >= 4 then 2 else 1 do
+	for layer = 1, 1 do
 		local rays = Ui.New("Frame", { Name = "Rays", Parent = middle, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = O(300, 300), BackgroundTransparency = 1, ZIndex = 53 })
 		for i = 0, 7 do
 			Ui.Frame({ Parent = rays, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = O(if layer == 1 then 46 else 20, 1700), Rotation = i * 22.5, BackgroundColor3 = if rarity == "Eternal" then Color3.fromHSV(i / 8, 0.55, 1) elseif layer == 1 then color else color:Lerp(WHITE, 0.5), ZIndex = 53 }, {
-				Ui.New("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.35), NumberSequenceKeypoint.new(1, 1) }) }),
+				Ui.New("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.5), NumberSequenceKeypoint.new(1, 1) }) }),
 			})
 		end
 		layers[layer] = rays
 	end
 	if not calm() then
-		-- white flash, then rings of light; the rarer, the more
-		local flash = Ui.Frame({ Parent = cover, Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, ZIndex = 59 })
-		tween(flash, 0.5, { BackgroundTransparency = 1 })
-		task.delay(0.55, flash.Destroy, flash)
-		for i = 1, math.clamp(level, 2, 6) do
-			local line = Ui.Stroke(color:Lerp(WHITE, i % 2 * 0.5), 22)
+		-- one ring of light; rare pets get a second one
+		for i = 1, if level >= 5 then 2 else 1 do
+			local line = Ui.Stroke(color:Lerp(WHITE, 0.4), 16)
 			local ring = Ui.New("Frame", { Parent = middle, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = O(60, 60), BackgroundTransparency = 1, ZIndex = 54 }, { Ui.New("UICorner", { CornerRadius = UDim.new(1, 0) }), line })
-			tween(ring, 0.7, { Size = O(1100, 1100) }, nil, nil, (i - 1) * 0.12)
-			tween(line, 0.7, { Transparency = 1, Thickness = 2 }, nil, nil, (i - 1) * 0.12)
-		end
-		for i = 1, 10 + level * 2 do -- long sparks shoot out of the middle
-			local angle = i / (10 + level * 2) * math.pi * 2 + math.random() * 0.2
-			local far = 280 + math.random() * 260
-			local spark = Ui.Frame({ Name = "Spark", Parent = middle, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, math.cos(angle) * 60, 0.5, math.sin(angle) * 60), Size = O(120, 9), Rotation = math.deg(angle), BackgroundColor3 = if i % 2 == 0 then WHITE else color, ZIndex = 54 }, { Ui.Corner(5) })
-			tween(spark, 0.5, { Position = UDim2.new(0.5, math.cos(angle) * far, 0.5, math.sin(angle) * far), Size = O(50, 1), BackgroundTransparency = 1 })
-			task.delay(0.55, spark.Destroy, spark)
+			tween(ring, 0.8, { Size = O(1100, 1100) }, nil, nil, (i - 1) * 0.16)
+			tween(line, 0.8, { Transparency = 1, Thickness = 2 }, nil, nil, (i - 1) * 0.16)
 		end
 		for i, rays in layers do
-			tween(rays, 9 / i, { Rotation = if i == 1 then 360 else -360 }, Enum.EasingStyle.Linear)
+			tween(rays, 16 / i, { Rotation = if i == 1 then 360 else -360 }, Enum.EasingStyle.Linear)
 		end
-		Anime.Impact(color, 0.7)
 	end
 	local picture = Icon.Single(id, slot, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = O(280, 280), ZIndex = 55 })
 	if picture then
 		picture.Parent = middle
 		if not calm() then -- falls towards you, lands, floats up and down
-			Juice.Bump(picture, 2.6)
-			picture.Rotation = -50
+			Juice.Bump(picture, 1.7)
+			picture.Rotation = -14
 			tween(picture, 0.35, { Rotation = 0 }, Enum.EasingStyle.Back)
 			tween(picture, 0.7, { Position = UDim2.new(0.5, 0, 0.5, -14) }, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, 0.5, -1, true)
 		end
@@ -240,14 +229,8 @@ function Juice.Reveal(words, name, rarity, id, slot, chance)
 	if chance and chance > 0 and chance < 1 then
 		Ui.Text({ Name = "Chance", Parent = middle, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 1, 96), Size = O(560, 26), Text = `{string.format("%.3g", chance * 100)}% in the {rarity} Egg`, TextSize = 19, FontFace = Ui.Body, Outline = true, ZIndex = 56 })
 	end
-	Juice.Confetti(0.5, 0.45, 26 + level * 5)
-	if level >= 5 then
-		task.delay(0.6, function()
-			if cover.Parent then
-				Juice.Confetti(0.2, 0.35, 24)
-				Juice.Confetti(0.8, 0.35, 24)
-			end
-		end)
+	if level >= 3 then -- confetti only for the good ones
+		Juice.Confetti(0.5, 0.45, 10 + level * 3)
 	end
 	task.delay(seconds, cover.Destroy, cover)
 end
@@ -347,9 +330,6 @@ function Juice.Reel(egg, petId, spot)
 				return
 			end
 		end
-		if popping and case.Visible then
-			Anime.Punch(-10)
-		end
 		if popping then -- the row is gone, the pet jumps out of the portal
 			case.Visible, name.Visible, pointers[1].Visible, pointers[2].Visible = false, false, false, false
 			back.BackgroundTransparency = 1
@@ -362,7 +342,6 @@ function Juice.Reel(egg, petId, spot)
 		elseif not case.Visible then
 			case.Visible, name.Visible, pointers[1].Visible, pointers[2].Visible = true, true, true, true
 			back.BackgroundTransparency = 0.55
-			Anime.Impact(color, 0.6)
 			Scene.Sound("Hatch")
 		end
 		local t = (age - OPEN) / ROW -- it ends at 1.12: a short moment to look at the winner
@@ -372,8 +351,7 @@ function Juice.Reel(egg, petId, spot)
 			tile.Position = UDim2.new(0.5, x, 0.5, 0)
 		end
 		local calmDown = math.min(1, t)
-		if calmDown < 1 then -- the faster, the more wind; at the end the picture moves closer
-			Anime.Lines(0.75 * (1 - calmDown) + (if calmDown > 0.75 then (calmDown - 0.75) * 1.4 else 0), color, 0.5)
+		if calmDown < 1 then -- at the end the picture moves closer
 			Anime.Focus()
 		end
 		local closer = if calmDown > 0.55 then 1 + 0.16 * Anime.Soft((calmDown - 0.55) / 0.45) else 1

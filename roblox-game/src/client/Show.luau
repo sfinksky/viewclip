@@ -271,6 +271,7 @@ local function startTunnel(color)
 		end
 		local size = if k > 0 then 60 + 2600 * out(k) ^ 2 else 60 + 14 * math.sin(t * 16)
 		light.Size = O(size, size)
+		light.BackgroundColor3 = WHITE:Lerp(cover.BackgroundColor3, out(k * 1.6)) -- no white flash: you arrive in the dark
 		light.BackgroundTransparency = gone
 	end
 	loop = RunService.RenderStepped:Connect(draw)
@@ -289,17 +290,14 @@ function Show.Land(name, sub, color)
 	task.delay(math.max(0.01, me.LandAt - os.clock() + 0.4), function()
 		Scene.Sound("Hatch")
 		Scene.Sound("Slam")
-		Fx.Shake(1.4)
+		Fx.Shake(0.8)
 		Show.Title(name, sub, color, 2)
 		local hero = body() -- lands like a hero
 		if hero then
 			local floor = hero.Position - V(0, 2.8, 0)
-			Anime.Impact(color)
-			Anime.Punch(22)
-			Anime.Needles(floor, 15, color:Lerp(WHITE, 0.4), 18, 0.4, true)
-			Anime.Smoke(floor, 8, WHITE, 12, 0.8)
-			for i = 0, 2 do
-				Anime.Ring(CFrame.new(floor + V(0, 0.3, 0)), 1, 12 + i * 8, if i == 1 then WHITE else color, 0.55, 1, i * 0.08)
+			Anime.Punch(14)
+			for i = 0, 1 do
+				Anime.Ring(CFrame.new(floor + V(0, 0.3, 0)), 1, 13 + i * 9, color, 0.55, 1, i * 0.1)
 			end
 		end
 	end)
@@ -384,8 +382,6 @@ Show.HatchSeconds = 3.2
 function Show.PopSeconds(rarity)
 	return 1.3 + (table.find(Balance.RarityOrder, rarity) or 1) * 0.13
 end
--- from where the camera looks after every colour change: turn, distance, height, tilt
-local SHOTS = { { 0.85, 14, 10, 0 }, { 0.3, 11, 5, 0.1 }, { 1.5, 12, 3.4, -0.14 }, { 0.9, 9, 13, 0.18 }, { 2, 13, 2.6, -0.2 }, { 0.5, 12, 5, 0.24 }, { 1.7, 16, 15, -0.26 }, { 0.9, 12, 4.4, 0.16 } }
 -- Step(t): egg and portal. Pop(t, petId): the pet jumps out. Close(): camera back.
 function Show.Hatch(egg, spot)
 	local order = Balance.RarityOrder
@@ -397,9 +393,7 @@ function Show.Hatch(egg, spot)
 	local stage = { Step = nil, Over = false, Seen = {} }
 	local hole, shell, pet = whirl(), Visuals.Create(egg.Model, Fx.Folder, 1.7), nil
 	local camera = Workspace.CurrentCamera
-	local was, color, level = camera.CFrame, rarityColor(order[1]), 1
-	local tone = Anime.Colors[egg.Id] or WHITE -- element colour; Secret is violet light in the dark
-	tone = if egg.Id == "Secret" then C(160, 80, 255) else tone
+	local was, color, level = camera.CFrame, WHITE, 0
 	camera.CameraType = Enum.CameraType.Scriptable
 	local floor = CFrame.new(spot + V(0, 0.5, 0))
 	-- the fence next to the nest is invisible as long as the camera flies around
@@ -414,121 +408,87 @@ function Show.Hatch(egg, spot)
 			end
 		end
 	end
-	local function look(t, near, shot)
-		local def = SHOTS[shot or 1]
-		local way = CFrame.Angles(0, def[1], 0):VectorToWorldSpace(out) -- from the side, so that the player is not in the way
-		local eye = spot + way * (def[2] - near * 3.4) + V(0, def[3] - near * math.min(1.5, def[3] * 0.2), 0)
-		camera.CFrame = was:Lerp(CFrame.lookAt(eye, spot + V(0, 2.6, 0)) * CFrame.Angles(0, 0, def[4]), soft(t / 0.4)) * Fx.Jitter()
-		Anime.Focus()
-		Anime.Bars()
+	local glow = if egg.Id == "Secret" then C(160, 80, 255) else rarityColor(egg.Id)
+	local function shine(t) -- colour of the portal
+		return if egg.Id == "Eternal" then Color3.fromHSV(t * 0.35 % 1, 0.5, 1) else glow
 	end
-	local cutAt = 0
+	local center = spot + V(0, 3.4, 0)
+	local function beat(name, t, at) -- one clear step: sound, one ring, the camera comes a little closer
+		if once(stage.Seen, name, t, at) then
+			level += 1
+			Scene.Sound("Drop", 0.7 + level * 0.16)
+			Anime.Ring(floor, 2, 5 + level, glow:Lerp(WHITE, 0.25), 0.55, 0.5)
+			Anime.Punch(-2 - level)
+		end
+	end
+	-- One calm movement without cuts: the egg rises, shakes three times, silence, falls into the portal.
 	function stage.Step(t)
-		local size = 3.4 * back(t / 0.5) + (level - 1) * 0.28
-		local speed = 1 + level * 0.12
-		if once(stage.Seen, "Circle", t, 0.05) then
-			Anime.Circle(function()
-				return floor * CFrame.new(0, 0.3, 0)
-			end, 6.5, WHITE, 1.5)
-			Anime.Smoke(spot, 6, WHITE, 9, 0.7)
-		elseif once(stage.Seen, "Charge", t, 0.35) then
-			Anime.Charge(function()
-				return spot + V(0, 3, 0)
-			end, 10, color, 1.15, 30)
-		end
-		if t < 2.9 then -- the colour climbs up to the rarity of the egg
-			local now = 1 + math.floor(math.clamp((t - 1.5) / 1.3, 0, 0.999) * goal)
-			if now ~= level then
-				level, cutAt = now, t
-				color = rarityColor(order[level])
-				local light = if order[level] == "Secret" then C(160, 80, 255) else color
-				Scene.Sound("Drop", 0.8 + level * 0.12)
-				Scene.Sound("Slam", 0.9 + level * 0.08)
-				Fx.Wave(spot + V(0, 0.6, 0), 12 + level * 3, color)
-				Fx.Debris(spot + V(0, 1, 0), color, 5 + level * 2, 16 + level * 2, 0.45)
-				Fx.Shake(0.4 + level * 0.14)
-				Anime.Punch(8 + level * 2)
-				Anime.Shout(string.upper(order[level]) .. string.rep("!", math.ceil(level / 2)), light:Lerp(WHITE, 0.25), 60 + level * 7, 0.5)
-				Anime.Ring(floor, 2, 9 + level * 1.5, light, 0.4, 0.9)
-				Anime.Needles(spot + V(0, 1, 0), 7 + level * 1.3, light:Lerp(WHITE, 0.3), 12 + level, 0.3, true)
-				if level >= 4 then
-					local a = level * 2.1
-					local foot = spot + V(math.cos(a) * 5, 0, math.sin(a) * 5)
-					Anime.Bolt(foot + V(3, 24, 0), foot, light, 0.7, 0.3)
-				end
-				if level == goal and goal >= 3 then
-					Anime.Impact(light)
-				end
-			end
-		end
-		local beat = if t > 1.5 then 1 + 0.07 * math.sin(t * 26) else 1
-		hole.Set(floor, size * beat, if egg.Id == "Eternal" and level == goal then Color3.fromHSV(t * 0.8 % 1, 0.55, 1) else color, t * speed, if t > 0.4 then 1 else 0, 9 + level * 0.5)
+		beat("One", t, 0.6)
+		beat("Two", t, 1)
+		beat("Three", t, 1.4)
+		color = WHITE:Lerp(shine(t), soft((t - 0.5) / 1.1))
+		local charged = soft((t - 2.3) / 0.9) -- after the egg fell in
+		hole.Set(floor, (3.6 + charged * 0.9) * back(t / 0.5), color, t * (1 + charged * 0.5), if t > 0.4 then 1 else 0, 6)
 		if shell then
-			if t < 1.5 then
-				local up, down = back((t - 0.25) / 0.4), math.clamp((t - 0.8) / 0.7, 0, 1) ^ 2
-				local angle = t * 7
-				local high = 4.2 * up * (1 - down)
-				local round = 2 * up * (1 - down) * math.clamp((t - 0.6) / 0.3, 0, 1)
-				pose(shell, CFrame.new(spot + V(math.cos(angle) * round, high, math.sin(angle) * round)) * CFrame.Angles(down * 2, angle * (1 + down * 2), if t < 0.3 then math.sin(t * 50) * 0.25 else down), 1 - down * 0.9)
-				Anime.Lines(down * 0.9, color, 0.5 - down * 0.2)
-				Anime.Fov(-16 * down)
+			if t < 2.25 then
+				local up, down = soft(t / 0.55), math.clamp((t - 1.9) / 0.35, 0, 1) ^ 2
+				local shake = 0
+				for i, at in { 0.6, 1, 1.4 } do
+					local age = t - at
+					if age > 0 and age < 0.32 then
+						shake = math.sin(age * 44) * (1 - age / 0.32) * (0.12 + i * 0.07)
+					end
+				end
+				local swell = 1 + 0.16 * soft((t - 1.55) / 0.3) * (1 - down) -- takes a deep breath
+				pose(shell, CFrame.new(spot + V(0, 3.6 * up * (1 - down) + 0.1, 0)) * CFrame.Angles(0, t * 1.4 + down * 7, shake), swell * (1 - down * 0.92))
+				Anime.Fov(-9 * soft((t - 1.5) / 0.4) * (1 - down))
 			else
 				shell.Model:Destroy()
 				shell = nil
-				Scene.Sound("Jump", 1.2)
-				Scene.Sound("Slam", 1.2)
-				Fx.Star(spot + V(0, 1.5, 0), 6, WHITE)
-				Fx.Shake(1)
-				Anime.Impact(WHITE)
-				Anime.Punch(20)
-				Anime.Needles(spot + V(0, 1, 0), 9, WHITE, 16, 0.35, true)
+				Scene.Sound("Jump", 1.1)
+				Scene.Sound("Slam", 1)
+				Fx.Shake(0.5)
+				Anime.Punch(9)
+				Anime.Ring(floor, 2, 8.5, glow, 0.5, 0.6)
+				Anime.Pillar(spot, 1.1, 30, glow, 0.7)
 			end
-		elseif t > 2.8 then -- everything holds its breath
-			Anime.Lines(0.3 + (t - 2.8) * 1.6, tone, 0.34)
-			Fx.Shake((t - 2.8) * 2.4)
 		end
-		look(t, soft((t - (if t < 1.5 then 0.4 else cutAt)) / (if t < 1.5 then 1 else 0.5)), if t < 1.5 then 1 else level)
+		local k = soft(t / Show.HatchSeconds)
+		local way = CFrame.Angles(0, 1.05 - 0.5 * k, 0):VectorToWorldSpace(out) -- from the side, so that the player is not in the way
+		camera.CFrame = was:Lerp(CFrame.lookAt(spot + way * (14 - 3 * k) + V(0, 7.5 - 2.2 * k, 0), center), soft(t / 0.55)) * Fx.Jitter()
+		Anime.Focus()
+		Anime.Bars()
 	end
 	local seconds, big = Show.PopSeconds(egg.Id), 1.35 + goal * 0.09
 	function stage.Pop(t, petId)
-		local floorAt = spot + V(0, 0.2, 0)
 		if not pet then
 			pet = Visuals.Create(petId, Fx.Folder, big)
 			Scene.Sound("Hatch")
 			Scene.Sound("Slam", 0.8)
-			Fx.Shake(0.8 + goal * 0.22)
-			Fx.Star(spot + V(0, 2, 0), 7 + goal, rarityColor(egg.Id):Lerp(WHITE, 0.4))
-			Fx.Debris(spot + V(0, 1, 0), rarityColor(egg.Id), 10 + goal * 4, 24, 0.55)
-			Fx.Debris(spot + V(0, 1, 0), GOLD, 6 + goal * 2, 20, 0.45)
-			Anime.Impact(tone)
-			Anime.Punch(10 + goal * 2)
-			Anime.Element(egg.Id, floorAt, 1, view) -- every rarity has its own: clouds, wind, ice, lightning, fire, meteors, darkness, all colours
+			Fx.Shake(0.5 + goal * 0.1)
+			Anime.Impact(glow, 0.4)
+			Anime.Punch(8 + goal)
+			Anime.Signature(egg.Id, spot + V(0, 0.2, 0), view) -- every rarity has its own
 		end
-		if egg.Id == "Secret" or egg.Id == "Mythical" or egg.Id == "Eternal" then
-			Anime.Mood(1 - soft((t - seconds + 0.5) / 0.4), if egg.Id == "Mythical" then C(255, 120, 160) elseif egg.Id == "Secret" then C(120, 70, 220) else C(150, 190, 255))
+		if egg.Id == "Secret" then
+			Anime.Mood(0.8 * (1 - soft((t - seconds + 0.5) / 0.4)), C(120, 70, 220))
 		end
 		local k = math.clamp(t / 0.75, 0, 1)
 		local land = spot + view * 4
 		local at = spot:Lerp(land, k) + V(0, math.sin(k * math.pi) * 8 + (1 - k) * 0.5, 0)
 		local flat = if k >= 1 then 1 - 0.28 * math.max(0, 1 - (t - 0.75) / 0.2) else 1 -- soft landing
-		pose(pet, CFrame.lookAt(at, at + view) * CFrame.Angles(-k * math.pi * 4, 0, 0), (0.25 + 0.75 * k) * flat)
-		if k < 1 then
-			Anime.Lines(0.9 * (1 - k * 0.6), tone, 0.36)
-		elseif once(stage.Seen, "Land", t, 0.75) then
+		pose(pet, CFrame.lookAt(at, at + view) * CFrame.Angles(-soft(k) * math.pi * 2, 0, 0), (0.25 + 0.75 * k) * flat)
+		if k >= 1 and once(stage.Seen, "Land", t, 0.75) then
 			Scene.Sound("Slam", 1.1)
-			Fx.Shake(0.5 + goal * 0.15)
-			Anime.Punch(-6 - goal)
-			Anime.Smoke(land - view * 1.5, 4, WHITE, 8, 0.5, 0.1)
-			Anime.Ring(CFrame.new(land + V(0, 0.3, 0)), 1, 7 + goal, tone, 0.45, 0.9)
-			if goal >= 5 then -- wings of light behind the pet
-				Anime.Needles(land - view * 7 + V(0, 3, 0), 12 + goal, tone:Lerp(WHITE, 0.2), 24, seconds - 0.8, false, 0.3)
-			end
+			Fx.Shake(0.3 + goal * 0.07)
+			Anime.Punch(-4)
+			Anime.Ring(CFrame.new(land + V(0, 0.3, 0)), 1, 7 + goal * 0.7, glow:Lerp(WHITE, 0.3), 0.5, 0.6)
 		end
-		hole.Set(floor, (3.4 + goal * 0.28) * (1 - soft((t - 0.5) / 0.5)), rarityColor(egg.Id), t * 2 + 9, 0)
+		hole.Set(floor, 4.5 * (1 - soft((t - 0.5) / 0.5)), shine(t), t * 2 + 9, 0)
 		-- low in front of the pet, turning slowly around it
-		local way = CFrame.Angles(0, 0.55 - t * 0.35, 0):VectorToWorldSpace(view)
+		local way = CFrame.Angles(0, 0.5 - t * 0.28, 0):VectorToWorldSpace(view)
 		local eye = spot + way * (15.5 + goal * 0.7 - 3 * soft(t / seconds)) + V(0, 2.4 + 2 * (1 - k), 0)
-		camera.CFrame = CFrame.lookAt(eye, spot + view * 3 * k + V(0, 2.9 + goal * 0.16 + math.sin(k * math.pi) * 2.4, 0)) * CFrame.Angles(0, 0, 0.1 * (1 - k)) * Fx.Jitter()
+		camera.CFrame = CFrame.lookAt(eye, spot + view * 3 * k + V(0, 2.9 + goal * 0.16 + math.sin(k * math.pi) * 2.4, 0)) * Fx.Jitter()
 		Anime.Focus()
 		Anime.Bars()
 	end

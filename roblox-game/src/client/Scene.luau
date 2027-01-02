@@ -972,7 +972,7 @@ local function bounce(t)
 		for _, top in bouncers do
 			local away = root.Position - top.Position
 			-- standing on it or just walking into it
-			if away.Y > -3.5 and away.Y < 5 and Vector3.new(away.X, 0, away.Z).Magnitude < 6 then
+			if away.Y > -6.5 and away.Y < 4 and Vector3.new(away.X, 0, away.Z).Magnitude < 6.5 then
 				lastBounce, jumped, canGlide, gliding, opened = t, true, true, false, false
 				push(root, GLIDE.Up)
 				break
@@ -1453,13 +1453,16 @@ local function meteor()
 	TweenService:Create(p, TweenInfo.new(2.4, Enum.EasingStyle.Linear), { CFrame = CFrame.lookAt(goal, goal + (goal - start)), Transparency = 1 }):Play()
 	task.delay(2.4, p.Destroy, p)
 end
+local BLACK = C(10, 6, 24)
+Scene.CaveLight = 0.66 -- 1 = as bright as before, smaller = darker
 function Scene.Sky()
 	local now = Workspace:GetServerTimeNow()
 	local theme = THEMES[Scene.Theme or ""]
 	if theme then
-		Lighting.ClockTime, Lighting.Brightness = theme.Clock, theme.Bright
-		Lighting.Ambient, Lighting.OutdoorAmbient = theme.Ambient, theme.Outdoor
-		Lighting.FogColor, Lighting.FogEnd = theme.Fog, theme.Far
+		-- caves are darker than the village; crystals, torches and lava shine much better that way
+		Lighting.ClockTime, Lighting.Brightness = theme.Clock, theme.Bright * Scene.CaveLight
+		Lighting.Ambient, Lighting.OutdoorAmbient = BLACK:Lerp(theme.Ambient, Scene.CaveLight), BLACK:Lerp(theme.Outdoor, Scene.CaveLight)
+		Lighting.FogColor, Lighting.FogEnd = BLACK:Lerp(theme.Fog, Scene.CaveLight), theme.Far
 		rainfall(nil)
 		skySigns(nil)
 		return

@@ -26,8 +26,9 @@ Steuerung: WASD laufen, roten **ATTACK**-Knopf oder Maustaste gedrückt halten z
 - **Mehr:** 22 Quests, Titel, Gem- und Pet-Sammlung, Rangliste des Servers, 2 Ausrüstungs-Presets, Übungspuppe, Suche und Filter, Einstellungen, Tutorial wiederholbar, Tag und Nacht, Wetter
 
 - **Große Animationen** (`src/client/Show.luau`, abschaltbar mit **Fewer effects**): Portal saugt dich ein und du fliegst durch einen Tunnel, Otto wirft dir das gekaufte Ei zu, Bruno schmiedet mit drei Schlägen, Hammer beim Upgrade, der Boss fällt vom Himmel (1,7 Sekunden), Kleeblatt-Regen bei Server Luck, das Glücksrad holt Schwung und blinkt
-- **Anime-Effekte** (`src/client/Anime.luau`): Tempolinien, Blitze, Druckwellen, leicht dunkler Rand. Jede der 8 Ei-Seltenheiten schlüpft anders. Schwert mit 3er-Kombo, Stab mit Zauberkreis; je seltener der Edelstein, desto mehr Effekt
-- **Spaß auf der Karte:** Fußballplatz mit Ball und Toren, Teich mit Riesen-Ente, Lagerfeuer zum Hinsetzen, Heißluftballons, Eiswagen, Banane, fünf versteckte Gartenzwerge (`World.luau`, Modell `Fun`)
+- **Anime-Effekte** (`src/client/Anime.luau`): Tempolinien, Blitze, Druckwellen, leicht dunkler Rand. Jede der 8 Ei-Seltenheiten schlüpft anders, ruhig und ohne Kameraschnitte (`Anime.Signature`). Schwert mit 3er-Kombo, Stab mit Zauberkreis; je seltener der Edelstein, desto mehr Effekt
+- **Spaß auf der Karte:** Fußballplatz mit Ball und Toren, Teich mit Riesen-Ente, Lagerfeuer zum Hinsetzen, Heißluftballons, Eiswagen, Banane, fünf versteckte Gartenzwerge, Piratenschiff, Strand mit Schneemann, Spielplatz mit Rutsche und Karussell, Dino, Regenbogen (`World.luau`, Modell `Fun`)
+- **Licht im Dungeon:** `Scene.CaveLight` in `src/client/Scene.luau` (1 = hell, kleiner = dunkler)
 - **Schriften:** nur an einer Stelle festgelegt: `src/shared/Config/Fonts.luau`
 - **Animationen:** fliegende Münzen und hochzählendes Gold, Konfetti, Level-Up, Treffer-Stern mit Würfeln, hüpfende Pets. Weniger davon: **More > Settings > Fewer effects**
 - **Dorf in den Bergen:** runde Häuser mit spitzen Dächern, hohe Berge mit Schnee, ein Wasserfall. Abends wird das Licht warm, aber nie richtig dunkel (Eier schlüpfen abends schneller)

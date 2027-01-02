@@ -559,6 +559,44 @@ function Anime.Element(rarity, at, power, front)
 	end
 end
 
+-- the clean version for hatching: one beam, one ring and ONE thing that only this rarity has
+function Anime.Signature(rarity, at, front)
+	if Anime.Calm() then
+		return
+	end
+	local color = if rarity == "Secret" then C(160, 80, 255) else Anime.Colors[rarity] or WHITE
+	local floor = CFrame.new(at + V(0, 0.15, 0))
+	Anime.Ring(floor, 2, 15, color, 0.6, 0.8)
+	if rarity ~= "Common" then
+		Anime.Pillar(at, 1.5, 44, color, 0.8)
+	end
+	if rarity == "Common" then -- a soft cloud
+		Anime.Smoke(at, 5, WHITE, 8, 0.6, 0.2)
+	elseif rarity == "Uncommon" then -- a few leaves
+		Anime.Tornado(at, 6, 11, { C(96, 224, 96), C(170, 250, 110) }, 1.2, 16, true)
+	elseif rarity == "Rare" then -- a crown of ice
+		Anime.Spikes(at, 6.5, 5, C(130, 214, 255), 12, 1.2, false, front)
+	elseif rarity == "Epic" then -- three lightnings, one after the other
+		for i = 0, 2 do
+			local a = i * math.pi * 2 / 3
+			local spot = at + V(math.cos(a), 0, math.sin(a)) * 6.5
+			Anime.Bolt(spot + V(0, 30, 0), spot, color, 0.7, 0.26, i * 0.13)
+		end
+	elseif rarity == "Legendary" then -- a ribbon of fire
+		Anime.Tornado(at, 7, 14, { C(255, 226, 80), C(255, 150, 30), C(255, 84, 30) }, 1.3, 26)
+	elseif rarity == "Mythical" then -- falling stars
+		Anime.Meteors(at, 11, color, 4, 0.8)
+	elseif rarity == "Secret" then -- the darkness breaks open
+		Anime.Cut(at + V(0, 4, 0), 26, color, 0.7, 0)
+		Anime.Cut(at + V(0, 4, 0), 26, WHITE, 2.3, 0.1)
+		Anime.Spikes(at, 7, 6, C(36, 18, 70), 12, 1.3, true, front)
+	else -- Eternal: a staircase of all colours
+		for i = 0, 5 do
+			Anime.Ring(floor * CFrame.new(0, i * 2, 0), 2, 17 - i * 2, Color3.fromHSV(i / 6, 0.6, 1), 0.9, 0.9, i * 0.09)
+		end
+	end
+end
+
 -------------------------------------------------------------- one loop draws everything
 RunService.RenderStepped:Connect(function()
 	local now = os.clock()

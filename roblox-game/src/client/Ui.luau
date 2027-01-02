@@ -126,7 +126,17 @@ function Ui.Button(props, callback)
 	props.BackgroundColor3 = props.BackgroundColor3 or Ui.Green
 	props.TextWrapped = true
 	props.AutoButtonColor = true
-	local button = Ui.New("TextButton", props, { Ui.Corner(12), Ui.Stroke(Ui.Line, 3.5), Ui.Stroke(Ui.Line, 2.5, true), Ui.Key() })
+	local button = Ui.New("TextButton", props, { Ui.Corner(12), Ui.Stroke(Ui.Line, 3.5), Ui.Key() })
+	-- Roblox draws pictures inside a button over the button's own words. So the words get their own label in front of everything.
+	button.TextTransparency = 1
+	local words = Ui.Text({ Name = "Words", Parent = button, Position = UDim2.fromOffset(2, 0), Size = UDim2.new(1, -4, 1, -3), TextYAlignment = button.TextYAlignment, Outline = 2.5, ZIndex = 4 })
+	for _, name in { "Text", "TextSize", "TextColor3" } do
+		local function copy()
+			words[name] = button[name]
+		end
+		button:GetPropertyChangedSignal(name):Connect(copy)
+		copy()
+	end
 	local zoom = Ui.New("UIScale", { Parent = button })
 	local function to(size)
 		TweenService:Create(zoom, TweenInfo.new(0.12, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = size }):Play()
@@ -312,8 +322,8 @@ end
 local function drawCard(parent, card, x, w, h, big)
 	-- thick dark edge, white line inside it, strong colours
 	local frame = Ui.Frame({ Name = "Card", Parent = parent, Position = UDim2.fromOffset(x, 4), Size = UDim2.fromOffset(w, h), BackgroundColor3 = Color3.new(1, 1, 1), ClipsDescendants = true, ZIndex = 12 }, { Ui.Corner(16), Ui.Stroke(Ui.Line, 4), Ui.New("UIGradient", { Rotation = 90, Color = ColorSequence.new(card.Colors[1], card.Colors[2]) }) })
-	local pictureSize = if big then 150 else 112
-	local at = if big then UDim2.fromOffset(84, h / 2) else UDim2.new(0.5, 0, 0, 66)
+	local pictureSize = if big then 150 else 104
+	local at = if big then UDim2.fromOffset(84, h / 2) else UDim2.new(0.5, 0, 0, 62)
 	sunburst(frame, at, if big then 260 else 200, 0.42)
 	Ui.New("Frame", { Name = "Inside", Parent = frame, Position = UDim2.fromOffset(4, 4), Size = UDim2.new(1, -8, 1, -8), BackgroundTransparency = 1, ZIndex = 12 }, { Ui.Corner(13), Ui.Stroke(card.Colors[1]:Lerp(Color3.new(1, 1, 1), 0.55), 3) })
 	local picture = Ui.Sheet(card.Picture, { Parent = frame, AnchorPoint = Vector2.new(0.5, 0.5), Position = at, Size = UDim2.fromOffset(pictureSize, pictureSize), ZIndex = 13 })
@@ -391,7 +401,7 @@ function Ui.Refresh()
 			list.CanvasPosition = Vector2.zero
 			Ui.Refresh()
 		end)
-		Ui.Text({ Name = "Sign", Parent = button, Position = UDim2.fromOffset(0, 3), Size = UDim2.new(1, 0, 0, 30), Text = SIGN[name] or "⭐", TextSize = 24, ZIndex = 13 })
+		Ui.Text({ Name = "Sign", Parent = button, Position = UDim2.fromOffset(0, 3), Size = UDim2.new(1, 0, 0, 26), Text = SIGN[name] or "⭐", TextSize = 21, ZIndex = 2 })
 	end
 	local view = open.Draw(open.Tab)
 	head.Text = view.Head or ""
@@ -454,6 +464,7 @@ function Ui.Refresh()
 				button.Hand.AnchorPoint = Vector2.new(1, 0.5) -- inside the window, left of the button
 				button.Hand.Text = "👉"
 				button.Hand.Position = UDim2.new(0, -4, 0.5, 0)
+				button.Hand.Visible = b == 1 -- never on top of the button next to it; the yellow frame is enough there
 			end
 			if not Ui.PressNow and (def.Text == "Enter" or def.Main) and def.Enabled ~= false then
 				Ui.PressNow = def.Run

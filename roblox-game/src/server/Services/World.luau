@@ -856,18 +856,43 @@ function World.BuildHub(): Model
 	-- jump pads: the client throws the player into the air, then the glider opens
 	local bouncers = model(hub, "Bouncers")
 	for i, v in World.Bouncers do
-		local color = ({ C(255, 84, 110), C(255, 150, 50), C(176, 96, 255), C(70, 170, 255) })[i % 4 + 1]
-		disc(bouncers, "Stem", 3.4, 2, at(v[1], 1, v[2]), C(255, 244, 224))
-		disc(bouncers, "Cap", 9, 1, at(v[1], 2.2, v[2]), color)
-		disc(bouncers, "Cap", 7.4, 0.9, at(v[1], 3, v[2]), color)
-		local top = disc(bouncers, "Top", 5, 0.6, at(v[1], 3.6, v[2]), color:Lerp(C(255, 255, 255), 0.25))
-		disc(bouncers, "Glow", 12.5, 0.24, at(v[1], 0.14, v[2]), C(255, 236, 90), M.Neon, deco())
-		disc(bouncers, "GlowInside", 11, 0.3, at(v[1], 0.16, v[2]), C(96, 212, 84), nil, deco())
-		board(top, "Title", "JUMP + FLY!", C(255, 236, 90), 5, 12, 2.4)
+		local color = ({ C(255, 64, 92), C(255, 140, 30), C(176, 84, 255), C(40, 150, 255) })[i % 4 + 1]
+		local white, pale = C(255, 255, 255), color:Lerp(C(255, 255, 255), 0.25)
+		local spot = at(v[1], 0, v[2]) * CFrame.Angles(0, math.atan2(v[1], v[2]), 0) -- the face looks to the middle of the village
+		disc(bouncers, "Stem", 5, 4, spot * CFrame.new(0, 2, 0), C(255, 244, 224))
+		for k, size in { 13, 12.2, 10.4, 7.6 } do -- a big round hat
+			disc(bouncers, "Cap", size, 1, spot * CFrame.new(0, 3.5 + k * 0.9, 0), if k % 2 == 1 then color else pale, nil, deco({ CastShadow = true }))
+		end
+		local top = disc(bouncers, "Top", 5, 0.8, spot * CFrame.new(0, 7.7, 0), pale, nil, { CanCollide = false })
 		top:SetAttribute("Bounce", true)
 		for k = 0, 5 do
-			disc(bouncers, "Dot", 1.5, 0.2, at(v[1], 2.72, v[2], k * 60) * CFrame.new(0, 0, 4), C(255, 255, 255), nil, deco())
+			ball(bouncers, "Dot", 2, spot * CFrame.Angles(0, k * math.pi / 3, 0) * CFrame.new(0, 5.5, 5.5), white)
 		end
+		for _, x in { -1, 1 } do
+			ball(bouncers, "Eye", 1.1, spot * CFrame.new(x * 1, 2.5, -2.2), C(40, 30, 60))
+			ball(bouncers, "EyeLight", 0.4, spot * CFrame.new(x * 1 - 0.15, 2.8, -2.65), white)
+			ball(bouncers, "Cheek", 0.7, spot * CFrame.new(x * 1.7, 1.9, -1.75), C(255, 150, 180))
+		end
+		disc(bouncers, "Glow", 17, 0.24, spot * CFrame.new(0, 0.14, 0), C(255, 236, 90), M.Neon, deco())
+		disc(bouncers, "GlowInside", 15, 0.3, spot * CFrame.new(0, 0.16, 0), C(96, 212, 84), nil, deco())
+		disc(bouncers, "Beam", 4.4, 46, spot * CFrame.new(0, 31, 0), color, M.Neon, deco({ Transparency = 0.82 })) -- seen from far away
+		for k = 0, 4 do -- a family of little ones around it
+			local small = spot * CFrame.Angles(0, k * 1.256 + 0.4, 0) * CFrame.new(0, 0, 8.4)
+			local size = 0.8 + k % 3 * 0.3
+			disc(bouncers, "Little", 0.7 * size, 1.5 * size, small * CFrame.new(0, 0.75 * size, 0), C(255, 244, 224), nil, deco())
+			disc(bouncers, "Little", 2.2 * size, 0.6 * size, small * CFrame.new(0, 1.7 * size, 0), pale, nil, deco())
+			disc(bouncers, "Little", 1.4 * size, 0.5 * size, small * CFrame.new(0, 2.2 * size, 0), color, nil, deco())
+		end
+		local arrow = model(bouncers, "Arrow") -- turns and floats (Scene)
+		arrow:SetAttribute("Spin", true)
+		for _, turn in { 0, math.pi / 2 } do
+			local cf = spot * CFrame.new(0, 11.4, 0) * CFrame.Angles(0, turn, 0)
+			part(arrow, "ArrowStick", Vector3.new(1.3, 3.4, 0.5), cf * CFrame.new(0, 0, 0), C(255, 226, 60), M.Neon, deco())
+			for _, x in { -1, 1 } do
+				part(arrow, "ArrowHead", Vector3.new(1.2, 3, 0.5), cf * CFrame.new(x * 0.95, 1.5, 0) * CFrame.Angles(0, 0, x * 0.8), C(255, 226, 60), M.Neon, deco())
+			end
+		end
+		board(top, "Title", "JUMP + FLY!", C(255, 236, 90), 9.5, 17, 3.6).Parent.MaxDistance = 320
 	end
 	-- just for fun, behind the farms and around the village
 	do
@@ -1029,6 +1054,7 @@ function World.BuildHub(): Model
 			cone(fun, cf * CFrame.new(0, 2.7, 0), 2, 2.6, color)
 		end
 	end
+	World.BuildMore(hub.Fun)
 	for _, name in { "Portals", "Shops", "Bouncers" } do -- the client waits until all of it has arrived
 		hub:SetAttribute(name, #(hub:FindFirstChild(name) :: Instance):GetDescendants())
 	end
@@ -1600,6 +1626,168 @@ function World.DecorateFarm(plot: Model)
 		part(decor, "Bed", Vector3.new(2, 0.5, 3), bed, DARKWOOD, M.Wood, deco())
 		for k = -1, 1 do
 			part(decor, "Flower", Vector3.new(0.7, 0.9, 0.7), bed * CFrame.new(0, 0.6, k * 0.9) * CFrame.Angles(0, k, 0), if (i + k) % 2 == 0 then C(255, 130, 170) else C(255, 214, 90), M.SmoothPlastic, deco())
+		end
+	end
+end
+
+-------------------------------------------------------------- more fun behind the village: rainbow, beach, pirate ship, playground, dinosaur
+function World.BuildMore(fun)
+	local white, dark = C(255, 255, 255), C(40, 36, 60)
+	local function seat(size, cf, color)
+		local s = Instance.new("Seat")
+		s.Name, s.Size, s.CFrame, s.Color, s.Anchored = "Seat", size, cf, color, true
+		s.TopSurface = Enum.SurfaceType.Smooth
+		s.Parent = fun
+	end
+	rainbow(model(fun, "BigRainbow"), at(0, 0, -182), 34)
+	do -- a snowman on holiday
+		local cf = at(142, 0, -158, 180)
+		disc(fun, "Beach", 46, 0.5, cf * CFrame.new(0, 0.1, 0), C(250, 222, 150))
+		disc(fun, "Sea", 26, 0.5, cf * CFrame.new(8, 0.2, 10), C(64, 190, 255))
+		disc(fun, "Sea", 20, 0.5, cf * CFrame.new(8, 0.25, 10), C(120, 220, 255), nil, deco())
+		snowman(fun, cf * CFrame.new(-7, 0.3, -4) * CFrame.Angles(0, 0.3, 0), C(255, 84, 130))
+		part(fun, "Sunglasses", Vector3.new(1.7, 0.5, 0.3), cf * CFrame.new(-7, 5.7, -4) * CFrame.Angles(0, 0.3, 0) * CFrame.new(0, 0, -0.95), dark, nil, deco())
+		for i, x in { -14, 1 } do -- deck chairs
+			local chair = cf * CFrame.new(x, 0.3, -6)
+			local color = if i == 1 then C(255, 170, 50) else C(64, 160, 255)
+			seat(Vector3.new(2.6, 0.4, 4.4), chair * CFrame.new(0, 1.3, 0), color)
+			part(fun, "Chair", Vector3.new(2.6, 0.4, 3.6), chair * CFrame.new(0, 2.5, 3.2) * CFrame.Angles(-0.8, 0, 0), color, nil, deco())
+			for _, z in { -1.6, 1.6 } do
+				part(fun, "ChairLeg", Vector3.new(2.4, 1.2, 0.3), chair * CFrame.new(0, 0.6, z), white, nil, deco())
+			end
+		end
+		disc(fun, "Pole", 0.4, 9, cf * CFrame.new(-10.5, 4.7, -2), white)
+		cone(fun, cf * CFrame.new(-10.5, 8.6, -2), 12, 2.6, C(255, 84, 100))
+		for _, v in { { -17, 6, 0.2 }, { 18, -6, -0.25 } } do -- palm trees
+			local foot = cf * CFrame.new(v[1], 0, v[2])
+			for k = 0, 6 do
+				disc(fun, "Palm", 1.9 - k * 0.12, 1.9, foot * CFrame.new(v[3] * k * k * 0.35, 0.9 + k * 1.8, 0) * CFrame.Angles(0, 0, -v[3] * k * 0.25), if k % 2 == 0 then C(176, 120, 66) else C(150, 98, 52))
+			end
+			local crown = foot * CFrame.new(v[3] * 14, 13.2, 0)
+			for k = 0, 6 do
+				local leaf = crown * CFrame.Angles(0, k * math.pi * 2 / 7, 0)
+				part(fun, "PalmLeaf", Vector3.new(1.8, 0.4, 4.6), leaf * CFrame.new(0, 0.5, -2.2) * CFrame.Angles(0.2, 0, 0), C(74, 200, 70), nil, deco())
+				part(fun, "PalmLeaf", Vector3.new(1.4, 0.4, 3.8), leaf * CFrame.new(0, 0, -5.6) * CFrame.Angles(-0.45, 0, 0), C(110, 224, 84), nil, deco())
+			end
+			for k = 0, 2 do
+				ball(fun, "Coconut", 1.1, crown * CFrame.Angles(0, k * 2.1, 0) * CFrame.new(0, -0.5, 1), C(110, 70, 40))
+			end
+		end
+		local castle = cf * CFrame.new(-4, 0.3, -15)
+		part(fun, "SandCastle", Vector3.new(6, 2.4, 6), castle * CFrame.new(0, 1.2, 0), C(238, 200, 120))
+		for k = 0, 3 do
+			local tower = castle * CFrame.Angles(0, k * math.pi / 2, 0) * CFrame.new(3, 0, 3)
+			disc(fun, "SandTower", 2.2, 3.8, tower * CFrame.new(0, 1.9, 0), C(246, 212, 136))
+			cone(fun, tower * CFrame.new(0, 3.8, 0), 2.6, 2, C(255, 110, 150))
+		end
+	end
+	do -- pirate ship: go up the plank
+		local cf = at(-142, 0, -158, 205)
+		disc(fun, "ShipWater", 50, 0.5, cf * CFrame.new(0, 0.1, 0), C(56, 160, 240))
+		disc(fun, "ShipWater", 42, 0.5, cf * CFrame.new(0, 0.15, 0), C(96, 196, 255), nil, deco())
+		local wood, light2 = C(150, 92, 50), C(206, 146, 84)
+		for k = 0, 3 do
+			part(fun, "Hull", Vector3.new(26 + k * 2.4, 1.6, 7 + k * 1.1), cf * CFrame.new(0, 0.8 + k * 1.5, 0), if k % 2 == 0 then wood else C(176, 110, 62))
+		end
+		part(fun, "Deck", Vector3.new(32, 0.4, 10.4), cf * CFrame.new(0, 6.2, 0), light2)
+		for _, z in { -5.2, 5.2 } do
+			part(fun, "ShipSide", Vector3.new(if z < 0 then 11 else 33, 1.8, 0.6), cf * CFrame.new(if z < 0 then -11 else 0, 7.2, z), C(255, 196, 60))
+		end
+		part(fun, "ShipSide", Vector3.new(16, 1.8, 0.6), cf * CFrame.new(8.5, 7.2, -5.2), C(255, 196, 60))
+		part(fun, "Stern", Vector3.new(7, 4, 10.4), cf * CFrame.new(12.6, 8.2, 0), wood)
+		part(fun, "Bow", Vector3.new(9, 1, 1), cf * CFrame.new(-19, 8.6, 0) * CFrame.Angles(0, 0, -0.35), wood)
+		part(fun, "Plank", Vector3.new(4.4, 0.5, 17.6), cf * CFrame.new(-2.6, 3.2, -13.4) * CFrame.Angles(-0.375, 0, 0), light2)
+		for i, x in { -7, 5 } do
+			local high = if i == 1 then 20 else 24
+			disc(fun, "Mast", 1, high, cf * CFrame.new(x, 6 + high / 2, 0), DARKWOOD)
+			for k = 0, 1 do
+				part(fun, "Sail", Vector3.new(0.5, 6.4 - k * 1.4, 12 - k * 3.4), cf * CFrame.new(x - 1, 6 + high * (0.48 + k * 0.33), 0) * CFrame.Angles(0, 0, 0.08), if (i + k) % 2 == 0 then white else C(255, 84, 100), nil, deco())
+			end
+			part(fun, "Flag", Vector3.new(3.4, 2, 0.3), cf * CFrame.new(x + 1.7, 6 + high - 0.6, 0), dark, nil, deco())
+		end
+		for _, x in { -11, 0.5 } do
+			disc(fun, "Cannon", 1.5, 3.4, cf * CFrame.new(x, 7.5, 3.6) * CFrame.Angles(math.pi / 2, 0, 0), dark, nil, deco())
+		end
+		local chest = cf * CFrame.new(-2, 6.4, 2)
+		part(fun, "Chest", Vector3.new(3, 1.6, 2), chest * CFrame.new(0, 0.8, 0), wood)
+		part(fun, "ChestGold", Vector3.new(2.6, 0.5, 1.6), chest * CFrame.new(0, 1.7, 0), GOLD, M.Neon, deco())
+		part(fun, "ChestLid", Vector3.new(3, 0.5, 2), chest * CFrame.new(0, 2.6, 1.2) * CFrame.Angles(-1.1, 0, 0), wood, nil, deco())
+	end
+	do -- playground: slide and a merry-go-round
+		local cf = at(74, 0, -160, 180)
+		disc(fun, "PlaySand", 42, 0.4, cf * CFrame.new(0, 0.1, 0), C(250, 222, 150))
+		local top = cf * CFrame.new(-10, 0, 8)
+		for _, v in { { -2.6, -2.6 }, { 2.6, -2.6 }, { -2.6, 2.6 }, { 2.6, 2.6 } } do
+			disc(fun, "PlayPost", 0.9, 14, top * CFrame.new(v[1], 7, v[2]), C(255, 84, 100))
+		end
+		part(fun, "PlayFloor", Vector3.new(6.4, 0.6, 6.4), top * CFrame.new(0, 8, 0), C(255, 196, 60))
+		cone(fun, top * CFrame.new(0, 13.6, 0), 10, 4, C(64, 160, 255))
+		for k = 0, 7 do -- stairs
+			part(fun, "PlayStep", Vector3.new(1.6, 0.5, 4.6), top * CFrame.new(-3.8 - (7 - k) * 1.5, 1 + k, 0), if k % 2 == 0 then C(92, 210, 90) else C(120, 230, 110))
+		end
+		local slope = math.atan2(7.4, 15)
+		local slide = part(fun, "Slide", Vector3.new(4.2, 0.5, 17), top * CFrame.new(0, 4.3, -10.8) * CFrame.Angles(-slope, 0, 0), C(64, 180, 255), nil, { CustomPhysicalProperties = PhysicalProperties.new(1, 0.1, 0) })
+		for _, x in { -2.2, 2.2 } do
+			part(fun, "SlideSide", Vector3.new(0.5, 1.6, 17), slide.CFrame * CFrame.new(x, 0.6, 0), C(255, 226, 70))
+		end
+		local round2 = cf * CFrame.new(9, 0, -1)
+		disc(fun, "Carousel", 15, 0.7, round2 * CFrame.new(0, 0.5, 0), C(255, 150, 200))
+		disc(fun, "CarouselPole", 1.4, 9, round2 * CFrame.new(0, 5, 0), white)
+		cone(fun, round2 * CFrame.new(0, 9.4, 0), 17, 5, C(255, 84, 130))
+		local ride = model(fun, "CarouselRide")
+		ride:SetAttribute("Spin", true)
+		for k = 0, 5 do
+			local horse = round2 * CFrame.Angles(0, k * math.pi / 3, 0) * CFrame.new(5.2, 3, 0)
+			local color = ({ white, C(255, 196, 70), C(140, 200, 255), C(255, 150, 200), C(150, 230, 140), C(190, 140, 255) })[k + 1]
+			disc(ride, "HorsePole", 0.3, 6, horse * CFrame.new(0, 1.4, 0), GOLD, nil, deco())
+			part(ride, "Horse", Vector3.new(1.2, 1.4, 2.8), horse, color, nil, deco())
+			part(ride, "Horse", Vector3.new(0.9, 1.8, 0.9), horse * CFrame.new(0, 1.2, -1.4) * CFrame.Angles(0.4, 0, 0), color, nil, deco())
+			part(ride, "Horse", Vector3.new(0.8, 0.8, 1.5), horse * CFrame.new(0, 2, -2), color, nil, deco())
+			part(ride, "Saddle", Vector3.new(1.4, 0.4, 1.2), horse * CFrame.new(0, 0.8, 0.1), C(255, 84, 100), nil, deco())
+			for _, v in { { -0.4, -1 }, { 0.4, -1 }, { -0.4, 1 }, { 0.4, 1 } } do
+				part(ride, "Horse", Vector3.new(0.4, 1.4, 0.4), horse * CFrame.new(v[1], -1.3, v[2]), color, nil, deco())
+			end
+		end
+	end
+	do -- a friendly dinosaur with a tiny party hat
+		local cf = at(-74, 0, -160, 200)
+		local green, belly = C(96, 206, 92), C(206, 240, 150)
+		disc(fun, "DinoGrass", 24, 0.3, cf * CFrame.new(0, 0.1, 0), C(120, 226, 96))
+		for _, x in { -2.6, 2.6 } do
+			part(fun, "Dino", Vector3.new(2.6, 5, 3.4), cf * CFrame.new(x, 2.5, 0.6), green)
+			part(fun, "Dino", Vector3.new(2.8, 1.2, 4.6), cf * CFrame.new(x, 0.6, -0.4), green:Lerp(dark, 0.15))
+			part(fun, "DinoArm", Vector3.new(0.9, 0.9, 2.4), cf * CFrame.new(x * 1.25, 8.6, -3.2) * CFrame.Angles(0.3, 0, 0), green, nil, deco())
+		end
+		part(fun, "Dino", Vector3.new(6.4, 7.6, 5.4), cf * CFrame.new(0, 7.6, 0.6) * CFrame.Angles(-0.12, 0, 0), green)
+		part(fun, "DinoBelly", Vector3.new(4.6, 6.4, 0.6), cf * CFrame.new(0, 7.4, -2.3) * CFrame.Angles(-0.12, 0, 0), belly, nil, deco())
+		part(fun, "Dino", Vector3.new(5.8, 4.4, 7.4), cf * CFrame.new(0, 13.4, -1.8), green)
+		part(fun, "DinoJaw", Vector3.new(5, 1, 5.6), cf * CFrame.new(0, 10.9, -2.8) * CFrame.Angles(-0.12, 0, 0), green:Lerp(dark, 0.1))
+		for k = 0, 4 do
+			part(fun, "Tooth", Vector3.new(0.5, 0.7, 0.4), cf * CFrame.new(k - 2, 11, -5.4), white, nil, deco())
+		end
+		for _, x in { -1, 1 } do
+			ball(fun, "DinoEye", 2, cf * CFrame.new(x * 1.7, 14.6, -5.1), white)
+			ball(fun, "DinoEye", 1.2, cf * CFrame.new(x * 1.65, 14.6, -5.75), dark)
+			ball(fun, "DinoCheek", 1, cf * CFrame.new(x * 2.2, 12.7, -5.3), C(255, 150, 170))
+			ball(fun, "DinoNose", 0.5, cf * CFrame.new(x * 0.5, 13.2, -5.5), dark)
+		end
+		for k = 0, 4 do -- tail with spikes
+			part(fun, "DinoTail", Vector3.new(4.6 - k * 0.8, 3.8 - k * 0.65, 3), cf * CFrame.new(0, 5.4 - k * 0.95, 4.4 + k * 2.3), green)
+			part(fun, "DinoSpike", Vector3.new(0.6, 1.5, 1.5), cf * CFrame.new(0, 7.3 - k * 1.25, 4.4 + k * 2.3) * CFrame.Angles(math.pi / 4, 0, 0), C(255, 150, 60), nil, deco())
+		end
+		cone(fun, cf * CFrame.new(0, 15.5, -1.6), 3, 3.6, C(255, 84, 160))
+	end
+	for i, v in { { -36, -186 }, { 36, -186 }, { -110, -134 }, { 110, -134 }, { -108, 176 }, { 108, 184 } } do -- sweets, strawberries and a pumpkin at the edge
+		local cf = at(v[1], 0, v[2], if v[2] < 0 then 180 else 0)
+		if i <= 2 then
+			lollipop(fun, cf, 9, ({ C(255, 84, 130), C(64, 170, 255) })[i], white)
+			lollipop(fun, cf * CFrame.new(5, 0, -2), 6, C(176, 96, 255), C(255, 236, 120))
+		elseif i <= 4 then
+			strawberry(fun, cf, 6)
+			strawberry(fun, cf * CFrame.new(5, 0, -1), 3.6)
+		else
+			pumpkin(fun, cf, 6)
+			pumpkin(fun, cf * CFrame.new(6, 0, 1), 3.6)
 		end
 	end
 end

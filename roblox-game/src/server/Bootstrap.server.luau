@@ -800,6 +800,11 @@ local function drawBoards()
 	end
 end
 local pushTimer, farmTimer, boardTimer = 0, 0, 8
+-- the slide on the playground carries you down (this cannot be stored in the file)
+local slide = hub:FindFirstChild("Fun") and hub.Fun:FindFirstChild("Slide")
+if slide then
+	slide.AssemblyLinearVelocity = slide.CFrame.LookVector * 42
+end
 -- the football goes back to the middle after a goal or when it is lost
 local nextLook = 0
 local function football()
