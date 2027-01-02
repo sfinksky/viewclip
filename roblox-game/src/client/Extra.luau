@@ -3,6 +3,7 @@
 -- titles, collections, players, presets, settings and the optional Robux extras.
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
+local studio = game:GetService("RunService"):IsStudio()
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Balance = require(Shared.Config.Balance)
 local Gems = require(Shared.Config.Gems)
@@ -116,20 +117,98 @@ function Extra.WeatherView()
 	return { Head = `{if current then `Now: {Weather.ById[current].Name} ({clock(left)}), matching task counts double` else "Next: " .. names[1]}  |  then {names[if current then 1 else 2]}`, Rows = rows }
 end
 
--- Robux extras. Without a real pass number (Config.Store) a thing is only announced, nobody can pay.
-function Extra.StoreView()
-	local owned, rows = getState().Profile.Entitlements, {}
-	for _, item in Store.List do
-		local have, open = owned[item.Key], item.Id > 0
-		table.insert(rows, { Color = C(240, 190, 80), Title = item.Name, Sub = item.Text, Buttons = { { Text = if have then "Owned" elseif open then `{item.Price} Robux` else "Coming soon", Width = 130, Enabled = open and not have, Run = function()
-			if not open then
-				Ui.Toast("This comes later. You can not buy it yet.", true)
-			elseif not have then
-				request("BuyPass", item.Key) -- opens Roblox's own purchase window
-			end
-		end } } })
+-- Robux shop. Without a real number (Config.Store) nobody can pay; in Roblox Studio everything can be tried for free.
+local ROBUX = utf8.char(0xE002)
+local function price(item)
+	return if item.Id > 0 then `{ROBUX} {item.Price}` elseif studio then `Test ({item.Price})` else "Soon"
+end
+local function buyable(item)
+	return item.Id > 0 or studio
+end
+local TINT = {
+	StarterPack = { C(110, 226, 120), C(36, 158, 92) }, Vip = { C(255, 222, 96), C(244, 148, 40) }, SwordEffects = { C(255, 150, 214), C(214, 70, 160) },
+	PetEffects = { C(120, 214, 255), C(50, 130, 236) }, FarmTheme = { C(255, 176, 206), C(240, 98, 150) }, DoubleMoney = { C(255, 226, 110), C(240, 160, 40) },
+	FarmSlot = { C(150, 234, 130), C(60, 176, 92) }, FarmSlot2 = { C(110, 236, 196), C(30, 160, 150) }, Incubator = { C(206, 170, 255), C(130, 88, 236) },
+	Loadouts = { C(136, 196, 255), C(70, 110, 236) }, NametagEffect = { C(255, 170, 150), C(238, 84, 96) }, PortalEffect = { C(196, 150, 255), C(108, 62, 214) },
+	FarmDecor = { C(255, 206, 130), C(236, 120, 60) }, PremiumBundle = { C(255, 130, 176), C(196, 50, 130) }, LegendaryBundle = { C(190, 150, 255), C(92, 60, 214) },
+}
+-- what Server Luck really does, in numbers, for the best gem of your best dungeon
+local function luckNumbers(rolls)
+	local p, best = getState().Profile, Dungeons.List[1]
+	for _, dungeon in Dungeons.List do
+		best = if p.Level >= dungeon.MinLevel then dungeon else best
 	end
-	return { Head = if Store.Any() then "Optional. Fixed content, never luck. The whole game is free." else "Coming later! You can play the whole game for free.", Rows = rows }
+	local top = best.Loot[#best.Loot]
+	return `{top[1]} gem in {best.Name}: {string.format("%.3g", top[2] * 100)}% > {string.format("%.3g", (1 - (1 - top[2]) ^ rolls) * 100)}%`
+end
+function Extra.ServerLuck()
+	local luck = getState().Luck
+	local left = luck.Until - serverTime()
+	return if left > 0 then luck.Factor else 1, math.max(0, left)
+end
+function Extra.Restock()
+	local product = Store.Product("Restock")
+	if not buyable(product) then
+		Ui.Toast("This comes later. You can not buy it yet.", true)
+		return
+	end
+	local lines = {}
+	for _, egg in Eggs.List do
+		if not Stock.Has(egg.Id, serverTime(), getState().Profile.Restock) then
+			table.insert(lines, `{egg.Id} {string.format("%g", Stock.Chance[egg.Id])}%`)
+		end
+	end
+	Ui.Confirm(`New chance for the sold out eggs, only for you, until the next stock:\n{table.concat(lines, ", ")}`, if product.Id > 0 then `{ROBUX} {product.Price}` else "Test", function()
+		request("BuyProduct", "Restock")
+	end)
+end
+function Extra.StoreView()
+	local state = getState()
+	local owned, cards = state.Profile.Entitlements, {}
+	local function soon()
+		Ui.Toast("This comes later. You can not buy it yet.", true)
+	end
+	if state.Random then -- Roblox does not allow things with chance for every player
+		local active, left = Extra.ServerLuck()
+		local product = Store.NextLuck(active)
+		local top = active >= product.Luck
+		table.insert(cards, { Header = "SERVER LUCK" })
+		table.insert(cards, { Big = {
+			Picture = "Luck", Colors = { C(140, 240, 110), C(28, 160, 90) }, Button = price(product), Enabled = buyable(product),
+			Title = if active > 1 then (if top then `x{active} is on! +15 minutes` else `x{active} is on! Go to x{product.Luck}`) else `Server Luck x{product.Luck}`,
+			Sub = `For everybody here, 15 minutes{if left > 0 then ` ({clock(math.ceil(left))} left)` else ""}. Every dungeon gem is rolled {product.Luck} times and the best one counts.\n{luckNumbers(product.Luck)}`,
+			Run = function()
+				if buyable(product) then
+					request("BuyProduct", product.Key)
+				else
+					soon()
+				end
+			end,
+		} })
+		local restock = Store.Product("Restock")
+		table.insert(cards, { Big = { Picture = "Restock", Colors = { C(130, 206, 255), C(54, 110, 236) }, Button = price(restock), Enabled = buyable(restock), Title = "New eggs now!", Sub = "The sold out eggs get a new chance, only for you. You see all chances before you buy.", Run = Extra.Restock } })
+	end
+	table.insert(cards, { Header = "GAME PASSES - FOREVER" })
+	local row = {}
+	for i, item in Store.List do
+		local have = owned[item.Key]
+		table.insert(row, { Picture = item.Key, Colors = TINT[item.Key], Title = item.Name, Sub = item.Text, Button = if have then "Owned" else price(item), Enabled = buyable(item) and not have, Run = function()
+			if have then
+				return
+			elseif item.Id > 0 then
+				request("BuyPass", item.Key) -- opens Roblox's own purchase window
+			elseif studio then
+				request("TryPass", item.Key)
+			else
+				soon()
+			end
+		end })
+		if #row == 3 or i == #Store.List then
+			table.insert(cards, { Row = row })
+			row = {}
+		end
+	end
+	return { Head = if studio and not Store.Any() then "Studio: you can TEST everything for free. No Robux are used." elseif Store.Any() then "Optional. The whole game can be played for free." else "Coming later! You can play the whole game for free.", Cards = cards }
 end
 function Extra.CodesView()
 	return {
@@ -257,8 +336,11 @@ function Extra.Init(ctx)
 				return { Head = "Which pet can be in which egg? The chances never change.", Rows = rows, Filter = true }
 			end
 			local t = serverTime()
+			if p.Tutorial.Done and getState().Random and buyable(Store.Product("Restock")) then
+				table.insert(rows, { Color = Ui.Blue, Title = "New eggs now!", Sub = "A new chance for all sold out eggs, only for you", Buttons = { { Text = price(Store.Product("Restock")), Width = 130, Color = Ui.Blue, Run = Extra.Restock } } })
+			end
 			for _, egg in Eggs.List do
-				local there, chance = Stock.Has(egg.Id, t), Stock.Chance[egg.Id]
+				local there, chance = Stock.Has(egg.Id, t, p.Restock), Stock.Chance[egg.Id]
 				local names = {}
 				for i = 1, 3 do
 					table.insert(names, if egg.Pool[i] then egg.Pool[i].Pet.Name else nil)

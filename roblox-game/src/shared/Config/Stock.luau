@@ -1,15 +1,16 @@
 --!strict
 -- Which eggs the Egg Shop has right now. New stock every five minutes, the same on every server (counted from UTC).
--- Common is always there. The chances are shown in the shop; they never depend on the player or on Robux.
+-- Common is always there. The chances are shown in the shop; they never change.
+-- "Restock" (Robux, Config.Store) throws the dice once more for one player until the next new stock. Eggs that are there stay there.
 local Balance = require(script.Parent.Balance)
 local Stock = {
 	Seconds = 300,
-	-- percent for every new stock - TEST: Secret about twice a day, Eternal about once in a day and a half
-	Chance = { Common = 100, Uncommon = 50, Rare = 25, Epic = 12, Legendary = 6, Mythical = 2.5, Secret = 0.7, Eternal = 0.25 } :: { [string]: number },
+	-- percent for every new stock
+	Chance = { Common = 100, Uncommon = 75, Rare = 50, Epic = 25, Legendary = 10, Mythical = 7, Secret = 5, Eternal = 2.5 } :: { [string]: number },
 }
 -- a fixed "dice" from 0 to 1 for a stock number and an egg
-local function dice(slot: number, index: number): number
-	local x = (slot * 8 + index) % 2147483647 + 1
+local function dice(slot: number, index: number, seed: number): number
+	local x = (slot * 8 + index + seed * 97) % 2147483647 + 1
 	for _ = 1, 4 do
 		x = bit32.bxor(x, bit32.rshift(x, 15))
 		x = x * 48271 % 2147483647
@@ -22,8 +23,21 @@ end
 function Stock.Left(now: number): number
 	return Stock.Seconds - now % Stock.Seconds
 end
-function Stock.Has(eggId: string, now: number): boolean
-	local index = table.find(Balance.RarityOrder, eggId)
-	return index ~= nil and dice(Stock.Slot(now), index) * 100 < Stock.Chance[eggId]
+export type Restock = { Slot: number, Seeds: { number } }
+function Stock.Has(eggId: string, now: number, restock: Restock?): boolean
+	local index, slot = table.find(Balance.RarityOrder, eggId), Stock.Slot(now)
+	if not index then
+		return false
+	elseif dice(slot, index, 0) * 100 < Stock.Chance[eggId] then
+		return true
+	end
+	if restock and restock.Slot == slot then
+		for _, seed in restock.Seeds do
+			if dice(slot, index, seed) * 100 < Stock.Chance[eggId] then
+				return true
+			end
+		end
+	end
+	return false
 end
 return Stock

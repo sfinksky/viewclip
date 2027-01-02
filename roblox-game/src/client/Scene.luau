@@ -69,8 +69,8 @@ end
 local MIX = {
 	LevelUp = { { "LevelUp", 0, 1 }, { "LevelUp", 0.13, 1.26 }, { "LevelUp", 0.26, 1.5 }, { "LevelUp", 0.42, 2 }, { "Victory", 0.42, 1 } },
 	Victory = { { "Victory", 0, 1 }, { "Hatch", 0.2, 1 }, { "Hatch", 0.35, 1.26 }, { "Hatch", 0.5, 1.5 } },
-	Hatch = { { "Slam", 0, 1.8 }, { "Hatch", 0.1, 1 }, { "Hatch", 0.22, 1.33 }, { "Hatch", 0.34, 1.68 } },
-	Craft = { { "Slam", 0, 1.9 }, { "Slam", 0.16, 2.1 }, { "Craft", 0.3, 1 }, { "Coin", 0.38, 1.5 } },
+	Hatch = { { "Hatch", 0, 1 }, { "Hatch", 0.16, 1.25 }, { "Hatch", 0.32, 1.5 }, { "Hatch", 0.5, 2 } },
+	Craft = { { "Craft", 0, 1 }, { "Hatch", 0.1, 1.5 }, { "Hatch", 0.24, 2 } },
 	Coin = { { "Coin", 0, 1 }, { "Coin", 0.07, 1.34 } },
 	Drop = { { "Drop", 0, 1 }, { "Drop", 0.08, 1.26 }, { "Drop", 0.16, 1.5 } },
 	Jump = { { "Jump", 0, 1 }, { "Drop", 0.05, 0.8 } },
@@ -509,7 +509,7 @@ local function petVisual(id, size, mutation, scale)
 	local kind = Weather.ByMutation[mutation or ""]
 	return Visuals.Create(id, folder, (Balance.SizeScale[size or "Normal"] or 1) * (scale or 1), if kind then kind.Color else nil)
 end
-local pets, eggs = {}, {}
+local pets, eggs, seenEggs = {}, {}, {}
 -- an egg in a nest: a clock above it, and it shakes when it is ready
 local function addEgg(marker)
 	local egg = Eggs.ById[marker:GetAttribute("EggId") or ""]
@@ -518,7 +518,11 @@ local function addEgg(marker)
 	end
 	local gui, words = label(marker, egg.Name, UDim2.fromScale(7, 2.4), Vector3.new(0, 4.6, 0), if egg.Id == "Secret" then Color3.new(1, 1, 1) else Balance.RarityColor[egg.Id])
 	gui.MaxDistance = 60
-	eggs[marker] = { Marker = marker, Egg = egg, Words = words, Visual = Visuals.Create(egg.Model, folder, 1.7), NextText = 0 }
+	-- a new egg falls into the nest; the server makes new markers now and then, they must not fall again
+	local key = `{marker:GetAttribute("Start")}/{math.floor(marker.Position.X)}/{math.floor(marker.Position.Z)}`
+	local born = if seenEggs[key] then 0 else os.clock()
+	seenEggs[key] = true
+	eggs[marker] = { Born = born, Marker = marker, Egg = egg, Words = words, Visual = Visuals.Create(egg.Model, folder, 1.7), NextText = 0 }
 end
 local function animateEgg(data, t)
 	if t >= data.NextText then
@@ -528,7 +532,19 @@ local function animateEgg(data, t)
 		data.Words.Text = data.Egg.Name .. "\n" .. (if left <= 0 then "READY! Come and open it" elseif left >= 3600 then `{math.floor(left / 3600)} h {math.floor(left % 3600 / 60)} min` elseif left >= 60 then `{math.floor(left / 60)}:{string.format("%02d", math.floor(left % 60))}` else `{math.ceil(left)} s`)
 	end
 	local shake = if data.Ready and t % 1.4 < 0.7 then math.sin(t * 34) * 0.16 else math.sin(t * 2) * 0.03
-	Visuals.Pose(data.Visual, CFrame.new(data.Marker.Position) * CFrame.Angles(0, 0, shake), {})
+	local age, high = t - data.Born, 0
+	if age < 0.45 then
+		high = 16 * (1 - (age / 0.45) ^ 2)
+	elseif age < 1.3 then -- two small jumps
+		if not data.Landed then
+			data.Landed = true
+			wave(data.Marker.Position, 9, C(255, 255, 255))
+			debris(data.Marker.Position, C(255, 222, 130), 9, 13, 0.4)
+		end
+		local hop = (age - 0.45) / 0.85
+		high = math.abs(math.sin(hop * math.pi * 2)) * 2.2 * (1 - hop)
+	end
+	Visuals.Pose(data.Visual, CFrame.new(data.Marker.Position + Vector3.new(0, high, 0)) * CFrame.Angles(0, if age < 1.3 then (1.3 - age) * 5 else 0, shake), {})
 end
 local function addPet(marker)
 	if marker:GetAttribute("EggId") then

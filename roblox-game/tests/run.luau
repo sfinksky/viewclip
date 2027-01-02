@@ -258,6 +258,34 @@ section("new player, tutorial from start to end", function()
 		s.Profile.Gold = before
 	end
 	s.Profile.Gold -= 1e7
+	-- Robux products: nothing without a number, every receipt exactly once
+	local Store = server.require(server.game:GetService("ReplicatedStorage").Shared.Config.Store)
+	local market = server.game:GetService("MarketplaceService")
+	check("not for sale yet", not call(anna, "BuyProduct", "Restock") and not call(anna, "BuyProduct", "Luck2") and not call(anna, "TryPass", "FarmSlot2") and not call(anna, "BuyProduct", {}))
+	check("luck is off", state(anna).Luck.Until == 0 and state(anna).Random == true)
+	local function receipt(id, productId)
+		return market.ProcessReceipt({ PlayerId = anna.UserId, ProductId = productId, PurchaseId = id }).Name
+	end
+	check("unknown product is not granted", receipt("r0", 0) == "NotProcessedYet")
+	Store.Products[2].Id = 77
+	check("luck receipt", receipt("r1", 77) == "PurchaseGranted" and receipt("r1", 77) == "PurchaseGranted")
+	H.Tick(server, 0.3)
+	local first = state(anna).Luck
+	check("luck x2 for 15 minutes, once", first.Factor == 2 and first.Until - H.now > 890 and first.Until - H.now <= 900, first.Until - H.now)
+	receipt("r2", 77)
+	H.Tick(server, 0.3)
+	local Top = server.require(server.game:GetService("ServerScriptService").Services.Leaderboards)
+	local fake = { { Player = anna, Profile = s.Profile } }
+	check("robux are counted once per receipt", s.Profile.Counters.Robux == 398 and Top.Top("Robux", fake)[1].Value == 398, s.Profile.Counters.Robux)
+	check("time is counted", s.Profile.Counters.Seconds > 0)
+	Top.Submit(fake[1], true)
+	H.top.LevelUp_Top_Time_Live_v1["999"] = 1e6 -- somebody from another server
+	H.Tick(server, 130)
+	local sign = hub.Leaderboards.Time.Words
+	check("leaderboard with names", sign.Row1.Who.Text == "User999" and sign.Row1.Value.Text == "277 h 46 min" and sign.Row2.Who.Text == "Anna", sign.Row1.Value.Text .. sign.Row2.Who.Text)
+	check("same step again: longer", state(anna).Luck.Factor == 2 and state(anna).Luck.Until - H.now > 1550)
+	Store.Products[2].Id = 0
+	H.now += 2000
 	check("wrong code", not call(anna, "Redeem", "nope") and not call(anna, "Redeem", "LEVELUP"))
 	H.now += 4
 	local beforeCode = s.Profile.Gold
@@ -682,6 +710,33 @@ section("shop plan, weather, pets, quests, passes", function()
 		check("stock chance " .. id, math.abs(seen[id] / slots * 100 - chance) < 0.12 + chance * 0.03, seen[id] / slots * 100)
 	end
 	check("same stock for five minutes", Stock.Has("Rare", 3000) == Stock.Has("Rare", 3299) and Stock.Left(3299) == 1)
+	local r = Rules.NewProfile(now)
+	r.Gold = 1e9
+	local slot = 0
+	while Stock.Has("Rare", slot * 300) or Stock.Has("Epic", slot * 300) do
+		slot += 1
+	end
+	check("sold out", not Rules.BuyEgg(r, "Rare", slot * 300) and Rules.CanRestock(r, slot * 300))
+	local tries = 0
+	while Rules.CanRestock(r, slot * 300) and tries < 2000 do
+		Rules.Restock(r, slot * 300, math.random)
+		tries += 1
+	end
+	check("restock brings eggs", tries > 1 and tries < 2000 and Rules.BuyEgg(r, "Rare", slot * 300 + 299) == true, tries)
+	check("restock ends with the stock", (Rules.BuyEgg(r, "Rare", slot * 300 + 300) == true) == Stock.Has("Rare", slot * 300 + 300))
+	local hit, all2 = 0, 20000
+	for i = 1, all2 do
+		r.Restock = { Slot = 0, Seeds = {} }
+		Rules.Restock(r, slot * 300, math.random)
+		hit += if Stock.Has("Epic", slot * 300, r.Restock) then 1 else 0
+	end
+	check("restock uses the shown chance", math.abs(hit / all2 - 0.25) < 0.015, hit / all2)
+	local plain, lucky, top = 0, 0, Dungeons.ByRank.E.Loot[#Dungeons.ByRank.E.Loot]
+	for _ = 1, 40000 do
+		plain += if Gems.ById[Rules.RollGem(Dungeons.ByRank.E, math.random)].Rarity == top[1] then 1 else 0
+		lucky += if Gems.ById[Rules.RollGem(Dungeons.ByRank.E, math.random, 1, 3)].Rarity == top[1] then 1 else 0
+	end
+	check("server luck x3 as shown", math.abs(plain / 40000 - top[2]) < 0.01 and math.abs(lucky / 40000 - (1 - (1 - top[2]) ^ 3)) < 0.015, lucky / 40000)
 	check("unknown egg is never there", not Stock.Has("Gold", 0))
 	check("codes: junk", not Rules.Redeem(p, 5) and not Rules.Redeem(p, "") and not Rules.Redeem(p, string.rep("A", 1e5)) and not Rules.Redeem(p, "__index"))
 	check("codes: gems", Rules.Redeem(p, "gems") and not Rules.Redeem(p, "GEMS"))
@@ -890,7 +945,7 @@ section("client: every menu and effect", function()
 	H.Tick(env, 1)
 	local gui = pg:FindFirstChild("LevelUpUI")
 	local function press(text, under)
-		local grey, found = Color3.fromRGB(148, 152, 172), nil
+		local grey, found = Color3.fromRGB(164, 170, 194), nil
 		for _, b in (under or gui):GetDescendants() do
 			if b.ClassName == "TextButton" and b.Text == text and (not found or found.BackgroundColor3 == grey) then
 				found = b -- an active button wins over a grey one
@@ -936,6 +991,9 @@ section("client: every menu and effect", function()
 				n.low = o.TextYAlignment.Name == "Bottom"
 				n.g = o.FontFace.Family ~= "rbxasset://fonts/families/FredokaOne.json" and not string.find(o.FontFace.Family, "Fredoka")
 			end
+			if o.ClassName == "ImageLabel" then
+				n.img = { o.Image, o.ImageRectOffset.X, o.ImageRectOffset.Y, o.ImageRectSize.X }
+			end
 			for _, k in o:GetChildren() do
 				if k.ClassName == "UICorner" then
 					n.corner = { k.CornerRadius.Scale, k.CornerRadius.Offset }
@@ -944,7 +1002,7 @@ section("client: every menu and effect", function()
 				elseif k.ClassName == "UIGradient" then
 					n.grad = {}
 					for _, key in k.Color.Keypoints do
-						table.insert(n.grad, { key.Time, key.Value.R })
+						table.insert(n.grad, { key.Time, key.Value.R, key.Value.G, key.Value.B })
 					end
 				elseif k.ClassName == "UIListLayout" then
 					n.list = { k.FillDirection.Name, k.Padding.Offset, k.HorizontalAlignment.Name }
@@ -988,7 +1046,12 @@ section("client: every menu and effect", function()
 	end
 	press("Gear", window)
 	shoot("inventory")
-	check("robux shop only announces", press("Shop") and press("Robux", window) and rows() == 14, rows())
+	check("robux shop only announces", press("Shop") and press("Robux", window) and #(window:GetDescendants()) > 200)
+	local cards = 0
+	for _, d in window:GetDescendants() do
+		cards += if d.Name == "Card" then 1 else 0
+	end
+	check("17 cards", cards == 17, cards)
 	shoot("robux")
 	check("codes", press("Codes", window) and rows() == 1)
 	local typed = window:FindFirstChild("Typed", true)
@@ -1129,11 +1192,19 @@ section("client: every menu and effect", function()
 	end
 	local owned = pets()
 	check("open the egg", press("Open!", window))
+	env.game:GetService("Workspace").FarmPets.ChildRemoved:Fire(marker) -- the stand-in engine does not announce it
 	H.Tick(env, 0.2)
 	local reel = gui.Root:FindFirstChild("Reel")
-	check("row of pets", reel ~= nil and pets() == owned + 1 and not window.Visible)
-	H.now += 2
+	check("egg first, no pets yet", reel ~= nil and not reel.Case.Visible and pets() == owned + 1 and not window.Visible)
+	for i, wait in { 0.3, 0.6, 0.6, 0.4 } do -- every picture takes 0.3 s more
+		H.now += wait
+		RENDER:Fire(0.016)
+		shoot("flight" .. i)
+	end
+	check("the egg flies", reel.Egg.Visible and string.find(reel.High.Text, "km") ~= nil, reel.High.Text)
+	H.now += 2.4
 	RENDER:Fire(0.016)
+	check("row of pets", reel.Case.Visible and not reel.Egg.Visible)
 	shoot("reel")
 	local middle = nil
 	for _ = 1, 60 do

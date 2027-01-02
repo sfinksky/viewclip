@@ -356,9 +356,9 @@ local function plot(parent, index, cf)
 		end
 		prompt(nest, "Look", "Egg nest", "Nest", `{index}/{i}`).MaxActivationDistance = 7
 	end
-	-- six pet spots (the sixth stays unused until an optional later slot)
-	for i = 0, 5 do
-		local spot = disc(m, "Spot" .. i + 1, 7, 0.16, cf * CFrame.new(-12 + 12 * (i % 3), 0.66, if i < 3 then -7 else 4), C(186, 244, 128), M.SmoothPlastic, deco())
+	-- eight pet spots: five for gold, three for the optional extras (the Golden Dragon stands between the last two)
+	for i = 0, 7 do
+		local spot = disc(m, "Spot" .. i + 1, 7, 0.16, cf * CFrame.new(if i == 7 then 12 else -12 + 12 * (i % 3), 0.66, -7 + i // 3 * 11), C(186, 244, 128), M.SmoothPlastic, deco())
 		spot:SetAttribute("Spot", i + 1)
 	end
 end
@@ -725,6 +725,67 @@ function World.BuildHub(): Model
 		board(counter, "Title", "LUCKY WHEEL", C(255, 236, 90), 16.2, 16, 3)
 		board(counter, "Timer", "One free spin every few hours", C(255, 255, 255), 13.9, 13, 1.5)
 		prompt(counter, "Spin", "Lucky Wheel", "Wheel", "Wheel")
+	end
+
+	-- three leaderboards behind the place where players appear (the server writes the names)
+	do
+		local m = model(hub, "Leaderboards")
+		part(m, "Floor", Vector3.new(56, 0.5, 9), at(0, 0.2, 101), LIGHTSTONE, M.SmoothPlastic)
+		for i, def in { { "Robux", "TOP SUPPORTERS", C(62, 198, 96) }, { "Rate", "MOST GOLD / SECOND", C(255, 176, 48) }, { "Time", "MOST TIME PLAYED", C(82, 130, 255) } } do
+			-- seen from the village the first one is on the right side
+			local cf = at((2 - i) * -17.5, 9.2, if i == 2 then 103 else 101, if i == 2 then 0 else (2 - i) * 14)
+			part(m, "Frame", Vector3.new(16.4, 17.4, 0.8), cf * CFrame.new(0, 0, 0.3), def[3], M.SmoothPlastic)
+			for _, x in { -6.5, 6.5 } do
+				disc(m, "Post", 1.3, 3, cf * CFrame.new(x, -8.4, 1.4), C(255, 255, 255))
+				ball(m, "Ball", 2, cf * CFrame.new(x * 1.24, 8.6, 0.3), C(255, 226, 110))
+			end
+			local sign = part(m, def[1], Vector3.new(15, 16, 0.4), cf, C(44, 38, 86), M.SmoothPlastic)
+			local gui = Instance.new("SurfaceGui")
+			gui.Name = "Words"
+			gui.Face = Enum.NormalId.Front
+			gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+			gui.PixelsPerStud = 40
+			gui.LightInfluence = 0
+			gui.MaxDistance = 130
+			local function words(parent, name, text, x, y, w, h, color, left)
+				local label = Instance.new("TextLabel")
+				label.Name = name
+				label.Text = text
+				label.Position = UDim2.fromScale(x, y)
+				label.Size = UDim2.fromScale(w, h)
+				label.BackgroundTransparency = 1
+				label.TextScaled = true
+				label.FontFace = Font.fromEnum(Enum.Font.FredokaOne)
+				label.TextColor3 = color
+				label.TextXAlignment = if left == nil then Enum.TextXAlignment.Center elseif left then Enum.TextXAlignment.Left else Enum.TextXAlignment.Right
+				label.Parent = parent
+				return label
+			end
+			local head = Instance.new("Frame")
+			head.Name = "Head"
+			head.Size = UDim2.fromScale(1, 0.13)
+			head.BackgroundColor3 = def[3]
+			head.BorderSizePixel = 0
+			head.Parent = gui
+			words(head, "Title", def[2], 0.04, 0.16, 0.92, 0.7, C(255, 255, 255))
+			words(gui, "Where", "", 0.05, 0.14, 0.9, 0.045, C(190, 186, 230))
+			for k = 1, 10 do
+				local row = Instance.new("Frame")
+				row.Name = "Row" .. k
+				row.Position = UDim2.fromScale(0.03, 0.195 + (k - 1) * 0.079)
+				row.Size = UDim2.fromScale(0.94, 0.071)
+				row.BorderSizePixel = 0
+				row.BackgroundColor3 = if k == 1 then C(255, 190, 50) elseif k == 2 then C(168, 180, 214) elseif k == 3 then C(222, 138, 82) else C(66, 58, 122)
+				local corner = Instance.new("UICorner")
+				corner.CornerRadius = UDim.new(0.25, 0)
+				corner.Parent = row
+				words(row, "Place", tostring(k), 0.01, 0.14, 0.1, 0.72, C(255, 255, 255))
+				words(row, "Who", "-", 0.13, 0.14, 0.47, 0.72, C(255, 255, 255), true)
+				words(row, "Value", "", 0.61, 0.14, 0.37, 0.72, C(255, 244, 190), false)
+				row.Parent = gui
+			end
+			gui.Parent = sign
+		end
 	end
 
 	-- training area and reserved places (announced for later updates)

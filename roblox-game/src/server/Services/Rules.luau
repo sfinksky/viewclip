@@ -45,6 +45,8 @@ function Rules.NewProfile(now: number): Profile
 		Weather = { Goal = "Rain", Progress = {}, Tokens = {} },
 		Loadouts = {}, -- "1".."5" -> { Name, Equipped }
 		Entitlements = {}, -- game passes confirmed by Roblox
+		Restock = { Slot = 0, Seeds = {} }, -- bought new eggs, only until the next normal stock
+		Receipts = {}, -- the last purchases, so that Roblox never gives one twice
 		Codes = {}, -- code -> true (already used)
 		Once = {}, -- one-time gifts already given
 		Progress = { HighestRank = "", Clears = {} },
@@ -209,8 +211,13 @@ local function rollRarity(dungeon: any, random: () -> number): string
 	return rarity
 end
 -- Luck (1 to 2, only from free quests) is the chance to roll twice and keep the better rarity.
-function Rules.RollGem(dungeon: any, random: () -> number, luck: number?): string
+-- Server Luck xN: every gem is rolled N times and the best one counts.
+function Rules.RollGem(dungeon: any, random: () -> number, luck: number?, rolls: number?): string
 	local rarity = rollRarity(dungeon, random)
+	for _ = 2, rolls or 1 do
+		local again = rollRarity(dungeon, random)
+		rarity = if Balance.GemValue[again] > Balance.GemValue[rarity] then again else rarity
+	end
 	if luck and luck > 1 and random() < luck - 1 then
 		local second = rollRarity(dungeon, random)
 		if Balance.GemValue[second] > Balance.GemValue[rarity] then
@@ -378,7 +385,7 @@ function Rules.BuyEgg(p: Profile, eggId: unknown, now: number): (boolean, string
 	local egg = if type(eggId) == "string" then Eggs.ById[eggId] else nil
 	if not egg then
 		return false, E.Invalid
-	elseif not Stock.Has(egg.Id, now) then
+	elseif not Stock.Has(egg.Id, now, p.Restock) then
 		return false, E.NoStock
 	elseif p.Gold < egg.Price then
 		return false, E.Gold
@@ -389,6 +396,32 @@ function Rules.BuyEgg(p: Profile, eggId: unknown, now: number): (boolean, string
 	p.Eggs[newKey(p, "e")] = { Egg = egg.Id }
 	Rules.Tutorial(p, "BuyEgg")
 	return true, `{egg.Name} bought! Put it in a nest on your farm.`
+end
+-- new dice for the eggs that are sold out (only this player, only until the next stock)
+function Rules.CanRestock(p: Profile, now: number): boolean
+	for id in Stock.Chance do
+		if not Stock.Has(id, now, p.Restock) then
+			return true
+		end
+	end
+	return false
+end
+function Rules.Restock(p: Profile, now: number, random: () -> number): string
+	local slot, before = Stock.Slot(now), {}
+	if p.Restock.Slot ~= slot then
+		p.Restock = { Slot = slot, Seeds = {} }
+	end
+	for id in Stock.Chance do
+		before[id] = Stock.Has(id, now, p.Restock)
+	end
+	table.insert(p.Restock.Seeds, math.floor(random() * 1e7) + 1)
+	local new = {}
+	for _, egg in Eggs.List do
+		if not before[egg.Id] and Stock.Has(egg.Id, now, p.Restock) then
+			table.insert(new, egg.Name)
+		end
+	end
+	return if #new > 0 then "New in stock: " .. table.concat(new, ", ") else "New stock! This time no new egg was there."
 end
 -- "Incubators" in the profile is the number of nests
 function Rules.BuyIncubator(p: Profile): (boolean, string?)

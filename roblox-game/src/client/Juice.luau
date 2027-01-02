@@ -156,12 +156,24 @@ function Juice.Reveal(words, name, rarity, id, slot)
 		cover:Destroy()
 	end)
 	local rays = Ui.New("Frame", { Parent = middle, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = O(300, 300), BackgroundTransparency = 1, Visible = false, ZIndex = 53 })
-	for i = 0, 5 do -- turning sun rays
-		Ui.Frame({ Parent = rays, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = O(34, 470), Rotation = i * 30, BackgroundColor3 = color, BackgroundTransparency = 0.55, ZIndex = 53 })
+	for i = 0, 7 do -- turning sun rays
+		Ui.Frame({ Parent = rays, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = O(30, 560), Rotation = i * 22.5, BackgroundColor3 = color, BackgroundTransparency = 0.62, ZIndex = 53 })
 	end
 	local function show()
 		if cover.Parent == nil then
 			return
+		end
+		if not calm() then
+			-- white flash, then rings of light; the rarer, the more
+			local flash = Ui.Frame({ Parent = cover, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C(255, 255, 255), ZIndex = 59 })
+			tween(flash, 0.5, { BackgroundTransparency = 1 })
+			task.delay(0.55, flash.Destroy, flash)
+			for i = 1, math.clamp((table.find(Balance.RarityOrder, rarity) or 1), 2, 6) do
+				local line = Ui.Stroke(color:Lerp(C(255, 255, 255), 0.3), 14)
+				local ring = Ui.New("Frame", { Parent = middle, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = O(60, 60), BackgroundTransparency = 1, ZIndex = 54 }, { Ui.New("UICorner", { CornerRadius = UDim.new(1, 0) }), line })
+				tween(ring, 0.8, { Size = O(900, 900) }, nil, nil, (i - 1) * 0.16)
+				tween(line, 0.8, { Transparency = 1, Thickness = 2 }, nil, nil, (i - 1) * 0.16)
+			end
 		end
 		rays.Visible = true
 		if not calm() then
@@ -170,7 +182,12 @@ function Juice.Reveal(words, name, rarity, id, slot)
 		local picture = Icon.Single(id, slot, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = O(230, 230), ZIndex = 55 })
 		if picture then
 			picture.Parent = middle
-			Juice.Bump(picture, 0.2)
+			Juice.Bump(picture, 0.1)
+			if not calm() then -- turns in, then floats up and down
+				picture.Rotation = -30
+				tween(picture, 0.5, { Rotation = 0 }, Enum.EasingStyle.Back)
+				tween(picture, 0.7, { Position = UDim2.new(0.5, 0, 0.5, -12) }, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, 0.5, -1, true)
+			end
 		end
 		Ui.Text({ Parent = middle, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, -66), Size = O(560, 56), Text = words, TextSize = 46, TextColor3 = C(255, 226, 74), Outline = true, ZIndex = 56 })
 		Ui.Text({ Parent = middle, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 1, 2), Size = O(560, 40), Text = name, TextSize = 34, Outline = true, ZIndex = 56 })
@@ -181,7 +198,7 @@ function Juice.Reveal(words, name, rarity, id, slot)
 	show()
 end
 
--------------------------------------------------------------- opening an egg: a long row of pets runs by and stops at yours
+-------------------------------------------------------------- opening an egg: it flies into space, then a long row of pets runs by and stops at yours
 local TILE, GAP = 132, 8
 local function cover(name)
 	local old = root:FindFirstChild(name)
@@ -189,6 +206,75 @@ local function cover(name)
 		old:Destroy()
 	end
 	return Ui.New("TextButton", { Name = name, Parent = root, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C(20, 14, 46), BackgroundTransparency = 0.35, Text = "", AutoButtonColor = false, ZIndex = 52 })
+end
+-- The egg shakes, jumps and flies past the moon and the planets. Everything is a function of the time.
+local FLIGHT = 3.4
+local DAY, DUSK, SPACE = C(112, 200, 255), C(122, 84, 220), C(18, 12, 48)
+local function flight(back, egg)
+	local stars, planets, flames = {}, {}, {}
+	for i = 1, 44 do
+		local size = 2 + i % 4
+		stars[i] = { Size = size, X = math.random(), Y = math.random(), Frame = Ui.Frame({ Name = "Star", Parent = back, AnchorPoint = Vector2.new(0.5, 0.5), Size = O(size, size), BackgroundColor3 = if i % 5 == 0 then C(255, 226, 150) else C(255, 255, 255), BackgroundTransparency = 1, ZIndex = 52 }, { Ui.Corner(4) }) }
+	end
+	for i, def in { { "Earth", 0.5, 1.15, 420 }, { "Moon", 0.2, 1.75, 150 }, { "Planet", 0.8, 2.3, 230 } } do -- picture, where, when, how big
+		planets[i] = { Def = def, Picture = Ui.Sheet(def[1], { Name = "Planet", Parent = back, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(def[2], -1), Size = O(def[4], def[4]), ZIndex = 53 }) }
+	end
+	for i, color in { C(255, 120, 40), C(255, 190, 50), C(255, 246, 180) } do
+		flames[i] = Ui.Frame({ Name = "Flame", Parent = back, AnchorPoint = Vector2.new(0.5, 0), Visible = false, BackgroundColor3 = color, ZIndex = 53 + i }, { Ui.New("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+	end
+	local shell = Icon.Single(egg.Model, nil, { Name = "Egg", AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = 58 })
+	if shell then
+		shell.Parent = back
+	end
+	local high = Ui.Text({ Name = "High", Parent = back, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.14), Size = O(600, 60), Text = "", TextSize = 44, Outline = true, ZIndex = 58 })
+	local started = false
+	return function(t)
+		local go = math.clamp((t - 1.1) / (FLIGHT - 1.1), 0, 1) -- 0 on the ground, 1 in space
+		back.BackgroundColor3 = if go < 0.4 then DAY:Lerp(DUSK, go / 0.4) else DUSK:Lerp(SPACE, (go - 0.4) / 0.6)
+		local speed = math.sin(math.clamp(go, 0, 1) * math.pi) -- fast in the middle
+		local way = go * go * (3 - 2 * go) * 7 + math.max(0, t - FLIGHT) * 0.02
+		for _, each in stars do
+			each.Frame.Position = UDim2.fromScale(each.X, (each.Y + way * (0.3 + each.Size * 0.16)) % 1)
+			each.Frame.Size = O(each.Size, each.Size * (1 + speed * 16))
+			each.Frame.BackgroundTransparency = 1 - math.clamp(go * 2.4 - 0.5, 0, 1)
+		end
+		for _, each in planets do
+			if each.Picture then
+				each.Picture.Position = UDim2.fromScale(each.Def[2], -0.4 + (t - each.Def[3]) * 1.5)
+				each.Picture.Rotation = t * 14
+			end
+		end
+		if t >= 1.1 and not started then
+			started = true
+			Scene.Sound("Jump")
+		end
+		local flying = go > 0 and go < 1
+		for i, flame in flames do
+			local long = (210 - i * 50) * (0.85 + 0.15 * math.sin(t * 50 + i * 2))
+			flame.Visible = flying
+			flame.Size = O(108 - i * 24, long)
+			flame.Position = UDim2.new(0.5, math.sin(t * 43) * 3, 0.5, 60)
+		end
+		if shell then
+			shell.Visible = t < FLIGHT
+			local y, wide, tall, turn = 0.6, 1, 1, 0
+			if t < 0.8 then -- shakes more and more
+				turn = math.sin(t * 46) * 13 * t
+			elseif t < 1.1 then -- gets ready to jump
+				local k = math.sin((t - 0.8) / 0.3 * math.pi / 2)
+				y, wide, tall = 0.6 + 0.06 * k, 1 + 0.2 * k, 1 - 0.28 * k
+			else
+				local k = math.min(1, (t - 1.1) / 0.35)
+				y, wide, tall = 0.66 - 0.18 * k, 1.2 - 0.34 * k + 0.14 * go, 0.72 + 0.5 * k - 0.22 * go
+				turn = math.sin(t * 30) * 3 * (1 - go) + go * go * 360
+			end
+			shell.Position = UDim2.fromScale(0.5, y)
+			shell.Rotation = turn
+			shell.Size = O(250 * wide, 250 * tall)
+		end
+		high.Visible = t < FLIGHT
+		high.Text = if go > 0 then `{Formulas.Comma(math.floor(384400 * go ^ 3))} km` else "3, 2, 1 ..."
+	end
 end
 -- egg: from Config.Eggs, petId: what the server has already decided
 function Juice.Reel(egg, petId)
@@ -210,12 +296,15 @@ function Juice.Reel(egg, petId)
 	end
 	local color = if egg.Id == "Secret" then C(255, 255, 255) else Balance.RarityColor[egg.Id]
 	local back = cover("Reel")
-	Ui.Text({ Parent = back, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, -136), Size = O(600, 60), Text = egg.Name, TextSize = 46, TextColor3 = color, Outline = true, ZIndex = 54 })
-	Ui.Text({ Parent = back, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 116), Size = O(600, 30), Text = "Tap to skip", TextSize = 20, Outline = true, ZIndex = 54 })
-	local case = Ui.Frame({ Name = "Case", Parent = back, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = O(700, 172), BackgroundColor3 = C(64, 48, 120), ClipsDescendants = true, ZIndex = 53 }, { Ui.Corner(16), Ui.Stroke(Ui.Line, 5) })
-	local pointer = nil -- a red mark above and below the winner
+	back.BackgroundTransparency = 0
+	local sky = flight(back, egg)
+	local name = Ui.Text({ Parent = back, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, -136), Size = O(600, 60), Text = egg.Name, TextSize = 46, TextColor3 = color, Visible = false, Outline = true, ZIndex = 54 })
+	Ui.Text({ Parent = back, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -18), Size = O(600, 30), Text = "Tap to skip", TextSize = 20, Outline = true, ZIndex = 54 })
+	local case = Ui.Frame({ Name = "Case", Parent = back, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = O(700, 172), BackgroundColor3 = C(74, 56, 150), BackgroundTransparency = 0.25, Visible = false, ClipsDescendants = true, ZIndex = 53 }, { Ui.Corner(20), Ui.Stroke(color, 4) })
+	local pointer, pointers = nil, {} -- a red mark above and below the winner
 	for _, side in { -1, 1 } do
-		pointer = Ui.Frame({ Name = "Pointer", Parent = back, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, side * 88), Size = O(30, 30), Rotation = 45, BackgroundColor3 = C(255, 62, 74), ZIndex = 57 }, { Ui.Corner(5), Ui.Stroke(Ui.Line, 3) })
+		pointer = Ui.Frame({ Name = "Pointer", Parent = back, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, side * 88), Size = O(30, 30), Rotation = 45, BackgroundColor3 = C(255, 62, 74), Visible = false, ZIndex = 57 }, { Ui.Corner(5), Ui.Stroke(Ui.Line, 3) })
+		table.insert(pointers, pointer)
 	end
 	-- only a few tiles exist; they come back on the right side when they leave on the left
 	local count = #pool
@@ -251,7 +340,16 @@ function Juice.Reel(egg, petId)
 			loop:Disconnect()
 			return
 		end
-		local t = (os.clock() - start) / 6.5
+		local age = os.clock() - start
+		sky(age)
+		if age < FLIGHT then
+			return
+		elseif not case.Visible then
+			case.Visible, name.Visible, pointers[1].Visible, pointers[2].Visible = true, true, true, true
+			Juice.Bump(case, 0.2)
+			Scene.Sound("Hatch")
+		end
+		local t = (age - FLIGHT) / 5
 		if t >= 1.12 then -- a short moment to look at the winner
 			stop()
 			return
@@ -264,7 +362,7 @@ function Juice.Reel(egg, petId)
 		local now = math.floor(at / step + 0.5)
 		if now ~= last then
 			last = now
-			Scene.Sound("Click")
+			Scene.Sound("Tick")
 			Juice.Bump(pointer, 1.12)
 		end
 	end)

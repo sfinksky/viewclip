@@ -4,13 +4,15 @@ local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
 local TweenService = game:GetService("TweenService")
 local Icon = require(script.Parent:WaitForChild("Icon"))
+local Pictures = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared").Config.Pictures)
+local drawCards -- below
 local Ui = {}
 local C = Color3.fromRGB
-Ui.Wood, Ui.DarkWood, Ui.Gold, Ui.Paper, Ui.Ink = C(64, 104, 226), C(38, 32, 64), C(255, 200, 48), C(214, 232, 255), C(36, 28, 58)
-Ui.Green, Ui.Red, Ui.Blue, Ui.Grey = C(72, 208, 62), C(244, 62, 74), C(40, 150, 255), C(148, 152, 172)
-Ui.Line, Ui.Muted = C(20, 15, 34), C(82, 78, 112) -- outline of everything, small text on light rows
+Ui.Wood, Ui.DarkWood, Ui.Gold, Ui.Paper, Ui.Ink = C(82, 112, 246), C(36, 32, 66), C(255, 198, 64), C(238, 242, 255), C(40, 36, 76)
+Ui.Green, Ui.Red, Ui.Blue, Ui.Grey = C(62, 198, 96), C(255, 86, 100), C(60, 150, 255), C(164, 170, 194)
+Ui.Line, Ui.Muted = C(30, 24, 58), C(100, 100, 140) -- outline of everything, small text on light rows
 -- every window has its own colour
-local THEME = { Inventory = C(54, 132, 255), ["Pets & Farm"] = C(66, 196, 74), Skills = C(158, 84, 255), Shops = C(255, 176, 32), Blacksmith = C(255, 122, 36), ["Gem Seller"] = C(176, 82, 255), ["Egg Shop"] = C(255, 84, 132), ["Egg Nest"] = C(255, 150, 50), ["Lucky Wheel"] = C(158, 84, 255), More = C(36, 190, 214) }
+local THEME = { Inventory = C(76, 148, 255), ["Pets & Farm"] = C(72, 196, 112), Skills = C(150, 104, 250), Shops = C(255, 166, 64), Blacksmith = C(250, 130, 72), ["Gem Seller"] = C(170, 104, 246), ["Egg Shop"] = C(255, 112, 152), ["Egg Nest"] = C(255, 166, 84), More = C(56, 186, 212) }
 
 -- a picture for every tab, so that nobody has to read
 local SIGN = {
@@ -75,13 +77,11 @@ function Ui.Stroke(color, thickness, text)
 end
 -- glossy light from above; multiplies the colour below, so colours can still change
 function Ui.Shine(low)
-	local v = math.floor((low or 0.76) * 255)
-	local mid = math.floor((255 + v) / 2)
-	local light = math.min(255, mid + 14)
+	local v = math.floor((low or 0.8) * 255) -- one soft fade, no hard line in the middle
+	local mid = math.floor((255 * 2 + v) / 3)
 	return Ui.New("UIGradient", { Rotation = 90, Color = ColorSequence.new({
 		ColorSequenceKeypoint.new(0, C(255, 255, 255)),
-		ColorSequenceKeypoint.new(0.49, C(light, light, light)),
-		ColorSequenceKeypoint.new(0.51, C(mid, mid, mid)),
+		ColorSequenceKeypoint.new(0.5, C(mid, mid, mid)),
 		ColorSequenceKeypoint.new(1, C(v, v, v)),
 	}) })
 end
@@ -202,16 +202,11 @@ end
 local shade = Ui.Frame({ Name = "Shade", Parent = root, Visible = false, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C(12, 8, 30), BackgroundTransparency = 0.55, ZIndex = 19 }) -- never catches clicks
 local window = Ui.Frame({ Name = "Window", Parent = root, Visible = false, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, -34), Size = UDim2.fromOffset(740, 492), BackgroundColor3 = Ui.Wood, Active = true, ZIndex = 20 }, { Ui.Corner(20), Ui.Stroke(Ui.Line, 5), Ui.Shine(0.8) })
 local zoom = Ui.New("UIScale", { Parent = window })
-for i = 0, 15 do -- studs along the top, like on a toy brick
-	for j = 0, 1 do
-		Ui.Frame({ Name = "Stud", Parent = window, Position = UDim2.fromOffset(20 + i * 43 + j * 21, 7 + j * 22), Size = UDim2.fromOffset(17, 17), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.86, ZIndex = 11 }, { Ui.New("UICorner", { CornerRadius = UDim.new(1, 0) }) })
-	end
-end
 local title = Ui.Text({ Parent = window, Position = UDim2.fromOffset(20, 5), Size = UDim2.new(1, -90, 0, 44), TextSize = 34, TextXAlignment = Enum.TextXAlignment.Left, Outline = true, ZIndex = 12 })
 local close = Ui.Button({ Parent = window, Text = "X", TextSize = 28, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 12, 0, -12), Size = UDim2.fromOffset(56, 52), BackgroundColor3 = Ui.Red, ZIndex = 14 })
 local tabs = Ui.New("Frame", { Parent = window, Position = UDim2.fromOffset(14, 54), Size = UDim2.new(1, -28, 0, 56), BackgroundTransparency = 1, ZIndex = 11 }, { Ui.New("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6) }) })
 local paper = Ui.Frame({ Parent = window, Position = UDim2.fromOffset(14, 116), Size = UDim2.new(1, -28, 1, -130), BackgroundColor3 = Ui.Paper, ZIndex = 11 }, { Ui.Corner(14), Ui.Stroke() })
-local tip = Ui.Frame({ Name = "Tip", Parent = paper, Position = UDim2.fromOffset(8, 6), Size = UDim2.new(1, -16, 0, 32), BackgroundColor3 = C(255, 240, 150), ZIndex = 11 }, { Ui.Corner(10), Ui.Stroke(Ui.Line, 2) })
+local tip = Ui.Frame({ Name = "Tip", Parent = paper, Position = UDim2.fromOffset(8, 6), Size = UDim2.new(1, -16, 0, 32), BackgroundColor3 = C(255, 244, 204), ZIndex = 11 }, { Ui.Corner(10), Ui.Stroke(C(244, 214, 130), 2) })
 local head = Ui.Text({ Parent = tip, Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -24, 1, 0), TextColor3 = Ui.Ink, TextSize = 17, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 12 })
 local list = Ui.New("ScrollingFrame", { Parent = paper, Position = UDim2.fromOffset(8, 36), Size = UDim2.new(1, -16, 1, -42), BackgroundTransparency = 1, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 10, ScrollBarImageColor3 = Ui.Wood, ScrollingDirection = Enum.ScrollingDirection.Y, ZIndex = 12 }, {
 	Ui.New("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }),
@@ -268,6 +263,58 @@ function Ui.Close()
 end
 close.Activated:Connect(Ui.Close)
 
+-------------------------------------------------------------- cards: the Robux shop
+-- a picture out of the big sheet (Config.Pictures)
+function Ui.Sheet(name, props)
+	local cell = table.find(Pictures.Cells, name)
+	if not cell or Pictures.Sheet == 0 then
+		return nil
+	end
+	props.BackgroundTransparency = 1
+	props.Image = "rbxassetid://" .. Pictures.Sheet
+	props.ScaleType = Enum.ScaleType.Fit
+	props.ImageRectSize = Vector2.new(204, 204)
+	props.ImageRectOffset = Vector2.new((cell - 1) % 5 * 204, (cell - 1) // 5 * 204)
+	return Ui.New("ImageLabel", props)
+end
+local function drawCard(parent, card, x, w, h, big)
+	local frame = Ui.Frame({ Name = "Card", Parent = parent, Position = UDim2.fromOffset(x, 4), Size = UDim2.fromOffset(w, h), BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 12 }, { Ui.Corner(18), Ui.Stroke(Ui.Line, 4), Ui.New("UIGradient", { Rotation = 90, Color = ColorSequence.new(card.Colors[1], card.Colors[2]) }) })
+	local glow = if big then 124 else 88 -- a light spot behind the picture
+	local at = if big then UDim2.fromOffset(12 + glow / 2, h / 2) else UDim2.new(0.5, 0, 0, 52)
+	Ui.Frame({ Parent = frame, AnchorPoint = Vector2.new(0.5, 0.5), Position = at, Size = UDim2.fromOffset(glow, glow), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.72, ZIndex = 12 }, { Ui.New("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+	Ui.Sheet(card.Picture, { Parent = frame, AnchorPoint = Vector2.new(0.5, 0.5), Position = at, Size = UDim2.fromOffset(glow + 8, glow + 8), ZIndex = 13 })
+	local button = Ui.Button({ Parent = frame, AnchorPoint = if big then Vector2.new(1, 0.5) else Vector2.new(0.5, 1), Position = if big then UDim2.new(1, -16, 0.5, 0) else UDim2.new(0.5, 0, 1, -10), Size = if big then UDim2.fromOffset(150, 62) else UDim2.new(1, -24, 0, 36), Text = card.Button, TextSize = if big then 24 else 19, BackgroundColor3 = if card.Enabled == false then Ui.Grey else Ui.Green, ZIndex = 14 }, card.Run)
+	button.Name = "Price"
+	if big then
+		Ui.Text({ Parent = frame, Position = UDim2.fromOffset(152, 10), Size = UDim2.new(1, -330, 0, 36), Text = card.Title, TextSize = 29, TextWrapped = false, TextXAlignment = Enum.TextXAlignment.Left, Outline = true, ZIndex = 13 })
+		Ui.Text({ Parent = frame, Position = UDim2.fromOffset(152, 48), Size = UDim2.new(1, -330, 1, -54), Text = card.Sub, TextSize = 14, Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 13 })
+	else
+		Ui.Text({ Parent = frame, Position = UDim2.fromOffset(6, 100), Size = UDim2.new(1, -12, 0, 26), Text = card.Title, TextSize = 20, TextWrapped = false, Outline = true, ZIndex = 13 })
+		Ui.Text({ Parent = frame, Position = UDim2.fromOffset(10, 126), Size = UDim2.new(1, -20, 0, 32), Text = card.Sub, TextSize = 12, Font = Enum.Font.GothamBold, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 13 })
+	end
+	return frame
+end
+-- cards: { { Header = text }, { Big = card }, { Row = { card, card, card } } }
+function drawCards(cards, pop)
+	for i, each in cards do
+		local h = if each.Header then 36 elseif each.Big then 142 else 214
+		local line = Ui.New("Frame", { Name = "Line", Parent = list, LayoutOrder = i, Size = UDim2.new(1, -2, 0, h), BackgroundTransparency = 1, ZIndex = 12 })
+		if each.Header then
+			Ui.Text({ Parent = line, Position = UDim2.fromOffset(6, 2), Size = UDim2.new(1, -12, 1, -2), Text = each.Header, TextSize = 25, TextColor3 = Ui.Gold, TextXAlignment = Enum.TextXAlignment.Left, Outline = true, ZIndex = 13 })
+		elseif each.Big then
+			drawCard(line, each.Big, 4, 662, h - 8, true)
+		else
+			for k, card in each.Row do
+				drawCard(line, card, 4 + (k - 1) * 224, 214, h - 8, false)
+			end
+		end
+		if pop and i <= 6 then
+			local grow = Ui.New("UIScale", { Parent = line, Scale = 0.75 })
+			TweenService:Create(grow, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out, 0, false, i * 0.05), { Scale = 1 }):Play()
+		end
+	end
+end
+
 -- view: { Head = string, Rows = { { Color, Title, TitleColor, Sub, Badge, Buttons = { { Text, Color, Enabled, Run } } } } }
 function Ui.Refresh()
 	local open = Ui.Open
@@ -288,7 +335,7 @@ function Ui.Refresh()
 		end
 	end
 	for _, name in open.Tabs do
-		local button = Ui.Button({ Parent = tabs, Text = name, TextSize = 17, TextYAlignment = Enum.TextYAlignment.Bottom, Size = UDim2.new(1 / #open.Tabs, -6, 1, 0), BackgroundColor3 = if name == open.Tab then Ui.Gold else C(88, 80, 140), ZIndex = 12 }, function()
+		local button = Ui.Button({ Parent = tabs, Text = name, TextSize = 17, TextYAlignment = Enum.TextYAlignment.Bottom, Size = UDim2.new(1 / #open.Tabs, -6, 1, 0), BackgroundColor3 = if name == open.Tab then Ui.Gold else window.BackgroundColor3:Lerp(C(30, 24, 70), 0.45), ZIndex = 12 }, function()
 			open.Tab = name
 			search.Text = ""
 			filter.Rarity = 1
@@ -314,6 +361,7 @@ function Ui.Refresh()
 	list.Size = UDim2.new(1, -16, 1, -top - 6)
 	rarityButton.Text = "Rarity: " .. RARITIES[filter.Rarity]
 	orderButton.Text = if filter.Name then "A - Z" else "Best first"
+	view.Rows = view.Rows or {}
 	local nothing = #view.Rows == 0
 	if view.Filter then
 		view.Rows = filtered(view.Rows)
@@ -324,6 +372,14 @@ function Ui.Refresh()
 			child:Destroy()
 		end
 	end
+	paper.BackgroundColor3 = if view.Cards then C(52, 46, 100) else Ui.Paper
+	if view.Cards then
+		Ui.PressNow = nil
+		drawCards(view.Cards, fresh and not Ui.Calm)
+		window.Visible = true
+		shade.Visible = true
+		return
+	end
 	if #view.Rows == 0 then
 		table.insert(view.Rows, { Title = if nothing then view.Empty or "Nothing here yet." else "Nothing matches your search.", Sub = "" })
 	end
@@ -333,7 +389,7 @@ function Ui.Refresh()
 		local buttons = row.Buttons or {}
 		local width = 10
 		local tint = if row.Rarity and row.Rarity ~= "Common" and row.Rarity ~= "Secret" then row.RarityColor else C(176, 190, 226)
-		local frame = Ui.Frame({ Parent = list, LayoutOrder = i, Size = UDim2.new(1, -2, 0, 74), BackgroundColor3 = Color3.new(1, 1, 1):Lerp(tint, 0.2), ZIndex = 12 }, { Ui.Corner(12), Ui.Stroke(Ui.Line, 2) })
+		local frame = Ui.Frame({ Parent = list, LayoutOrder = i, Size = UDim2.new(1, -2, 0, 74), BackgroundColor3 = Color3.new(1, 1, 1):Lerp(tint, 0.1), ZIndex = 12 }, { Ui.Corner(14), Ui.Stroke(C(200, 208, 234):Lerp(tint, 0.45), 2) })
 		if fresh and i <= 7 and not Ui.Calm then -- rows pop in one after the other
 			local grow = Ui.New("UIScale", { Parent = frame, Scale = 0.7 })
 			TweenService:Create(grow, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out, 0, false, i * 0.03), { Scale = 1 }):Play()

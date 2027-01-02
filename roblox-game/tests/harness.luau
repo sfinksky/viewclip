@@ -71,6 +71,7 @@ prop("Humanoid", "TestMove", roblox.Vector3.new())
 prop("Humanoid", "TestFloor", roblox.Enum.Material.Grass)
 prop("BasePart", "TestVelocity", roblox.Vector3.new())
 prop("RemoteFunction", "OnServerInvoke")
+prop("MarketplaceService", "ProcessReceipt")
 prop("UserInputService", "TestTouch", false)
 prop("GuiBase2d", "TestSize", roblox.Vector2.new(1100, 620))
 prop("Attachment", "WorldPosition", roblox.Vector3.new())
@@ -131,6 +132,9 @@ method("Humanoid", "TakeDamage", function(self, amount)
 			self.Died:Fire()
 		end
 	end
+end)
+method("PolicyService", "GetPolicyInfoForPlayerAsync", function()
+	return { ArePaidRandomItemsRestricted = H.restricted == true }
 end)
 method("RunService", "IsStudio", function()
 	return H.studio == true
@@ -204,6 +208,36 @@ function store:UpdateAsync(key, fn)
 end
 method("DataStoreService", "GetDataStore", function()
 	return store
+end)
+
+-- sorted numbers, like the real OrderedDataStore: only whole numbers
+H.top = {}
+method("DataStoreService", "GetOrderedDataStore", function(_, name)
+	H.top[name] = H.top[name] or {}
+	local list = {}
+	function list:SetAsync(key, value)
+		assert(type(key) == "string" and type(value) == "number" and value % 1 == 0, "only whole numbers")
+		H.top[name][key] = value
+	end
+	function list:GetSortedAsync(_, size)
+		local page = {}
+		for key, value in H.top[name] do
+			table.insert(page, { key = key, value = value })
+		end
+		table.sort(page, function(a, b)
+			return a.value > b.value
+		end)
+		while #page > size do
+			table.remove(page)
+		end
+		return { GetCurrentPage = function()
+			return page
+		end }
+	end
+	return list
+end)
+method("Players", "GetNameFromUserIdAsync", function(_, id)
+	return "User" .. id
 end)
 
 function H.Server(jobId)

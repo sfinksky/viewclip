@@ -104,11 +104,14 @@ local function startWave(run, index)
 	changedAll(run)
 end
 
+Dungeon.ServerLuck = function() -- set by Bootstrap
+	return 1
+end
 local function giveGems(run, amount, position)
 	for _, member in run.Members do -- everybody gets own gems; nobody can take them away
 		local p, drops = member.Session.Profile, {}
 		for _ = 1, amount do
-			local id = Rules.RollGem(run.Def, Dungeon.Random, Formulas.Luck(p))
+			local id = Rules.RollGem(run.Def, Dungeon.Random, Formulas.Luck(p), Dungeon.ServerLuck())
 			if not p.Tutorial.FirstClear then -- the very first gem is always a craftable Common
 				id = Gems.List[1].Id
 				p.Tutorial.FirstClear = true

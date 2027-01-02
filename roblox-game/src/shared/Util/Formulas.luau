@@ -137,7 +137,7 @@ function Formulas.PetRate(pet: any): number
 	return info.GoldPerSecond * (if mutation then mutation.Factor else 1)
 end
 function Formulas.FarmSlots(profile: any): number
-	return profile.Farm.Slots + (if profile.Entitlements.FarmSlot then 1 else 0)
+	return profile.Farm.Slots + (if profile.Entitlements.FarmSlot then 1 else 0) + (if profile.Entitlements.FarmSlot2 then 2 else 0)
 end
 function Formulas.Incubators(profile: any): number
 	return profile.Incubators + (if profile.Entitlements.Incubator then 1 else 0)

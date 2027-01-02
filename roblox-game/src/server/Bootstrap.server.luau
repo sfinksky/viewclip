@@ -21,6 +21,8 @@ local Passes = require(Services.Passes)
 local Pets = require(Shared.Config.Pets)
 local World = require(Services.World)
 local Wheel = require(Shared.Config.Wheel)
+local Store = require(Shared.Config.Store)
+local Leaderboards = require(Services.Leaderboards)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local E = Text.Error
@@ -44,6 +46,12 @@ local studio = RunService:IsStudio() -- the Lucky Wheel is ready sooner there
 
 local function notify(session, message)
 	Remotes.Notification:FireClient(session.Player, message)
+end
+
+-- luck for everybody on this server, for 15 minutes
+local luck = { Factor = 1, Until = 0 }
+Dungeon.ServerLuck = function()
+	return if now() < luck.Until then luck.Factor else 1
 end
 
 -------------------------------------------------------------- farm plots
@@ -268,6 +276,8 @@ local function push(session)
 		Run = Dungeon.View(session),
 		Party = Party.View(session),
 		Parties = Party.List(),
+		Luck = luck,
+		Random = session.Random == true,
 		SaveOff = DataStore.Memory,
 	})
 	applyStats(session)
@@ -408,6 +418,24 @@ local function petLook(action) -- the change is visible on the farm and next to 
 	end
 end
 
+local function giveProduct(session, product)
+	if product.Luck then
+		local t = now()
+		if product.Luck > Dungeon.ServerLuck() then
+			luck.Factor, luck.Until = product.Luck, t + Store.LuckSeconds
+		else -- somebody else was faster: nothing is lost, the time gets longer
+			luck.Until += Store.LuckSeconds
+		end
+		for _, each in sessions do
+			notify(each, `{session.Player.DisplayName} switched on Server Luck x{luck.Factor} for everybody!`)
+			changed(each)
+		end
+		return `Server Luck x{luck.Factor}!`
+	end
+	return Rules.Restock(session.Profile, now(), math.random)
+end
+local grant -- below
+
 local Actions = {
 	Attack = function(session)
 		if Dungeon.Runs[session] then
@@ -482,6 +510,37 @@ local Actions = {
 			return false, E.NotAvailable
 		end
 		return true
+	end,
+	BuyProduct = function(session, key)
+		local product = Store.Product(key)
+		if not product then
+			return false, E.Invalid
+		elseif not session.Random then
+			return false, E.Restricted
+		elseif product.Luck and product ~= Store.NextLuck(Dungeon.ServerLuck()) then
+			return false, E.Invalid
+		elseif product.Key == "Restock" and not Rules.CanRestock(session.Profile, now()) then
+			return false, E.AllInStock
+		elseif product.Id > 0 then
+			Passes.PromptProduct(session.Player, product)
+			return true
+		elseif studio then
+			return true, "TEST, no Robux: " .. giveProduct(session, product)
+		end
+		return false, E.NotAvailable
+	end,
+	TryPass = function(session, key) -- only in Roblox Studio: look at a pass that is not for sale yet
+		for _, item in Store.List do
+			if studio and item.Id == 0 and item.Key == key then
+				local owned = Store.Contents({ [item.Key] = true })
+				for each in session.Profile.Entitlements do
+					owned[each] = true
+				end
+				grant(session, owned)
+				return true, "TEST, no Robux: " .. item.Name
+			end
+		end
+		return false, E.NotAvailable
 	end,
 	Redeem = function(session, text)
 		local t = os.clock()
@@ -582,7 +641,7 @@ local function save(session, release)
 		task.wait(0.1)
 	end
 	if session.Released then
-		return
+		return false
 	end
 	session.Saving = true
 	Rules.Accrue(session.Profile, now())
@@ -594,6 +653,7 @@ local function save(session, release)
 	elseif not ok then
 		warn(`[LEVEL UP] saving {session.Player.UserId} failed`)
 	end
+	return ok
 end
 
 local function onCharacter(session, character)
@@ -612,7 +672,7 @@ local function onCharacter(session, character)
 	end
 end
 
-local function grant(session, owned)
+function grant(session, owned)
 	if Rules.SetEntitlements(session.Profile, owned, now()) then
 		themePlot(session)
 		showPets(session)
@@ -620,15 +680,38 @@ local function grant(session, owned)
 		changed(session)
 	end
 end
-Passes.Watch(function(player, contents)
+local function spent(session, robux) -- only for the leaderboard "Top Supporters"
+	local counters = session.Profile.Counters
+	counters.Robux = (counters.Robux or 0) + robux
+end
+Passes.Watch(function(player, contents, price)
 	local session = sessions[player]
 	if session then
+		spent(session, price)
 		for key in session.Profile.Entitlements do
 			contents[key] = true
 		end
 		grant(session, contents)
 		notify(session, "Thank you! Your purchase is active.")
 	end
+end)
+
+Passes.Receipts(function(player, product, receiptId, robux)
+	local session = sessions[player]
+	if not session then
+		return false -- Roblox asks again later
+	end
+	local receipts = session.Profile.Receipts
+	if not table.find(receipts, receiptId) then
+		table.insert(receipts, receiptId)
+		spent(session, robux)
+		if #receipts > 50 then
+			table.remove(receipts, 1)
+		end
+		notify(session, "Thank you! " .. giveProduct(session, product))
+		changed(session)
+	end
+	return save(session, false) == true
 end)
 
 local function onPlayer(player)
@@ -650,6 +733,8 @@ local function onPlayer(player)
 	showPets(session)
 	themePlot(session)
 	task.spawn(function() -- may take a moment; the game is playable meanwhile
+		session.Random = studio or Passes.RandomAllowed(player)
+		changed(session)
 		local owned = Passes.Owned(player.UserId)
 		if owned and sessions[player] == session then
 			grant(session, owned)
@@ -679,6 +764,7 @@ local function onLeave(player)
 	Dungeon.Disconnected(session)
 	freePlot(session)
 	save(session, true)
+	Leaderboards.Submit(session, true)
 	leaving[session] = nil
 end
 
@@ -698,11 +784,28 @@ game:BindToClose(function()
 	end
 end)
 
-local pushTimer, farmTimer = 0, 0
+local drawing = false
+local function drawBoards()
+	if drawing then
+		return
+	end
+	drawing = true
+	local ok, problem = pcall(Leaderboards.Draw, hub, sessions)
+	drawing = false
+	if not ok then
+		warn("[LEVEL UP] leaderboards: " .. tostring(problem))
+	end
+end
+local pushTimer, farmTimer, boardTimer = 0, 0, 8
 RunService.Heartbeat:Connect(function(dt)
 	Dungeon.Step(math.min(dt, 0.1))
 	pushTimer += dt
 	farmTimer += dt
+	boardTimer += dt
+	if boardTimer >= 10 then
+		boardTimer = 0
+		task.spawn(drawBoards)
+	end
 	if pushTimer >= 0.1 then
 		pushTimer = 0
 		for _, session in sessions do
@@ -712,6 +815,7 @@ RunService.Heartbeat:Connect(function(dt)
 			if os.clock() - session.SavedAt > DataStore.AutosaveSeconds then
 				session.SavedAt = os.clock()
 				task.spawn(save, session, false)
+				task.spawn(Leaderboards.Submit, session)
 			end
 		end
 	end
@@ -724,6 +828,7 @@ RunService.Heartbeat:Connect(function(dt)
 			session.FarmTick = (session.FarmTick or 0) + 1
 			local p, t = session.Profile, now()
 			p.Spin.Played += 1
+			p.Counters.Seconds = (p.Counters.Seconds or p.Spin.Played) + 1
 			if not session.SpinTold and Formulas.SpinWait(p, t, studio) <= 0 then
 				session.SpinTold = true
 				changed(session)

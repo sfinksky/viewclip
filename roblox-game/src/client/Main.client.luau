@@ -95,6 +95,11 @@ local function request(action, ...)
 			elseif action == "Redeem" then
 				Scene.Sound("Victory")
 				Juice.Confetti(0.5, 0.45, 30)
+			elseif action == "BuyProduct" or action == "TryPass" then
+				if message then -- only the free test in Studio answers at once
+					Scene.Sound("Hatch")
+					Juice.Confetti(0.5, 0.45, 30)
+				end
 			elseif action == "ClaimQuest" then
 				Juice.Confetti(0.5, 0.45, 22)
 			elseif action == "SpendPoint" then
@@ -368,7 +373,7 @@ function Menus.Blacksmith()
 	end)
 end
 -- the traders stand in the hub: this menu only shows the way to them
-function Menus.Shop()
+function Menus.Shop(first)
 	Ui.Show("Shops", { "Traders", "Robux", "Codes" }, function(tab)
 		if tab == "Robux" then
 			return Extra.StoreView()
@@ -387,7 +392,7 @@ function Menus.Shop()
 			end } } })
 		end
 		return { Head = "Tap Show way and follow the yellow line.", Rows = rows }
-	end)
+	end, first)
 end
 
 local sideButtons = {}
@@ -733,6 +738,9 @@ Ui.Text({ Name = "Version", Parent = root, AnchorPoint = Vector2.new(0, 1), Posi
 local boostLabel = Ui.Text({ Name = "Boost", Parent = root, Visible = false, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 12), Size = O(360, 40), TextSize = 28, TextColor3 = C(255, 226, 74), Outline = true })
 local stateAt = os.clock()
 local studio = RunService:IsStudio()
+local luckPill = Ui.Button({ Name = "Luck", Parent = root, Visible = false, Position = O(246, 12), Size = O(150, 38), Text = "", TextSize = 17, BackgroundColor3 = Ui.Green }, function()
+	Menus.Shop("Robux")
+end)
 function Extra.SpinWait()
 	local p = state.Profile
 	local spin = { Played = p.Spin.Played + os.clock() - stateAt, Last = p.Spin.Last }
@@ -749,7 +757,7 @@ local function checkStock()
 	lastStock = slot
 	if state.Profile.Tutorial.Done then
 		for _, egg in Eggs.List do
-			if Stock.Chance[egg.Id] <= 6 and Stock.Has(egg.Id, t) then
+			if Stock.Chance[egg.Id] <= 10 and Stock.Has(egg.Id, t) then
 				Ui.Toast(`{egg.Name} in stock now! Run to the Egg Shop!`)
 				Scene.Sound("Hatch")
 			end
@@ -780,6 +788,9 @@ local function drawTimers()
 		end
 	end
 	Extra.WheelSign()
+	local luck, rest = Extra.ServerLuck()
+	luckPill.Visible = luck > 1
+	luckPill.Text = `Luck x{luck}  {math.floor(rest / 60)}:{string.format("%02d", math.floor(rest % 60))}`
 	boostLabel.Visible = #parts > 0 and not waveBox.Visible and not Juice.Hold
 	boostLabel.Text = table.concat(parts, "   ")
 end
