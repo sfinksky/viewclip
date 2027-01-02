@@ -299,6 +299,23 @@ function Rules.Equip(p: Profile, key: unknown): (boolean, string?)
 	end
 	return true, nil
 end
+-- one tap: the strongest weapon and the strongest piece for every slot
+function Rules.EquipBest(p: Profile): (boolean, string?)
+	local best: { [string]: { Key: string, Value: number } } = {}
+	for key, gear in p.Gear do
+		local slot = if Formulas.IsWeapon(gear.Kind) then "Weapon" else gear.Kind
+		local value = Formulas.GearValue(gear)
+		local now = best[slot]
+		local worn = p.Equipped[slot] == key
+		if not now or value > now.Value or (value == now.Value and worn) then
+			best[slot] = { Key = key, Value = value }
+		end
+	end
+	for _, each in best do
+		Rules.Equip(p, each.Key)
+	end
+	return true, "You are wearing your best gear now!"
+end
 function Rules.Unequip(p: Profile, slot: unknown): (boolean, string?)
 	if type(slot) ~= "string" or not Balance.ArmorShare[slot] then -- the weapon can only be swapped
 		return false, E.Invalid

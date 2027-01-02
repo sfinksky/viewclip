@@ -18,8 +18,11 @@ Steuerung: WASD laufen, Maustaste (gedrückt halten) angreifen, `1` Schwert, `2`
 - **Weltboss** Crystal Colossus hinter dem Startpunkt, für alle Level, bis 8 Spieler
 - **Schmied:** 80 Schwerter, 80 Stäbe, 80 Rüstungssets mit je 4 Teilen, Upgrades bis +5, Set-Bonus, Waffen-Meisterschaft bis +10 %
 - **Egg Shop:** alle 45 Eier, alle 5 Minuten neue Auswahl, kostenlos reservieren, bis 3 Inkubatoren
-- **Pets:** Farm bis 5 Plätze, Gold auch offline, Begleiter, Größen (nur Aussehen), 5 Wetter-Mutationen durch Aufgaben, fremde Farmen ansehen
+- **Pets:** Farm bis 5 Plätze, Gold kommt automatisch aufs Konto (auch offline), Begleiter, Größen (nur Aussehen), 5 Wetter-Mutationen durch Aufgaben, fremde Farmen ansehen
 - **Mehr:** 22 Quests, Titel, Gem- und Pet-Sammlung, Rangliste des Servers, 2 Ausrüstungs-Presets, Übungspuppe, Suche und Filter, Einstellungen, Tutorial wiederholbar, Tag und Nacht, Wetter
+
+- **Animationen:** fliegende Münzen und hochzählendes Gold, Ei wackelt und schlüpft, Konfetti, Level-Up, Treffer-Stern mit Würfeln, hüpfende Pets. Weniger davon: **More > Settings > Fewer effects**
+- **Menüs:** jeder Reiter hat ein Bild, oben steht ein kurzer Tipp, grüne Pfeile zeigen bessere Ausrüstung, **Wear my best gear** zieht alles Beste an, rote Punkte zeigen, wo etwas wartet
 
 ## Musik und Töne
 Alle Töne liegen in Studio unter **SoundService > LevelUpAudio** (anklicken, dann im Fenster Properties auf den Play-Knopf). Im Spiel: **More > Settings > Music / Sound**.

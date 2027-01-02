@@ -442,9 +442,7 @@ local Actions = {
 	BuyFarmSlot = function(session)
 		return Rules.BuyFarmSlot(session.Profile)
 	end,
-	CollectGold = function(session)
-		return Rules.Collect(session.Profile, now())
-	end,
+	EquipBest = gearChange(Rules.EquipBest),
 	SpendPoint = function(session, stat)
 		return Rules.SpendPoint(session.Profile, stat)
 	end,
@@ -484,6 +482,7 @@ Remotes.RequestAction.OnServerInvoke = function(player, action, ...)
 	if not handler then
 		return false, E.Invalid
 	end
+	Rules.Collect(session.Profile, now()) -- the farm gold is always there before something is bought
 	local ok, message = handler(session, ...)
 	if ok and action ~= "Attack" then
 		changed(session)
@@ -561,8 +560,7 @@ local function onPlayer(player)
 		DataStore.Release(player.UserId)
 		return
 	end
-	local before = profile.Farm.Pending
-	Rules.Accrue(profile, now())
+	local _, _, earned = Rules.Collect(profile, now()) -- also the time while the player was away
 	local session = { Player = player, Profile = profile, Tokens = 25, TokenTime = os.clock(), Dirty = true, SavedAt = os.clock() }
 	sessions[player] = session
 	assignPlot(session)
@@ -580,9 +578,8 @@ local function onPlayer(player)
 	if player.Character then
 		task.spawn(onCharacter, session, player.Character)
 	end
-	local earned = math.floor(profile.Farm.Pending - before)
-	if earned >= 1 then
-		notify(session, `Welcome back! Your pets earned {Formulas.Comma(earned)} gold. Collect it at your farm.`)
+	if earned then
+		notify(session, `Welcome back! Your pets earned {Formulas.Comma(earned)} gold for you.`)
 	end
 end
 
@@ -638,12 +635,18 @@ RunService.Heartbeat:Connect(function(dt)
 	if farmTimer >= 1 then
 		farmTimer = 0
 		for _, session in sessions do
+			-- farm gold goes straight to the player; the client shows it every three seconds
+			local _, _, whole = Rules.Collect(session.Profile, now())
+			session.Earned = (session.Earned or 0) + (whole or 0)
+			session.FarmTick = (session.FarmTick or 0) + 1
+			if session.FarmTick >= 3 and session.Earned > 0 then
+				Dungeon.Feedback("Farm", { Player = session.Player, Gold = session.Profile.Gold, Amount = session.Earned })
+				session.FarmTick, session.Earned = 0, 0
+			end
 			local plot = plotModel(session)
 			if plot then
-				local farm = session.Profile.Farm
 				local rate = Rules.GoldPerSecond(session.Profile)
-				local pending = farm.Pending + rate * math.max(0, now() - farm.LastAccrual)
-				plot.GoldChest.Gold.Label.Text = if rate > 0 or pending >= 1 then `{Formulas.Comma(pending)} gold  (+{rate}/s)` else ""
+				plot.GoldChest.Gold.Label.Text = if rate > 0 then `+{rate} gold/s\nautomatic` else ""
 			end
 		end
 	end

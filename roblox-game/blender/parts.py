@@ -112,7 +112,7 @@ class PartBuilder(Builder):
         ax = np.array(m.to_3x3().normalized()); ax = ax / np.maximum(np.linalg.norm(ax, axis=0), 1e-9)
         if np.linalg.det(ax) < 0: ax = ax * [-1, 1, 1]
         if abs(np.linalg.det(ax) - 1) > .02: ax = None
-        self.parts.setdefault(self.cur, []).append((W, col, glow, ax, getattr(self, 'rows', None), getattr(self, 'kind', 'hull')))
+        self.parts.setdefault(self.cur, []).append((W, col, glow, ax, getattr(self, 'rows', None), getattr(self, 'kind', 'hull'), [tuple(reversed(f)) for f in fs] if m.determinant() < 0 else fs, facet))
 
     def _tube_faces(self, pts, rows, n, col, M, closed=False, **k):
         self.rows = (rows, n, closed); Builder._tube_faces(self, pts, rows, n, col, M, closed, **k); self.rows = None
@@ -145,7 +145,7 @@ def tris2d(out):
 
 
 def convert(item, size):
-    W, col, glow, ax, rows, kind = item
+    W, col, glow, ax, rows, kind = item[:6]
     ext = max(max(v[i] for v in W) - min(v[i] for v in W) for i in range(3))
     if ext < size * .012: return []
     small = max(.16, size * .05)
@@ -206,6 +206,53 @@ def convert(item, size):
     return [(k, p, s, r, col, glow) for k, p, s, r in got]
 
 
+LIGHT = np.array([-.42, -.62, .66])
+
+
+def convex(P, f):
+    """Splits a face with dents (star, heart, leaf) into triangles."""
+    q = P[list(f)]; c = [np.cross(q[(i + 1) % len(q)] - q[i], q[(i + 2) % len(q)] - q[(i + 1) % len(q)]) for i in range(len(q))]; n = sum(np.cross(q[i], q[(i + 1) % len(q)]) for i in range(len(q)))
+    if len(f) < 4 or all(x @ n > -1e-5 * max(n @ n, 1e-9) for x in c): return [f]
+    from mathutils.geometry import tessellate_polygon
+    out = []
+    for t in tessellate_polygon([[Vector(v) for v in q]]):
+        a, b, d = (q[i] for i in t); t = t if np.cross(b - a, d - a) @ n > 0 else tuple(reversed(t)); out.append(tuple(f[i] for i in t))
+    return out
+
+
+def skin(item):
+    """Exact version of a faceted shape: every face becomes thin blocks and wedges, shaded like cut stone."""
+    W, col, glow, ax, rows, kind, fs, facet_ = item; P = np.array([tuple(v) for v in W]); ext = (P.max(0) - P.min(0)).max(); fs = [g for f in fs for g in convex(P, f)]; th = max(.03, min(.09, ext * .07)); out = []
+    for n_, f in enumerate(fs):
+        q = P[list(f)]; n = np.zeros(3)
+        for i in range(len(q)): n += np.cross(q[i], q[(i + 1) % len(q)])
+        ln = np.linalg.norm(n)
+        if ln / 2 < ext * ext * .0006: continue
+        n /= ln; e = [q[(i + 1) % len(q)] - q[i] for i in range(len(q))]; i = int(np.argmax([np.linalg.norm(x) for x in e]))
+        z = e[i] / np.linalg.norm(e[i]); z = z - n * (z @ n); z /= np.linalg.norm(z); y = np.cross(n, z); o = q[i]
+        a, h = (q - o) @ z, (q - o) @ y; levels = []
+        for v in sorted(h):
+            if not levels or v - levels[-1] > ext * .012: levels.append(v)
+        def span(v):                        # left and right end of the face at height v
+            x = []
+            for k in range(len(q)):
+                a0, h0, a1, h1 = a[k], h[k], a[(k + 1) % len(q)], h[(k + 1) % len(q)]
+                if min(h0, h1) - 1e-6 <= v <= max(h0, h1) + 1e-6: x += [a0, a1] if abs(h1 - h0) < 1e-6 else [a0 + (a1 - a0) * min(1, max(0, (v - h0) / (h1 - h0)))]
+            return min(x), max(x)
+        tone = round(float(n @ LIGHT) * 5 + (n_ * 7 % 3 - 1) * .7) / 5 if facet_ else 0
+        c = shade(col, .42 * tone if tone > 0 else .4 * tone); D = -n * th / 2
+        def put(k, u0, u1, v0, v1, right=1, up=1):
+            zz, yy = z * right, y * up; F = np.stack([np.cross(yy, zz), yy, zz], 1)
+            if u1 - u0 > ext * .006 and v1 - v0 > ext * .006: out.append((k, o + z * (u0 + u1) / 2 + y * (v0 + v1) / 2 + D, np.array([th, v1 - v0, u1 - u0]), F, c, glow))
+        for v0, v1 in zip(levels, levels[1:]):
+            eps = (v1 - v0) * 1e-4; (l0, r0), (l1, r1) = span(v0 + eps), span(v1 - eps); L, R_ = max(l0, l1), min(r0, r1)
+            if R_ < L - 1e-4: put('B', (l0 + l1) / 2, (r0 + r1) / 2, v0, v1); continue
+            put('B', L, R_, v0, v1)
+            if abs(l0 - l1) > 1e-4: put('W', min(l0, l1), L, v0, v1, 1, 1 if l0 < l1 else -1)
+            if abs(r0 - r1) > 1e-4: put('W', R_, max(r0, r1), v0, v1, -1, 1 if r0 > r1 else -1)
+    return out
+
+
 ALPHA = ''.join(c for c in map(chr, range(35, 126)) if c not in '\\]|;')[:84]
 B = len(ALPHA)
 def enc(x, scale, width=2):
@@ -221,52 +268,33 @@ def rotvec(r):
 def model(fn, d, budget, slots=None):
     b = PartBuilder(); J = fn(b, d); raw = []
     allv = [v for it in b.parts.values() for i in it for v in i[0]]; size = max(max(v[i] for v in allv) - min(v[i] for v in allv) for i in range(3))
+    def area(p): x = np.sort(p[2]); return x[2] * x[1] * (3 if p[5] else 1) * (4 if sum(rgb(p[4])) < 130 and x[2] < .6 else 1)
+    groups = {}
     for name, items in b.parts.items():
         for it in items:
-            s = size if not slots else 2.2
-            for p in convert(it, s): raw.append((name, *p))
-    def weight(p): s = np.sort(p[3]); return s[2] * s[1] * (3 if p[6] else 1) * (4 if sum(rgb(p[5])) < 130 and s[2] < .6 else 1)
-    groups = {}
-    for p in raw: groups.setdefault(p[0].split('-')[0] if slots else '', []).append(p)
+            s = size if not slots else 2.2; cheap = convert(it, s)
+            if cheap: groups.setdefault(name.split('-')[0] if slots else '', []).append([name, it, cheap, s])
     out = []
     for g in groups.values():
-        g.sort(key=weight, reverse=True); out += g[:budget]
+        g.sort(key=lambda x: max(map(area, x[2])), reverse=True); use = []; n = 0
+        for x in g:                         # first every piece in its simple form, big ones first ...
+            if n + len(x[2]) <= budget: use.append(x); n += len(x[2])
+        def gain(x):
+            W = x[1][0]; d = [max(v[i] for v in W) - min(v[i] for v in W) for i in range(3)]; return max(d) * sorted(d)[1] * (1 + 4 * (x[1][7] > .3) + 2 * bool(x[1][2]))
+        for x in sorted(use, key=gain, reverse=True):   # ... then the most visible ones get their exact faces
+            it = x[1]; W = it[0]; ext = max(max(v[i] for v in W) - min(v[i] for v in W) for i in range(3))
+            if it[5] in ('ball', 'plain', 'plate') or ext < x[3] * .07 or len(it[6]) > 120: continue
+            if it[7] < .3 and len(it[6]) > 10 and fit(W, it[3], .01)[1] > .93: continue
+            exact = skin(it)
+            if exact and n - len(x[2]) + len(exact) <= budget: n += len(exact) - len(x[2]); x[2] = exact
+        out += [(x[0], *p) for x in use for p in x[2]]
     return out, J if isinstance(J, dict) else None
-
-
-def facet(part):
-    """A single cut stone becomes an eight-sided stone with a bright table instead of an egg."""
-    nm, k, p, s, r, col, glow = part; w = int(np.argmin(s)); u, v = [a for a in range(3) if a != w]
-    def box(a, b, c, tone):
-        size = np.zeros(3); size[u], size[v], size[w] = s[u] * a, s[v] * b, s[w] * c
-        base = np.array(rgb(col), float); shade = base + (255 - base) * tone if tone > 0 else base * (1 + tone)
-        return (nm, 'B', p, size, r, '#%02x%02x%02x' % tuple(int(x) for x in shade), glow)
-    return [box(.7, 1, .55, 0), box(1, .7, .55, 0), box(.84, .84, .62, -.15), box(.72, .72, .84, .12), box(.5, .5, 1, .4)]
-
-
-def cut_stone(parts):
-    """Blocks and balls of the same stone that poke through each other are replaced by one clean cut."""
-    big = sorted(parts, key=lambda p: np.sort(p[3])[2] * np.sort(p[3])[1], reverse=True)
-    lead = big[0]; area = np.sort(lead[3])[2] * np.sort(lead[3])[1]
-    same = [p for p in big if p[5] == lead[5] and np.sort(p[3])[2] * np.sort(p[3])[1] > area * .55 and np.linalg.norm(p[2] - lead[2]) < .6]
-    kinds = {p[1] for p in same}
-    ring = [p for p in parts if p[1] in 'EC' and np.min(p[3]) < .3 and np.sort(p[3])[1] > 1.2 and not p[6] and np.linalg.norm(p[2]) < .3]   # the girdle of a round or oval cut
-    if ring:
-        lead = ring[0]; same = [p for p in parts if p[5] == lead[5]]; size = lead[3].copy(); size[np.argmin(size)] = .84
-        return facet((lead[0], 'B', lead[2], size, *lead[4:])) + [p for p in parts if p[5] != lead[5]]
-    if lead[6] or not (len(parts) == 1 or (len(same) >= 2 and 'B' in kinds and kinds != {'B'} and len(same) <= 4)): return parts
-    lo = np.full(3, 9.); hi = -lo                      # common size, measured along the axes of the leading piece
-    for p in same:
-        half = np.abs(lead[4].T @ p[4]) @ (p[3] / 2); at = lead[4].T @ (p[2] - lead[2]); lo = np.minimum(lo, at - half); hi = np.maximum(hi, at + half)
-    whole = (lead[0], 'B', lead[2] + lead[4] @ ((lo + hi) / 2), hi - lo, lead[4], lead[5], lead[6])
-    ids = {id(p) for p in same}
-    return facet(whole) + [p for p in parts if id(p) not in ids]
 
 
 def jobs():
     gl = [(g, g['id']) for g in GEMS]
-    return dict(Gems=('gem_', build_gem, gl, 16), Swords=('sword_', build_sword, gl, 50), Staffs=('staff_', build_staff, gl, 38), Armor=('armor_', build_armor, gl, 38),
-                Pets=('', build_pet, [(p, p['id']) for p in PETS], 75), Eggs=('', build_egg, [(p, p['egg']) for p in PETS], 24), Monsters=('', build_monster, [(m, m['id']) for m in MONSTERS], 130))
+    return dict(Gems=('gem_', build_gem, gl, 300), Swords=('sword_', build_sword, gl, 84), Staffs=('staff_', build_staff, gl, 76), Armor=('armor_', build_armor, gl, 76),
+                Pets=('', build_pet, [(p, p['id']) for p in PETS], 110), Eggs=('', build_egg, [(p, p['egg']) for p in PETS], 48), Monsters=('', build_monster, [(m, m['id']) for m in MONSTERS], 190))
 
 
 def main(kinds):
@@ -274,7 +302,6 @@ def main(kinds):
         pre, fn, items, budget = jobs()[kind]; pal = {}; lines = []; stats = []; dump = {}
         for d, i in items:
             parts, J = model(fn, d, budget, kind == 'Armor'); stats.append(len(parts)); names = []; body = ''; dl = []
-            if kind == 'Gems': parts = cut_stone(parts)
             for nm, k, p, s, r, col, glow in parts:
                 if nm not in names: names.append(nm)
                 if kind == 'Armor': p = p - np.array(limb(nm.split('-')[1])[0])
@@ -287,7 +314,10 @@ def main(kinds):
             j = ';'.join(f'{k} ' + ' '.join(f'{x:.3f}' for x in (C @ np.array(v))) for k, v in (J or {}).items())
             lines.append(f'{pre}{i}|{",".join(names)}|{j}|{body}')
         os.makedirs(ROOT + '/src/shared/Models', exist_ok=True); size = 0
-        halves = [('', lines)] if kind != 'Armor' else [('', lines[:40]), ('2', lines[40:])] # Studio cannot edit scripts over 200,000 letters
+        halves, room = [], 0                                          # Studio cannot edit scripts over 200,000 letters
+        for l in lines:
+            if not halves or room + len(l) > 165000: halves.append(('' if not halves else str(len(halves) + 1), [])); room = 0
+            halves[-1][1].append(l); room += len(l)
         for suffix, some in halves:
             src = ['--!strict', '-- GENERATED by blender/parts.py from the Blender models - do not edit by hand.', 'return {', '\tPalette = "' + ''.join('%02x%02x%02x' % c for c in pal) + '",', '\tData = [[', *some, ']],', '}']
             open(f'{ROOT}/src/shared/Models/{kind}{suffix}.luau', 'w').write('\n'.join(src) + '\n'); size += len('\n'.join(src))

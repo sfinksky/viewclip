@@ -227,7 +227,7 @@ function Extra.Init(ctx)
 				table.insert(rows, { Color = dungeon.Color, Icon = wave.Id, Title = `{if i == 3 then "Boss" else "Wave " .. i}: {wave.Count}x {wave.Name}`, Sub = `{comma(wave.Health)} health, {wave.Damage} damage` })
 			end
 			local armor = getState().Derived.Armor
-			return { Head = `Recommended armor: {dungeon.GearScore} (you have {armor})   |   Free entry, 1-3 players`, Rows = rows }
+			return { Head = if armor >= dungeon.GearScore then `You are strong enough! (armor {armor} of {dungeon.GearScore})` else `Careful: armor {dungeon.GearScore} is better, you have {armor}.`, Rows = rows }
 		end)
 	end
 
@@ -270,12 +270,12 @@ function Extra.Init(ctx)
 				for _, egg in Stock.Offers(math.floor(now / Stock.Window)) do
 					add(Pets.ByEgg[egg])
 				end
-				return { Head = `Your gold: {comma(p.Gold)}   |   New eggs in {clock(Stock.Changes(now))}   |   Every egg shows its pet`, Rows = rows }
+				return { Head = `Buy an egg, hatch it, get the pet! New eggs in {clock(Stock.Changes(now))}`, Rows = rows }
 			end
 			for _, pet in Pets.List do
 				add(pet)
 			end
-			return { Head = "Every egg comes back. Reserve up to three for free - no time limit.", Rows = rows, Filter = true }
+			return { Head = "Like an egg? Tap Reserve and it waits for you - free.", Rows = rows, Filter = true }
 		end)
 	end
 

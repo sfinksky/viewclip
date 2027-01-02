@@ -301,7 +301,6 @@ local function plot(parent, index, cf)
 	part(m, "ChestGold", Vector3.new(0.9, 1, 0.3), cf * CFrame.new(12, 2.6, 12.5), GOLD, M.Metal, deco())
 	disc(m, "ChestRing", 8, 0.2, cf * CFrame.new(12, 0.7, 14), GOLD, M.Neon, deco({ Transparency = 0.5 }))
 	board(chest, "Gold", "", C(255, 220, 110), 4, 10, 2)
-	prompt(chest, "Collect gold", "Farm", "Collect", tostring(index))
 	-- six pet spots (the sixth stays unused until an optional later slot)
 	for i = 0, 5 do
 		local spot = disc(m, "Spot" .. i + 1, 7, 0.16, cf * CFrame.new(-12 + 12 * (i % 3), 0.66, if i < 3 then -7 else 4), C(186, 244, 128), M.SmoothPlastic, deco())
@@ -553,25 +552,45 @@ end
 -- Shared shell: floor, a low wall with n segments, an invisible barrier and both arches.
 local function shell(m, origin, look)
 	local R, n = look.R or World.ArenaRadius, look.Segments or 28
-	disc(m, "Floor", R * 2 + 6, 0.8, origin, look.Floor, look.FloorMaterial or M.Slate)
-	disc(m, "FloorInner", R * 0.92, 0.8, origin * CFrame.new(0, 0.05, 0), look.Inner, look.FloorMaterial or M.Slate)
-	disc(m, "FloorSeal", R * 0.32, 0.8, origin * CFrame.new(0, 0.1, 0), look.Seal, look.SealMaterial or M.Slate)
+	disc(m, "Floor", R * 2 + 6, 0.8, origin, look.Floor, look.FloorMaterial)
+	disc(m, "FloorInner", R * 0.92, 0.8, origin * CFrame.new(0, 0.05, 0), look.Inner, look.FloorMaterial)
+	disc(m, "FloorSeal", R * 0.32, 0.8, origin * CFrame.new(0, 0.1, 0), look.Seal, look.SealMaterial)
+	local white = C(255, 255, 255)
+	for x = -R + 2, R - 2, 6 do -- toy studs, flat enough to never hide a red circle
+		for z = -R + 2, R - 2, 6 do
+			local far = math.sqrt(x * x + z * z)
+			if far < R - 1 and math.abs(far - R * 0.46) > 1.8 and math.abs(far - R * 0.16) > 1.8 then
+				local under = if far < R * 0.16 then look.Seal elseif far < R * 0.46 then look.Inner else look.Floor
+				part(m, "Stud", Vector3.new(2.6, 0.1, 2.6), origin * CFrame.new(x, if far < R * 0.16 then 0.49 elseif far < R * 0.46 then 0.44 else 0.39, z), under:Lerp(white, 0.16), nil, deco())
+			end
+		end
+	end
 	local width = 2 * math.pi * (R + 2.5) / n + 0.6
 	for i = 0, n - 1 do
 		local cf = origin * CFrame.Angles(0, i / n * math.pi * 2, 0) * CFrame.new(0, 0, R + 2.5)
 		local h = (look.WallHeight or 7) + (i * 5 % 4) * (look.Uneven or 1.2)
-		part(m, "Wall", Vector3.new(width, h, look.WallDepth or 4), cf * CFrame.new(0, h / 2, 0), if i % 2 == 0 then look.Wall else look.Wall2, look.WallMaterial or M.Slate)
+		part(m, "Wall", Vector3.new(width, h, look.WallDepth or 4), cf * CFrame.new(0, h / 2, 0), if i % 2 == 0 then look.Wall else look.Wall2, look.WallMaterial)
 		part(m, "Barrier", Vector3.new(width, 60, 1), cf * CFrame.new(0, 30, -1.8), STONE, nil, { Transparency = 1, CanQuery = false })
+		-- frosting: a thick top, a stripe in the middle and drops that run down
+		local depth = (look.WallDepth or 4)
+		part(m, "Frosting", Vector3.new(width + 0.1, 0.9, depth + 0.9), cf * CFrame.new(0, h, 0), look.Stripe, nil, deco())
+		if h > 4 then
+			part(m, "Stripe", Vector3.new(width + 0.1, 0.8, depth + 0.5), cf * CFrame.new(0, h * 0.45, 0), look.Stripe2, nil, deco())
+		end
+		for k = -1, 1 do
+			local long = math.min(h * 0.4, 0.8 + (i * 3 + k * 5) % 4 * 0.55)
+			part(m, "Drop", Vector3.new(1.5, long, depth + 0.7), cf * CFrame.new(k * 3.1, h - long / 2, 0), look.Stripe, nil, deco())
+		end
 		if look.Segment then
 			look.Segment(i, cf, R)
 		end
 	end
 	for _, side in { { z = R - 1, s = 1 }, { z = -R + 1, s = 1.5 } } do
 		for _, x in { -6, 6 } do
-			part(m, "ArchPillar", Vector3.new(3, 12, 3) * side.s, origin * CFrame.new(x * side.s, 6 * side.s, side.z), look.Arch, look.ArchMaterial or M.Slate)
-			part(m, "ArchFoot", Vector3.new(4, 1.6, 4) * side.s, origin * CFrame.new(x * side.s, 0.8 * side.s, side.z), look.Arch2, look.ArchMaterial or M.Slate)
+			part(m, "ArchPillar", Vector3.new(3, 12, 3) * side.s, origin * CFrame.new(x * side.s, 6 * side.s, side.z), look.Arch, look.ArchMaterial)
+			part(m, "ArchFoot", Vector3.new(4, 1.6, 4) * side.s, origin * CFrame.new(x * side.s, 0.8 * side.s, side.z), look.Arch2, look.ArchMaterial)
 		end
-		part(m, "ArchTop", Vector3.new(18, 3, 3.4) * side.s, origin * CFrame.new(0, 13.2 * side.s, side.z), look.Arch2, look.ArchMaterial or M.Slate)
+		part(m, "ArchTop", Vector3.new(18, 3, 3.4) * side.s, origin * CFrame.new(0, 13.2 * side.s, side.z), look.Arch2, look.ArchMaterial)
 		part(m, "ArchGem", Vector3.new(2, 2, 3.8) * side.s, origin * CFrame.new(0, 13.2 * side.s, side.z) * CFrame.Angles(0, 0, math.rad(45)), look.Glow, M.Neon, deco())
 	end
 	return R
@@ -590,212 +609,8 @@ local function column(m, cf, height, a, b, material, broken)
 	end
 end
 
-local THEMES = {}
-
--- D: crypt with purple crystals, candles, sarcophagi, torn crown banners and a throne
-function THEMES.Crypt(m, origin)
-	local purple, bone = C(160, 80, 255), C(210, 200, 186)
-	part(m, "Under", Vector3.new(150, 6, 150), origin * CFrame.new(0, -3.3, 0), C(34, 30, 44), M.Slate)
-	local R = shell(m, origin, {
-		Floor = C(78, 74, 92), Inner = C(90, 84, 106), Seal = C(118, 66, 176), Wall = C(74, 68, 90), Wall2 = C(62, 58, 78), WallMaterial = M.Cobblestone, Uneven = 0.5, Arch = C(86, 80, 102), Arch2 = C(66, 60, 82), Glow = purple,
-		Segment = function(i, cf)
-			part(m, "Cave", Vector3.new(12, 20 + i % 3 * 3, 7), cf * CFrame.new(0, 10, 7), C(44, 40, 56), M.Cobblestone, { CanCollide = false })
-			if i % 4 == 1 then
-				crystal(m, cf * CFrame.new(0, 0.3, -3.6), 5.5, purple, true)
-			elseif i % 4 == 3 then
-				for k = -1, 1 do
-					torch(m, cf * CFrame.new(k * 1.3, 0.4, -3.2 - math.abs(k) * 0.4), C(255, 190, 110), 1.6 + (k + 2) * 0.6)
-				end
-			elseif i % 4 == 2 and i ~= 14 then -- banner with a broken crown
-				part(m, "Banner", Vector3.new(4.4, 8, 0.3), cf * CFrame.new(0, 11, 2.9), C(86, 40, 130), M.Fabric, deco())
-				for k = -1, 1 do
-					part(m, "Crown", Vector3.new(0.7, 1.6 - math.abs(k) * 0.3, 0.3), cf * CFrame.new(k * 0.9, 12, 2.6) * CFrame.Angles(0, 0, math.rad(k * 12)), GOLD, M.Metal, deco())
-				end
-				part(m, "Crown", Vector3.new(2.8, 0.6, 0.3), cf * CFrame.new(0, 11, 2.6), GOLD, M.Metal, deco())
-				local glow = part(m, "Lantern", Vector3.new(0.9, 1.2, 0.9), cf * CFrame.new(0, 8, -2.6), C(190, 120, 255), M.Neon, deco())
-				light(glow, C(180, 120, 255), 32, 1.5)
-			end
-		end,
-	})
-	for i = 1, 6 do -- sarcophagi on the edge
-		local cf = origin * CFrame.Angles(0, math.rad(i * 60 + 24), 0) * CFrame.new(0, 0, R - 4.5)
-		part(m, "Sarcophagus", Vector3.new(8, 2.4, 3.6), cf * CFrame.new(0, 1.4, 0), C(112, 106, 124), M.Slate)
-		part(m, "Lid", Vector3.new(8.4, 0.7, 4), cf * CFrame.new(if i % 2 == 0 then 0.9 else 0, 2.9, 0) * CFrame.Angles(0, if i % 2 == 0 then 0.14 else 0, 0), C(132, 124, 146), M.Slate)
-		part(m, "Mark", Vector3.new(3, 0.2, 0.7), cf * CFrame.new(0, 3.3, 0), purple, M.Neon, deco())
-	end
-	local throne = origin * CFrame.new(0, 0, -R + 6)
-	part(m, "ThroneStep", Vector3.new(12, 1, 7), throne * CFrame.new(0, 0.7, 0), C(66, 60, 82), M.Slate)
-	part(m, "ThroneSeat", Vector3.new(5, 2.4, 3.6), throne * CFrame.new(0, 2.3, -0.5), C(48, 42, 62), M.Slate)
-	part(m, "ThroneBack", Vector3.new(5, 9, 1), throne * CFrame.new(0, 6, -2), C(48, 42, 62), M.Slate)
-	for _, x in { -2, 0, 2 } do
-		part(m, "ThroneSpike", Vector3.new(0.9, 3 - math.abs(x) * 0.5, 0.9), throne * CFrame.new(x, 11.4, -2) * CFrame.Angles(0, math.rad(45), math.rad(-x * 5)), GOLD, M.Metal, deco())
-	end
-	part(m, "ThroneGem", Vector3.new(1.4, 1.4, 0.5), throne * CFrame.new(0, 8.6, -1.5) * CFrame.Angles(0, 0, math.rad(45)), purple, M.Neon, deco())
-	for i = 1, 9 do
-		part(m, "Bone", Vector3.new(0.4, 0.4, 1.8), origin * CFrame.Angles(0, i * 2.4, 0) * CFrame.new(0, 0.6, 30 + i % 4 * 2) * CFrame.Angles(0, i, 0), bone, nil, deco())
-	end
-end
-
--- C: frozen temple with blue arches, icicles, cyan crystals, snow rim and an altar
-function THEMES.Ice(m, origin)
-	local cyan, snow, ice = C(90, 225, 255), C(240, 248, 255), C(160, 210, 245)
-	part(m, "Under", Vector3.new(160, 6, 160), origin * CFrame.new(0, -3.3, 0), snow, M.Snow)
-	local R = shell(m, origin, {
-		Floor = C(150, 190, 224), Inner = C(172, 210, 238), Seal = C(110, 200, 245), FloorMaterial = M.Ice, SealMaterial = M.Ice, Wall = C(128, 168, 212), Wall2 = C(112, 150, 198), Arch = C(146, 186, 226), Arch2 = C(112, 154, 206), Glow = cyan,
-		Segment = function(i, cf)
-			part(m, "SnowTop", Vector3.new(11.2, 1.1, 5), cf * CFrame.new(0, 7.6 + (i * 5 % 4) * 1.2, 0), snow, M.Snow, deco())
-			part(m, "SnowRim", Vector3.new(11, 1.2, 4), cf * CFrame.new(0, 0.5, -3) * CFrame.Angles(0.18, 0, 0), snow, M.Snow, deco())
-			part(m, "Peak", Vector3.new(13, 24 + i % 3 * 6, 9), cf * CFrame.new(0, 9, 12) * CFrame.Angles(0.1, 0, i % 2 * 0.06), C(190, 216, 242), M.Glacier, { CanCollide = false })
-			if i % 4 == 0 then
-				crystal(m, cf * CFrame.new(1, 0.3, -4), 6.5, cyan, true)
-			elseif i % 4 == 2 and i ~= 14 then -- temple arch with icicles
-				for _, x in { -4, 4 } do
-					part(m, "Pillar", Vector3.new(1.8, 15, 1.8), cf * CFrame.new(x, 7.5, -2.6), ice, M.Glacier, { CastShadow = true })
-				end
-				part(m, "Beam", Vector3.new(11, 2, 2.2), cf * CFrame.new(0, 15.6, -2.6), C(120, 164, 214), M.Glacier, deco({ CastShadow = true }))
-				for k = -2, 2 do
-					local h = 1.6 + (k * 3 + i) % 4 * 0.7
-					part(m, "Icicle", Vector3.new(0.6, h, 0.6), cf * CFrame.new(k * 1.5, 14.6 - h / 2, -2.6) * CFrame.Angles(0, math.rad(45), 0), C(206, 238, 255), M.Ice, deco({ Transparency = 0.15 }))
-				end
-				local lamp = part(m, "Lamp", Vector3.new(1.2, 1.2, 1.2), cf * CFrame.new(0, 10.4, -2.6) * CFrame.Angles(0.8, 0.8, 0), cyan, M.Neon, deco())
-				light(lamp, cyan, 34, 1.3)
-			end
-		end,
-	})
-	local altar = origin * CFrame.new(0, 0, -R + 6)
-	part(m, "AltarStep", Vector3.new(13, 1, 8), altar * CFrame.new(0, 0.7, 0), C(130, 170, 214), M.Glacier)
-	part(m, "Altar", Vector3.new(8, 2.6, 3.4), altar * CFrame.new(0, 2.4, 0), C(170, 208, 240), M.Ice)
-	crystal(m, altar * CFrame.new(0, 3.7, 0), 6, cyan, true)
-	for i = 1, 8 do -- snow piles
-		disc(m, "SnowPile", 5 + i % 3 * 2, 0.6, origin * CFrame.Angles(0, i * 0.8, 0) * CFrame.new(0, 0.3, 32 + i % 3 * 3), snow, M.Snow, deco())
-	end
-end
-
--- B: volcano cave, lava behind low barriers, red crystals and a dragon arch
-function THEMES.Fire(m, origin)
-	local lava, black = C(255, 110, 30), C(48, 42, 46)
-	disc(m, "Lava", 190, 1, origin * CFrame.new(0, -3, 0), lava, M.Neon, { CanCollide = false })
-	disc(m, "Under", 96, 8, origin * CFrame.new(0, -4.5, 0), C(40, 34, 38), M.Basalt)
-	local R = shell(m, origin, {
-		Floor = C(74, 66, 70), Inner = C(86, 74, 76), Seal = C(190, 74, 34), SealMaterial = M.CrackedLava, FloorMaterial = M.Basalt, WallHeight = 3.4, Uneven = 0.5, WallDepth = 2.6, Wall = black, Wall2 = C(62, 52, 56), WallMaterial = M.Basalt, Arch = C(66, 54, 58), Arch2 = C(48, 40, 44), ArchMaterial = M.Basalt, Glow = lava,
-		Segment = function(i, cf)
-			part(m, "Cave", Vector3.new(20, 46 + i % 4 * 6, 10), cf * CFrame.new(0, 14, 44) * CFrame.Angles(0.08, 0, 0), C(58, 44, 46), M.Basalt, { CanCollide = false })
-			part(m, "Crack", Vector3.new(0.5, 0.2, 5 + i % 3 * 2), cf * CFrame.new(0, 0.5, -7 - i % 4 * 2) * CFrame.Angles(0, i * 1.3, 0), lava, M.Neon, deco())
-			if i % 4 == 0 then
-				crystal(m, cf * CFrame.new(0, 0.3, -3.2), 6, C(255, 60, 50), true)
-			elseif i % 4 == 2 then
-				part(m, "Rock", Vector3.new(7, 9 + i % 3 * 4, 6), cf * CFrame.new(3, 0, 16) * CFrame.Angles(0.2, i, 0.15), black, M.Basalt, { CanCollide = false })
-				local brazier = part(m, "Brazier", Vector3.new(2.4, 1, 2.4), cf * CFrame.new(0, 3.8, -0.2), C(80, 70, 74), M.Metal, deco())
-				local fire = part(m, "Fire", Vector3.new(1.4, 1.8, 1.4), cf * CFrame.new(0, 5, -0.2) * CFrame.Angles(0, 0.8, 0), lava, M.Neon, deco())
-				light(fire, C(255, 130, 60), 34, 1.7)
-				brazier.Parent = m
-			end
-		end,
-	})
-	local top = origin * CFrame.new(0, 21, -R + 1) -- dragon horns, eyes and teeth on the big arch
-	for _, s in { -1, 1 } do
-		part(m, "Horn", Vector3.new(2.6, 8, 2.6), top * CFrame.new(s * 11, 5, 0) * CFrame.Angles(0, 0, math.rad(-s * 28)), C(206, 120, 50), M.Basalt, deco({ CastShadow = true }))
-		part(m, "HornTip", Vector3.new(1.5, 6, 1.5), top * CFrame.new(s * 14, 10.6, 0) * CFrame.Angles(0, 0, math.rad(-s * 12)), C(240, 160, 70), M.Basalt, deco())
-		part(m, "Eye", Vector3.new(3, 1.2, 1), top * CFrame.new(s * 5.4, 0.4, 2.6) * CFrame.Angles(0, 0, math.rad(s * 18)), C(255, 200, 60), M.Neon, deco())
-		for k = 1, 3 do
-			part(m, "Tooth", Vector3.new(1, 2.4, 1), top * CFrame.new(s * k * 2.1, -4.4, 1.4) * CFrame.Angles(0, math.rad(45), 0), C(236, 222, 196), M.SmoothPlastic, deco())
-		end
-	end
-end
-
--- A: floating marble arena above the clouds with a sun mosaic and broken columns
-function THEMES.Celestial(m, origin)
-	local marble, gold, sun = C(244, 238, 226), C(240, 190, 80), C(255, 214, 90)
-	disc(m, "Under", 92, 5, origin * CFrame.new(0, -2.9, 0), C(222, 212, 196), M.Marble)
-	disc(m, "Under", 70, 8, origin * CFrame.new(0, -8.5, 0), C(204, 192, 176), M.Marble)
-	disc(m, "Under", 40, 9, origin * CFrame.new(0, -16, 0), C(188, 176, 162), M.Marble)
-	disc(m, "GoldRim", 93, 0.9, origin * CFrame.new(0, -0.2, 0), gold, M.Metal)
-	local R = shell(m, origin, {
-		Floor = marble, Inner = C(232, 222, 204), Seal = sun, SealMaterial = M.SmoothPlastic, FloorMaterial = M.Marble, WallHeight = 2.2, Uneven = 0, WallDepth = 1.6, Wall = marble, Wall2 = C(232, 224, 210), WallMaterial = M.Marble, Arch = marble, Arch2 = gold, ArchMaterial = M.Marble, Glow = sun,
-		Segment = function(i, cf)
-			part(m, "GoldTrim", Vector3.new(11.2, 0.4, 2), cf * CFrame.new(0, 2.4, 0), gold, M.Metal, deco())
-			if i % 4 == 2 and i ~= 14 then
-				column(m, cf * CFrame.new(0, 0, -3.4), 8 + i * 7 % 9, marble, gold, M.Marble, i % 8 == 2)
-			elseif i % 4 == 0 then
-				part(m, "Star", Vector3.new(1.8, 1.8, 1.8), cf * CFrame.new(0, 6, 0) * CFrame.Angles(0.8, 0.8, 0), sun, M.Neon, deco())
-			end
-			local puff = cf * CFrame.new(i % 3 * 6, -14 - i % 4 * 4, 18 + i % 5 * 9)
-			part(m, "Cloud", Vector3.new(34, 11, 22), puff, C(255, 255, 255), M.SmoothPlastic, deco({ Shape = Enum.PartType.Ball, Size = Vector3.new(20, 20, 20) + Vector3.one * (i % 4 * 4), Transparency = 0.08 }))
-		end,
-	})
-	for i = 0, 15 do -- sun rays in the floor
-		part(m, "Ray", Vector3.new(if i % 2 == 0 then 2.2 else 1.2, 0.2, if i % 2 == 0 then 13 else 9), origin * CFrame.Angles(0, i * math.pi / 8, 0) * CFrame.new(0, 0.48, if i % 2 == 0 then 14 else 12), gold, M.Metal, deco())
-	end
-	for i = 1, 5 do -- floating pieces of the temple
-		local cf = origin * CFrame.Angles(0, i * 1.25 + 0.4, 0) * CFrame.new(0, 12 + i * 3, R + 22)
-		part(m, "Ruin", Vector3.new(10, 2, 6), cf * CFrame.Angles(0.1, i, 0.15), marble, M.Marble, deco())
-		disc(m, "Ruin", 2.6, 7, cf * CFrame.new(1, 4, 0) * CFrame.Angles(0.1, i, 0.15), marble, M.Marble, deco())
-	end
-	disc(m, "Sun", 40, 1, origin * CFrame.new(0, 46, -130) * CFrame.Angles(math.rad(90), 0, 0), C(255, 240, 180), M.Neon, deco())
-end
-
--- S: floating obsidian fortress in space, broken gothic arches and a black hole behind
-function THEMES.Void(m, origin)
-	local violet, black = C(176, 80, 255), C(30, 24, 42)
-	disc(m, "Under", 94, 7, origin * CFrame.new(0, -3.9, 0), C(26, 20, 36), M.Slate)
-	disc(m, "Under", 66, 12, origin * CFrame.new(0, -13, 0), C(22, 18, 32), M.Slate)
-	disc(m, "Under", 34, 14, origin * CFrame.new(0, -25, 0), C(20, 16, 28), M.Slate)
-	local R = shell(m, origin, {
-		Floor = C(50, 42, 66), Inner = C(60, 50, 80), Seal = C(130, 60, 200), SealMaterial = M.Neon, WallHeight = 2.6, Uneven = 0.5, WallDepth = 2, Wall = black, Wall2 = C(42, 34, 58), Arch = C(44, 36, 60), Arch2 = black, Glow = violet,
-		Segment = function(i, cf)
-			part(m, "Rune", Vector3.new(4, 0.3, 0.5), cf * CFrame.new(0, 1.6, -1.1), violet, M.Neon, deco())
-			if i % 4 == 2 and i ~= 14 then -- broken gothic arch
-				for _, x in { -4.4, 4.4 } do
-					local h = if x > 0 and i % 8 == 2 then 9 else 17
-					part(m, "Pillar", Vector3.new(1.8, h, 1.8), cf * CFrame.new(x, h / 2, 1.4), C(44, 36, 60), M.Slate, { CastShadow = true })
-					if h > 10 then
-						part(m, "Pointed", Vector3.new(1.6, 8, 1.6), cf * CFrame.new(x * 0.52, 19.6, 1.4) * CFrame.Angles(0, 0, math.rad(if x > 0 then 42 else -42)), C(52, 42, 70), M.Slate, deco())
-					end
-				end
-				local lamp = part(m, "VoidFlame", Vector3.new(1.3, 2, 1.3), cf * CFrame.new(0, 5, -1.6) * CFrame.Angles(0, 0.8, 0), violet, M.Neon, deco())
-				light(lamp, violet, 34, 1.7)
-			elseif i % 4 == 0 then
-				part(m, "FloatCrystal", Vector3.new(2.4, 7, 2.4), cf * CFrame.new(0, 11 + i % 3 * 3, 8) * CFrame.Angles(0.3, i, 0.25), violet, M.Neon, deco())
-				part(m, "FloatRock", Vector3.new(7, 5, 6), cf * CFrame.new(3, 2 + i % 5 * 4, 24) * CFrame.Angles(i, i * 0.7, 0.4), C(38, 30, 52), M.Slate, deco())
-			end
-		end,
-	})
-	local hole = origin * CFrame.new(0, 52, -150)
-	part(m, "BlackHole", Vector3.new(56, 56, 56), hole, C(4, 2, 8), M.SmoothPlastic, deco({ Shape = Enum.PartType.Ball }))
-	disc(m, "Halo", 92, 0.6, hole * CFrame.Angles(math.rad(72), 0, math.rad(14)), violet, M.Neon, deco({ Transparency = 0.35 }))
-	disc(m, "Halo", 74, 0.8, hole * CFrame.Angles(math.rad(72), 0, math.rad(14)), C(255, 190, 255), M.Neon, deco({ Transparency = 0.25 }))
-	for i = 1, 40 do -- stars
-		local a, b = i * 2.4, (i * 7 % 40) / 40 * 1.3 - 0.15
-		part(m, "StarDot", Vector3.one * (0.8 + i % 3 * 0.4), origin * CFrame.Angles(0, a, 0) * CFrame.Angles(b, 0, 0) * CFrame.new(0, 0, -170), C(230, 210, 255), M.Neon, deco())
-	end
-	local seat = origin * CFrame.new(0, 0, -R + 6)
-	part(m, "Dais", Vector3.new(14, 1, 7), seat * CFrame.new(0, 0.7, 0), black, M.Slate)
-end
-
--- World boss: a big crystal crater
-function THEMES.World(m, origin)
-	local cyan, violet = C(90, 220, 230), C(150, 120, 240)
-	part(m, "Under", Vector3.new(200, 6, 200), origin * CFrame.new(0, -3.3, 0), C(66, 74, 96), M.Slate)
-	shell(m, origin, {
-		R = 58, Segments = 34, Floor = C(104, 116, 142), Inner = C(120, 134, 160), Seal = C(90, 190, 210), SealMaterial = M.Glass, Wall = C(84, 92, 118), Wall2 = C(72, 80, 106), Arch = C(110, 120, 148), Arch2 = C(84, 92, 120), Glow = cyan,
-		Segment = function(i, cf)
-			part(m, "Cliff", Vector3.new(14, 20 + i % 4 * 5, 9), cf * CFrame.new(0, 8, 11) * CFrame.Angles(0.08, 0, 0), C(62, 68, 92), M.Slate, { CanCollide = false })
-			if i % 3 == 0 then
-				crystal(m, cf * CFrame.new(0, 0.3, -4), 6 + i % 4 * 2, if i % 2 == 0 then cyan else violet, true)
-			elseif i % 6 == 1 then
-				crystal(m, cf * CFrame.new(0, 12, 6), 14, if i % 4 == 1 then violet else cyan, true)
-			elseif i % 6 == 4 then
-				local lamp = part(m, "Lamp", Vector3.new(1.4, 1.8, 1.4), cf * CFrame.new(0, 9.4, -1) * CFrame.Angles(0, 0.8, 0), cyan, M.Neon, deco())
-				light(lamp, cyan, 40, 1.4)
-			end
-		end,
-	})
-end
-
--- E: The Forgotten Mine. Round, open, low stone walls; players enter at +Z, boss arch at -Z.
-function THEMES.Mine(m, origin)
-	local green, orange = C(50, 240, 110), C(232, 158, 88)
-	part(m, "Under", Vector3.new(150, 6, 150), origin * CFrame.new(0, -3.3, 0), C(150, 92, 66), M.SmoothPlastic)
+-- small toys that make the arenas colourful (never solid, never in the way)
+local function toys(m)
 	local function gem(cf, size, color) -- a bunch of crystals
 		crystal(m, cf, size, color, true)
 		crystal(m, cf * CFrame.new(size * 0.45, 0, 0.6) * CFrame.Angles(0, 1, 0), size * 0.55, color:Lerp(C(255, 255, 255), 0.25), true)
@@ -812,8 +627,391 @@ function THEMES.Mine(m, origin)
 			disc(m, "BarrelRing", 3, 0.4, cf * CFrame.new(0, y, 0), C(66, 62, 88), nil, deco())
 		end
 	end
+	return gem, mushroom, barrel
+end
+local function round(m, cf, size, color, material)
+	return ball(m, "Ball", size, cf, color, material)
+end
+-- two eyes on the side that looks to the middle of the arena
+local function eyes(m, cf, size, color)
+	for _, x in { -0.2, 0.2 } do
+		part(m, "Eye", Vector3.new(size * 0.13, size * 0.24, size * 0.1), cf * CFrame.new(x * size, size * 0.06, -size * 0.47), color or C(30, 22, 44), nil, deco())
+	end
+end
+local function pumpkin(m, cf, size)
+	for k = -1, 1 do
+		round(m, cf * CFrame.new(k * size * 0.3, size * 0.42, 0), size * (0.94 - math.abs(k) * 0.12), C(255, 140, 36))
+	end
+	part(m, "Stem", Vector3.new(0.5, 0.9, 0.5), cf * CFrame.new(0, size * 0.98, 0) * CFrame.Angles(0, 0, 0.2), C(84, 190, 70), nil, deco())
+	eyes(m, cf * CFrame.new(0, size * 0.46, 0), size, C(255, 236, 110))
+	part(m, "Mouth", Vector3.new(size * 0.42, size * 0.1, 0.3), cf * CFrame.new(0, size * 0.26, -size * 0.44), C(255, 236, 110), M.Neon, deco())
+end
+local function ghost(m, cf, size)
+	local white = C(246, 240, 255)
+	round(m, cf * CFrame.new(0, size * 0.7, 0), size, white)
+	disc(m, "Ghost", size, size * 0.6, cf * CFrame.new(0, size * 0.42, 0), white, nil, deco())
+	eyes(m, cf * CFrame.new(0, size * 0.7, 0), size)
+	for _, x in { -0.3, 0.3 } do
+		part(m, "Cheek", Vector3.new(size * 0.14, size * 0.08, 0.2), cf * CFrame.new(x * size, size * 0.56, -size * 0.45), C(255, 150, 200), nil, deco())
+	end
+end
+local function snowman(m, cf, scarf)
+	local white = C(250, 252, 255)
+	round(m, cf * CFrame.new(0, 1.5, 0), 3.4, white)
+	round(m, cf * CFrame.new(0, 3.7, 0), 2.4, white)
+	round(m, cf * CFrame.new(0, 5.2, 0), 1.8, white)
+	disc(m, "Scarf", 1.9, 0.5, cf * CFrame.new(0, 4.5, 0), scarf, nil, deco())
+	eyes(m, cf * CFrame.new(0, 5.3, 0), 1.8)
+	part(m, "Nose", Vector3.new(0.3, 0.3, 1), cf * CFrame.new(0, 5.1, -1.2), C(255, 140, 36), nil, deco())
+	disc(m, "Hat", 2, 0.3, cf * CFrame.new(0, 6, 0), C(40, 34, 62), nil, deco())
+	disc(m, "Hat", 1.3, 1.2, cf * CFrame.new(0, 6.7, 0), C(40, 34, 62), nil, deco())
+end
+local function gift(m, cf, size, color, ribbon)
+	part(m, "Gift", Vector3.one * size, cf * CFrame.new(0, size / 2, 0), color, nil, deco())
+	part(m, "Ribbon", Vector3.new(size * 0.24, size + 0.1, size + 0.1), cf * CFrame.new(0, size / 2, 0), ribbon, nil, deco())
+	part(m, "Ribbon", Vector3.new(size + 0.1, size + 0.1, size * 0.24), cf * CFrame.new(0, size / 2, 0), ribbon, nil, deco())
+	for _, s in { -1, 1 } do
+		part(m, "Bow", Vector3.new(size * 0.45, size * 0.24, size * 0.24), cf * CFrame.new(s * size * 0.2, size * 1.1, 0) * CFrame.Angles(0, 0, s * 0.5), ribbon, nil, deco())
+	end
+end
+-- striped pole with a big round sweet on top
+local function lollipop(m, cf, height, a, b)
+	for k = 0, 5 do
+		disc(m, "Stick", 0.7, height / 6, cf * CFrame.new(0, height / 6 * (k + 0.5), 0), if k % 2 == 0 then C(255, 255, 255) else a, nil, deco())
+	end
+	for k, size in { 4.4, 3, 1.6 } do
+		disc(m, "Sweet", size, 0.8 + k * 0.15, cf * CFrame.new(0, height + 1.8, 0) * CFrame.Angles(math.rad(90), 0, 0), if k % 2 == 1 then a else b, nil, deco())
+	end
+end
+local function strawberry(m, cf, size)
+	local red = C(255, 62, 92)
+	round(m, cf * CFrame.new(0, size * 0.62, 0), size, red)
+	round(m, cf * CFrame.new(0, size * 0.34, 0), size * 0.7, red)
+	for k = 0, 4 do
+		part(m, "Leaf", Vector3.new(size * 0.22, size * 0.1, size * 0.55), cf * CFrame.new(0, size * 1.1, 0) * CFrame.Angles(0, k * math.pi * 0.4, 0) * CFrame.new(0, 0, size * 0.24) * CFrame.Angles(0.35, 0, 0), C(84, 200, 74), nil, deco())
+		part(m, "Seed", Vector3.new(0.16, 0.26, 0.16), cf * CFrame.new((k - 2) * size * 0.16, size * (0.5 + k % 2 * 0.24), -size * 0.48), C(255, 230, 120), nil, deco())
+	end
+end
+local function flowerbox(m, cf, length)
+	part(m, "FlowerBox", Vector3.new(length, 1.2, 1.8), cf * CFrame.new(0, 0.7, 0), C(255, 255, 255), nil, deco())
+	local colors = { C(255, 110, 170), C(255, 214, 70), C(120, 190, 255), C(190, 120, 255) }
+	for k = 0, math.floor(length / 1.4) - 1 do
+		local flower = cf * CFrame.new(-length / 2 + 0.9 + k * 1.4, 1.3, 0)
+		part(m, "Green", Vector3.new(0.24, 1, 0.24), flower * CFrame.new(0, 0.4, 0), C(70, 180, 60), nil, deco())
+		disc(m, "Flower", 1.2, 0.3, flower * CFrame.new(0, 1, 0) * CFrame.Angles(-0.7, 0, 0), colors[k % 4 + 1], nil, deco())
+		disc(m, "FlowerMiddle", 0.5, 0.4, flower * CFrame.new(0, 1.02, -0.02) * CFrame.Angles(-0.7, 0, 0), C(255, 250, 220), nil, deco())
+	end
+end
+local function picket(m, cf, length)
+	for _, y in { 1, 2.2 } do
+		part(m, "Picket", Vector3.new(length, 0.35, 0.3), cf * CFrame.new(0, y, 0), C(255, 255, 255), nil, deco())
+	end
+	for k = 0, math.floor(length / 1.8) - 1 do
+		part(m, "Picket", Vector3.new(0.8, 3.1, 0.4), cf * CFrame.new(-length / 2 + 0.9 + k * 1.8, 1.7, -0.2), C(255, 255, 255), nil, deco())
+	end
+end
+local RAINBOW = { C(255, 84, 92), C(255, 160, 50), C(255, 224, 70), C(92, 220, 90), C(70, 180, 255), C(170, 100, 255) }
+local function rainbow(m, cf, radius)
+	for band, color in RAINBOW do
+		local r = radius - band * 1.1
+		for k = 0, 8 do
+			local a = math.rad(10 + k * 20)
+			part(m, "Rainbow", Vector3.new(r * 0.4, 1.15, 1.6 + k % 2 * 0.1), cf * CFrame.new(math.cos(a) * r, math.sin(a) * r, 0) * CFrame.Angles(0, 0, a + math.pi / 2), color, nil, deco())
+		end
+	end
+	for _, x in { -1, 1 } do
+		for k = 0, 2 do
+			round(m, cf * CFrame.new(x * (radius - 4) + (k - 1) * 3.2, if k == 1 then 1.4 else 0, -1), if k == 1 then 6 else 4.6, C(255, 255, 255))
+		end
+	end
+end
+local function planet(m, cf, size, color, ring)
+	round(m, cf, size, color)
+	round(m, cf * CFrame.new(size * 0.1, size * 0.1, -size * 0.06), size * 0.95, color:Lerp(C(255, 255, 255), 0.22))
+	disc(m, "PlanetRing", size * 1.75, 0.5, cf * CFrame.Angles(0.4, 0, 0.35), ring, M.Neon, deco({ Transparency = 0.25 }))
+end
+
+local THEMES = {}
+
+-- D: crypt with purple crystals, candles, sarcophagi, torn crown banners and a throne
+function THEMES.Crypt(m, origin)
+	local gem, mushroom = toys(m)
+	local purple, bone = C(190, 90, 255), C(255, 250, 236)
+	part(m, "Under", Vector3.new(150, 6, 150), origin * CFrame.new(0, -3.3, 0), C(84, 58, 150), M.SmoothPlastic)
 	local R = shell(m, origin, {
-		Floor = C(236, 184, 124), Inner = C(250, 208, 148), Seal = C(92, 214, 128), FloorMaterial = M.SmoothPlastic, SealMaterial = M.SmoothPlastic, WallMaterial = M.SmoothPlastic, ArchMaterial = M.SmoothPlastic,
+		Stripe = C(255, 150, 226), Stripe2 = C(214, 190, 255), Floor = C(150, 112, 226), Inner = C(178, 140, 246), Seal = C(112, 226, 214), Wall = C(118, 88, 206), Wall2 = C(104, 76, 188), WallMaterial = M.SmoothPlastic, Uneven = 1.2, Arch = C(140, 106, 224), Arch2 = C(255, 130, 214), Glow = purple,
+		Segment = function(i, cf)
+			if i % 8 == 0 and i ~= 0 then
+				pumpkin(m, cf * CFrame.new(-1.4, 0.3, -4) * CFrame.Angles(0, 0.3, 0), 3.2)
+				pumpkin(m, cf * CFrame.new(2, 0.3, -4.4) * CFrame.Angles(0, -0.3, 0), 2)
+			elseif i % 8 == 4 then
+				ghost(m, cf * CFrame.new(0, 2.6, -4), 3)
+				mushroom(cf * CFrame.new(3, 0.3, -3.8), 2, C(120, 255, 160))
+			end
+			part(m, "Cave", Vector3.new(12, 20 + i % 3 * 3, 7), cf * CFrame.new(0, 10, 7), if i % 2 == 0 then C(92, 64, 170) else C(80, 54, 152), M.SmoothPlastic, { CanCollide = false })
+			if i % 4 == 1 then
+				gem(cf * CFrame.new(0, 0.3, -3.6), 5.5 + i % 3, if i % 8 == 1 then C(255, 90, 200) else C(90, 226, 255))
+			elseif i % 4 == 3 then
+				for k = -1, 1 do
+					torch(m, cf * CFrame.new(k * 1.3, 0.4, -3.2 - math.abs(k) * 0.4), C(255, 190, 110), 1.6 + (k + 2) * 0.6)
+				end
+			elseif i % 4 == 2 and i ~= 14 then -- banner with a broken crown
+				part(m, "Banner", Vector3.new(4.4, 8, 0.3), cf * CFrame.new(0, 11, 2.9), C(255, 96, 190), M.SmoothPlastic, deco())
+				for k = -1, 1 do
+					part(m, "Crown", Vector3.new(0.7, 1.6 - math.abs(k) * 0.3, 0.3), cf * CFrame.new(k * 0.9, 12, 2.6) * CFrame.Angles(0, 0, math.rad(k * 12)), GOLD, M.SmoothPlastic, deco())
+				end
+				part(m, "Crown", Vector3.new(2.8, 0.6, 0.3), cf * CFrame.new(0, 11, 2.6), GOLD, M.SmoothPlastic, deco())
+				local glow = part(m, "Lantern", Vector3.new(0.9, 1.2, 0.9), cf * CFrame.new(0, 8, -2.6), C(190, 120, 255), M.Neon, deco())
+				light(glow, C(180, 120, 255), 32, 1.5)
+			end
+		end,
+	})
+	for i = 1, 6 do -- sarcophagi on the edge
+		local cf = origin * CFrame.Angles(0, math.rad(i * 60 + 24), 0) * CFrame.new(0, 0, R - 4.5)
+		part(m, "Sarcophagus", Vector3.new(8, 2.4, 3.6), cf * CFrame.new(0, 1.4, 0), C(206, 196, 240), M.SmoothPlastic)
+		part(m, "Lid", Vector3.new(8.4, 0.7, 4), cf * CFrame.new(if i % 2 == 0 then 0.9 else 0, 2.9, 0) * CFrame.Angles(0, if i % 2 == 0 then 0.14 else 0, 0), C(232, 224, 255), M.SmoothPlastic)
+		part(m, "Mark", Vector3.new(3, 0.2, 0.7), cf * CFrame.new(0, 3.3, 0), purple, M.Neon, deco())
+	end
+	local throne = origin * CFrame.new(0, 0, -R + 6)
+	part(m, "ThroneStep", Vector3.new(12, 1, 7), throne * CFrame.new(0, 0.7, 0), C(255, 130, 214), M.SmoothPlastic)
+	part(m, "ThroneSeat", Vector3.new(5, 2.4, 3.6), throne * CFrame.new(0, 2.3, -0.5), C(112, 80, 206), M.SmoothPlastic)
+	part(m, "ThroneBack", Vector3.new(5, 9, 1), throne * CFrame.new(0, 6, -2), C(112, 80, 206), M.SmoothPlastic)
+	for _, x in { -2, 0, 2 } do
+		part(m, "ThroneSpike", Vector3.new(0.9, 3 - math.abs(x) * 0.5, 0.9), throne * CFrame.new(x, 11.4, -2) * CFrame.Angles(0, math.rad(45), math.rad(-x * 5)), GOLD, M.SmoothPlastic, deco())
+	end
+	part(m, "ThroneGem", Vector3.new(1.4, 1.4, 0.5), throne * CFrame.new(0, 8.6, -1.5) * CFrame.Angles(0, 0, math.rad(45)), purple, M.Neon, deco())
+	for i = 1, 9 do
+		part(m, "Bone", Vector3.new(0.4, 0.4, 1.8), origin * CFrame.Angles(0, i * 2.4, 0) * CFrame.new(0, 0.6, 30 + i % 4 * 2) * CFrame.Angles(0, i, 0), bone, nil, deco())
+	end
+end
+
+-- C: frozen temple with blue arches, icicles, cyan crystals, snow rim and an altar
+function THEMES.Ice(m, origin)
+	local gem = toys(m)
+	local cyan, snow, ice = C(90, 225, 255), C(240, 248, 255), C(160, 210, 245)
+	part(m, "Under", Vector3.new(160, 6, 160), origin * CFrame.new(0, -3.3, 0), snow, M.SmoothPlastic)
+	local R = shell(m, origin, {
+		Stripe = C(255, 255, 255), Stripe2 = C(150, 226, 255), Floor = C(132, 208, 255), Inner = C(178, 232, 255), Seal = C(70, 178, 255), FloorMaterial = M.SmoothPlastic, SealMaterial = M.SmoothPlastic, Wall = C(84, 158, 252), Wall2 = C(72, 142, 238), Arch = C(110, 190, 255), Arch2 = C(255, 255, 255), Glow = cyan,
+		Segment = function(i, cf)
+			if i % 8 == 1 then
+				snowman(m, cf * CFrame.new(-1, 0.3, -4.2), if i % 16 == 1 then C(255, 62, 84) else C(72, 208, 92))
+				gift(m, cf * CFrame.new(2.6, 0.3, -4.4) * CFrame.Angles(0, 0.4, 0), 1.9, C(255, 84, 120), C(255, 232, 110))
+			elseif i % 8 == 5 then
+				lollipop(m, cf * CFrame.new(-2, 0.3, -3.8), 5, C(255, 62, 84), C(255, 255, 255))
+				gift(m, cf * CFrame.new(1.4, 0.3, -4.2), 2.6, C(150, 90, 255), C(120, 240, 255))
+				gift(m, cf * CFrame.new(3.8, 0.3, -4.2) * CFrame.Angles(0, 0.5, 0), 1.6, C(72, 208, 92), C(255, 255, 255))
+			elseif i % 4 == 3 then
+				for k = 0, 2 do -- snowy fir tree
+					disc(m, "Fir", 5.4 - k * 1.5, 1.5, cf * CFrame.new(0, 2.2 + k * 1.7, -3.9), C(40, 178, 130), nil, deco())
+					disc(m, "FirSnow", 4.6 - k * 1.5, 0.4, cf * CFrame.new(0, 3.1 + k * 1.7, -3.9), snow, nil, deco())
+				end
+				disc(m, "Trunk", 1, 1.6, cf * CFrame.new(0, 0.9, -3.9), WOOD, nil, deco())
+				part(m, "Star", Vector3.one * 1, cf * CFrame.new(0, 7.6, -3.9) * CFrame.Angles(0.8, 0.8, 0), C(255, 224, 80), M.Neon, deco())
+			end
+			part(m, "SnowTop", Vector3.new(11.2, 1.1, 5), cf * CFrame.new(0, 7.6 + (i * 5 % 4) * 1.2, 0), snow, M.SmoothPlastic, deco())
+			part(m, "SnowRim", Vector3.new(11, 1.2, 4), cf * CFrame.new(0, 0.5, -3) * CFrame.Angles(0.18, 0, 0), snow, M.SmoothPlastic, deco())
+			part(m, "Peak", Vector3.new(13, 24 + i % 3 * 6, 9), cf * CFrame.new(0, 9, 12) * CFrame.Angles(0.1, 0, i % 2 * 0.06), if i % 2 == 0 then C(150, 214, 255) else C(190, 232, 255), M.SmoothPlastic, { CanCollide = false })
+			if i % 4 == 0 then
+				gem(cf * CFrame.new(1, 0.3, -4), 6.5, if i % 8 == 0 then cyan else C(255, 130, 220))
+			elseif i % 4 == 2 and i ~= 14 then -- temple arch with icicles
+				for _, x in { -4, 4 } do
+					part(m, "Pillar", Vector3.new(1.8, 15, 1.8), cf * CFrame.new(x, 7.5, -2.6), ice, M.SmoothPlastic, { CastShadow = true })
+				end
+				part(m, "Beam", Vector3.new(11, 2, 2.2), cf * CFrame.new(0, 15.6, -2.6), C(64, 128, 236), M.SmoothPlastic, deco({ CastShadow = true }))
+				for k = -2, 2 do
+					local h = 1.6 + (k * 3 + i) % 4 * 0.7
+					part(m, "Icicle", Vector3.new(0.6, h, 0.6), cf * CFrame.new(k * 1.5, 14.6 - h / 2, -2.6) * CFrame.Angles(0, math.rad(45), 0), C(206, 238, 255), M.SmoothPlastic, deco({ Transparency = 0.15 }))
+				end
+				local lamp = part(m, "Lamp", Vector3.new(1.2, 1.2, 1.2), cf * CFrame.new(0, 10.4, -2.6) * CFrame.Angles(0.8, 0.8, 0), cyan, M.Neon, deco())
+				light(lamp, cyan, 34, 1.3)
+			end
+		end,
+	})
+	local altar = origin * CFrame.new(0, 0, -R + 6)
+	part(m, "AltarStep", Vector3.new(13, 1, 8), altar * CFrame.new(0, 0.7, 0), C(64, 128, 236), M.SmoothPlastic)
+	part(m, "Altar", Vector3.new(8, 2.6, 3.4), altar * CFrame.new(0, 2.4, 0), C(150, 220, 255), M.SmoothPlastic)
+	crystal(m, altar * CFrame.new(0, 3.7, 0), 6, cyan, true)
+	for i = 1, 8 do -- snow piles
+		disc(m, "SnowPile", 5 + i % 3 * 2, 0.6, origin * CFrame.Angles(0, i * 0.8, 0) * CFrame.new(0, 0.3, 32 + i % 3 * 3), snow, M.SmoothPlastic, deco())
+	end
+end
+
+-- B: volcano cave, lava behind low barriers, red crystals and a dragon arch
+function THEMES.Fire(m, origin)
+	local gem, mushroom, barrel = toys(m)
+	local lava, black = C(255, 124, 30), C(150, 56, 84)
+	disc(m, "Lava", 190, 1, origin * CFrame.new(0, -3, 0), lava, M.Neon, { CanCollide = false })
+	disc(m, "Under", 96, 8, origin * CFrame.new(0, -4.5, 0), C(96, 40, 70), M.SmoothPlastic)
+	local R = shell(m, origin, {
+		Stripe = C(255, 190, 56), Stripe2 = C(255, 120, 60), Floor = C(124, 66, 104), Inner = C(150, 82, 120), Seal = C(255, 184, 62), SealMaterial = M.SmoothPlastic, FloorMaterial = M.SmoothPlastic, WallHeight = 3.4, Uneven = 0.5, WallDepth = 2.6, Wall = black, Wall2 = C(130, 46, 74), WallMaterial = M.SmoothPlastic, Arch = C(178, 62, 84), Arch2 = C(255, 150, 50), ArchMaterial = M.SmoothPlastic, Glow = lava,
+		Segment = function(i, cf)
+			if i % 4 == 1 then
+				mushroom(cf * CFrame.new(-1.6, 0.3, -3.4), 2.6, C(255, 176, 50))
+				mushroom(cf * CFrame.new(1, 0.3, -3.8), 1.6, C(255, 90, 150))
+			elseif i % 8 == 3 then -- nest with dragon eggs
+				disc(m, "Nest", 5, 0.9, cf * CFrame.new(0, 0.7, -4), WOOD, nil, deco())
+				for k, color in { C(90, 226, 255), C(190, 110, 255), C(255, 214, 70) } do
+					local egg = cf * CFrame.new(k * 1.4 - 2.8, 1.9, -4 + k % 2 * 0.6)
+					round(m, egg, 1.9, color)
+					round(m, egg * CFrame.new(0, 0.6, 0), 1.4, color:Lerp(C(255, 255, 255), 0.3))
+				end
+			elseif i % 8 == 7 then
+				barrel(cf * CFrame.new(-1.6, 0.3, -4), C(255, 150, 50))
+				barrel(cf * CFrame.new(1.6, 0.3, -4), C(120, 70, 210))
+			end
+			round(m, cf * CFrame.new(i % 5 * 2, -2.4, 16 + i % 4 * 5), 3 + i % 3, C(255, 214, 70), M.Neon) -- lava bubbles
+			part(m, "Cave", Vector3.new(20, 46 + i % 4 * 6, 10), cf * CFrame.new(0, 14, 44) * CFrame.Angles(0.08, 0, 0), if i % 2 == 0 then C(170, 66, 84) else C(146, 54, 78), M.SmoothPlastic, { CanCollide = false })
+			part(m, "Crack", Vector3.new(0.5, 0.2, 5 + i % 3 * 2), cf * CFrame.new(0, 0.5, -7 - i % 4 * 2) * CFrame.Angles(0, i * 1.3, 0), lava, M.Neon, deco())
+			if i % 4 == 0 then
+				gem(cf * CFrame.new(0, 0.3, -3.4), 6, if i % 8 == 0 then C(255, 70, 110) else C(255, 206, 60))
+			elseif i % 4 == 2 then
+				part(m, "Rock", Vector3.new(7, 9 + i % 3 * 4, 6), cf * CFrame.new(3, 0, 16) * CFrame.Angles(0.2, i, 0.15), black, M.SmoothPlastic, { CanCollide = false })
+				local brazier = part(m, "Brazier", Vector3.new(2.4, 1, 2.4), cf * CFrame.new(0, 3.8, -0.2), C(255, 196, 64), M.SmoothPlastic, deco())
+				local fire = part(m, "Fire", Vector3.new(1.4, 1.8, 1.4), cf * CFrame.new(0, 5, -0.2) * CFrame.Angles(0, 0.8, 0), lava, M.Neon, deco())
+				light(fire, C(255, 130, 60), 34, 1.7)
+				brazier.Parent = m
+			end
+		end,
+	})
+	local top = origin * CFrame.new(0, 21, -R + 1) -- dragon horns, eyes and teeth on the big arch
+	for _, s in { -1, 1 } do
+		part(m, "Horn", Vector3.new(2.6, 8, 2.6), top * CFrame.new(s * 11, 5, 0) * CFrame.Angles(0, 0, math.rad(-s * 28)), C(255, 168, 60), M.SmoothPlastic, deco({ CastShadow = true }))
+		part(m, "HornTip", Vector3.new(1.5, 6, 1.5), top * CFrame.new(s * 14, 10.6, 0) * CFrame.Angles(0, 0, math.rad(-s * 12)), C(255, 226, 120), M.SmoothPlastic, deco())
+		part(m, "Eye", Vector3.new(3, 1.2, 1), top * CFrame.new(s * 5.4, 0.4, 2.6) * CFrame.Angles(0, 0, math.rad(s * 18)), C(255, 200, 60), M.Neon, deco())
+		for k = 1, 3 do
+			part(m, "Tooth", Vector3.new(1, 2.4, 1), top * CFrame.new(s * k * 2.1, -4.4, 1.4) * CFrame.Angles(0, math.rad(45), 0), C(236, 222, 196), M.SmoothPlastic, deco())
+		end
+	end
+end
+
+-- A: floating marble arena above the clouds with a sun mosaic and broken columns
+function THEMES.Celestial(m, origin)
+	local marble, gold, sun = C(255, 250, 240), C(240, 190, 80), C(255, 214, 90)
+	disc(m, "Under", 92, 5, origin * CFrame.new(0, -2.9, 0), C(255, 196, 226), M.SmoothPlastic)
+	disc(m, "Under", 70, 8, origin * CFrame.new(0, -8.5, 0), C(196, 176, 255), M.SmoothPlastic)
+	disc(m, "Under", 40, 9, origin * CFrame.new(0, -16, 0), C(150, 206, 255), M.SmoothPlastic)
+	disc(m, "GoldRim", 93, 0.9, origin * CFrame.new(0, -0.2, 0), gold, M.SmoothPlastic)
+	local R = shell(m, origin, {
+		Stripe = C(255, 214, 90), Stripe2 = C(255, 255, 255), Floor = C(255, 190, 222), Inner = C(186, 228, 255), Seal = sun, SealMaterial = M.SmoothPlastic, FloorMaterial = M.SmoothPlastic, WallHeight = 2.2, Uneven = 0, WallDepth = 1.6, Wall = C(255, 176, 214), Wall2 = C(170, 206, 255), WallMaterial = M.SmoothPlastic, Arch = marble, Arch2 = gold, ArchMaterial = M.SmoothPlastic, Glow = sun,
+		Segment = function(i, cf)
+			if i % 4 == 1 then
+				lollipop(m, cf * CFrame.new(0, 0.3, -3), 5 + i % 3, RAINBOW[i % 6 + 1], C(255, 255, 255))
+			elseif i % 4 == 3 then
+				for k = -1, 1 do -- little cloud with a face
+					round(m, cf * CFrame.new(k * 1.7, 1.6 + (1 - math.abs(k)) * 0.5, -3.4), 2.6 - math.abs(k) * 0.5, C(255, 255, 255))
+				end
+				eyes(m, cf * CFrame.new(0, 2, -3.4), 2.7)
+			end
+			part(m, "GoldTrim", Vector3.new(11.2, 0.4, 2), cf * CFrame.new(0, 2.4, 0), gold, M.SmoothPlastic, deco())
+			if i % 4 == 2 and i ~= 14 then
+				column(m, cf * CFrame.new(0, 0, -3.4), 8 + i * 7 % 9, marble, gold, M.SmoothPlastic, i % 8 == 2)
+			elseif i % 4 == 0 then
+				part(m, "Star", Vector3.new(1.8, 1.8, 1.8), cf * CFrame.new(0, 6, 0) * CFrame.Angles(0.8, 0.8, 0), sun, M.Neon, deco())
+			end
+			local puff = cf * CFrame.new(i % 3 * 6, -14 - i % 4 * 4, 18 + i % 5 * 9)
+			part(m, "Cloud", Vector3.new(34, 11, 22), puff, C(255, 255, 255), M.SmoothPlastic, deco({ Shape = Enum.PartType.Ball, Size = Vector3.new(20, 20, 20) + Vector3.one * (i % 4 * 4), Transparency = 0.08 }))
+		end,
+	})
+	for i = 0, 15 do -- sun rays in the floor
+		part(m, "Ray", Vector3.new(if i % 2 == 0 then 2.2 else 1.2, 0.2, if i % 2 == 0 then 13 else 9), origin * CFrame.Angles(0, i * math.pi / 8, 0) * CFrame.new(0, 0.48, if i % 2 == 0 then 14 else 12), gold, M.SmoothPlastic, deco())
+	end
+	for i = 1, 5 do -- floating pieces of the temple
+		local cf = origin * CFrame.Angles(0, i * 1.25 + 0.4, 0) * CFrame.new(0, 12 + i * 3, R + 22)
+		part(m, "Ruin", Vector3.new(10, 2, 6), cf * CFrame.Angles(0.1, i, 0.15), marble, M.SmoothPlastic, deco())
+		disc(m, "Ruin", 2.6, 7, cf * CFrame.new(1, 4, 0) * CFrame.Angles(0.1, i, 0.15), marble, M.SmoothPlastic, deco())
+	end
+	disc(m, "Sun", 40, 1, origin * CFrame.new(0, 46, -130) * CFrame.Angles(math.rad(90), 0, 0), C(255, 240, 180), M.Neon, deco())
+	for i = 0, 2 do -- rainbows around the island
+		rainbow(m, origin * CFrame.Angles(0, math.pi + i * math.pi * 2 / 3, 0) * CFrame.new(0, -6, R + 34), 34)
+	end
+end
+
+-- S: floating obsidian fortress in space, broken gothic arches and a black hole behind
+function THEMES.Void(m, origin)
+	local gem, mushroom = toys(m)
+	local violet, black = C(214, 96, 255), C(74, 50, 180)
+	disc(m, "Under", 94, 7, origin * CFrame.new(0, -3.9, 0), C(66, 44, 160), M.SmoothPlastic)
+	disc(m, "Under", 66, 12, origin * CFrame.new(0, -13, 0), C(92, 54, 190), M.SmoothPlastic)
+	disc(m, "Under", 34, 14, origin * CFrame.new(0, -25, 0), C(150, 70, 220), M.SmoothPlastic)
+	local R = shell(m, origin, {
+		Stripe = C(255, 110, 226), Stripe2 = C(90, 230, 255), Floor = C(84, 60, 196), Inner = C(108, 80, 230), Seal = C(80, 214, 255), SealMaterial = M.SmoothPlastic, WallHeight = 2.6, Uneven = 0.5, WallDepth = 2, Wall = black, Wall2 = C(88, 60, 202), Arch = C(104, 72, 226), Arch2 = C(255, 100, 220), Glow = violet,
+		Segment = function(i, cf)
+			if i % 4 == 1 then
+				gem(cf * CFrame.new(0, 0.3, -3.2), 5 + i % 3, RAINBOW[i % 6 + 1])
+			elseif i % 4 == 3 then
+				mushroom(cf * CFrame.new(-1.4, 0.3, -3.2), 2.6, C(90, 240, 255))
+				mushroom(cf * CFrame.new(1.2, 0.3, -3.6), 1.7, C(255, 110, 226))
+			end
+			part(m, "Rune", Vector3.new(4, 0.3, 0.5), cf * CFrame.new(0, 1.6, -1.1), violet, M.Neon, deco())
+			if i % 4 == 2 and i ~= 14 then -- broken gothic arch
+				for _, x in { -4.4, 4.4 } do
+					local h = if x > 0 and i % 8 == 2 then 9 else 17
+					part(m, "Pillar", Vector3.new(1.8, h, 1.8), cf * CFrame.new(x, h / 2, 1.4), C(112, 80, 232), M.SmoothPlastic, { CastShadow = true })
+					if h > 10 then
+						part(m, "Pointed", Vector3.new(1.6, 8, 1.6), cf * CFrame.new(x * 0.52, 19.6, 1.4) * CFrame.Angles(0, 0, math.rad(if x > 0 then 42 else -42)), C(255, 120, 226), M.SmoothPlastic, deco())
+					end
+				end
+				local lamp = part(m, "VoidFlame", Vector3.new(1.3, 2, 1.3), cf * CFrame.new(0, 5, -1.6) * CFrame.Angles(0, 0.8, 0), violet, M.Neon, deco())
+				light(lamp, violet, 34, 1.7)
+			elseif i % 4 == 0 then
+				part(m, "FloatCrystal", Vector3.new(2.4, 7, 2.4), cf * CFrame.new(0, 11 + i % 3 * 3, 8) * CFrame.Angles(0.3, i, 0.25), violet, M.Neon, deco())
+				part(m, "FloatRock", Vector3.new(7, 5, 6), cf * CFrame.new(3, 2 + i % 5 * 4, 24) * CFrame.Angles(i, i * 0.7, 0.4), C(120, 84, 220), M.SmoothPlastic, deco())
+			end
+		end,
+	})
+	local hole = origin * CFrame.new(0, 52, -150)
+	part(m, "BlackHole", Vector3.new(56, 56, 56), hole, C(4, 2, 8), M.SmoothPlastic, deco({ Shape = Enum.PartType.Ball }))
+	disc(m, "Halo", 92, 0.6, hole * CFrame.Angles(math.rad(72), 0, math.rad(14)), violet, M.Neon, deco({ Transparency = 0.35 }))
+	disc(m, "Halo", 74, 0.8, hole * CFrame.Angles(math.rad(72), 0, math.rad(14)), C(255, 190, 255), M.Neon, deco({ Transparency = 0.25 }))
+	for i = 1, 40 do -- stars
+		local a, b = i * 2.4, (i * 7 % 40) / 40 * 1.3 - 0.15
+		part(m, "StarDot", Vector3.one * (0.8 + i % 3 * 0.4), origin * CFrame.Angles(0, a, 0) * CFrame.Angles(b, 0, 0) * CFrame.new(0, 0, -170), RAINBOW[i % 6 + 1]:Lerp(C(255, 255, 255), 0.45), M.Neon, deco())
+	end
+	local seat = origin * CFrame.new(0, 0, -R + 6)
+	part(m, "Dais", Vector3.new(14, 1, 7), seat * CFrame.new(0, 0.7, 0), black, M.SmoothPlastic)
+	for i, def in { { 24, C(255, 150, 70), C(255, 226, 120) }, { 17, C(80, 210, 255), C(255, 255, 255) }, { 30, C(255, 100, 170), C(140, 240, 255) }, { 14, C(120, 230, 110), C(255, 214, 90) } } do
+		planet(m, origin * CFrame.Angles(0, i * 1.5 + 2.2, 0) * CFrame.new(0, 22 + i % 2 * 16, 104), def[1], def[2], def[3])
+	end
+end
+
+-- World boss: a big crystal crater
+function THEMES.World(m, origin)
+	local gem = toys(m)
+	local cyan, violet = C(90, 220, 230), C(150, 120, 240)
+	part(m, "Under", Vector3.new(200, 6, 200), origin * CFrame.new(0, -3.3, 0), C(84, 180, 62), M.SmoothPlastic)
+	shell(m, origin, {
+		Stripe = C(255, 150, 206), Stripe2 = C(255, 255, 255), R = 58, Segments = 34, Floor = C(98, 208, 70), Inner = C(128, 228, 92), Seal = C(90, 214, 246), SealMaterial = M.SmoothPlastic, Wall = C(196, 124, 78), Wall2 = C(178, 108, 68), Arch = C(255, 255, 255), Arch2 = C(255, 130, 190), Glow = cyan,
+		Segment = function(i, cf)
+			if i % 3 == 1 then
+				picket(m, cf * CFrame.new(0, 0.3, -4.6), 9)
+				flowerbox(m, cf * CFrame.new(0, 0.3, -3.4), 7)
+			elseif i % 6 == 2 then
+				strawberry(m, cf * CFrame.new(-1.6, 0.3, -4), 2.8)
+				strawberry(m, cf * CFrame.new(1.8, 0.3, -4.4), 2)
+			elseif i % 6 == 5 then
+				lollipop(m, cf * CFrame.new(0, 0.3, -4), 6, C(255, 110, 180), C(255, 255, 255))
+			end
+			round(m, cf * CFrame.new(i % 3 * 3 - 3, 15 + i % 5 * 2, -3 - i % 4), 1.8, if i % 2 == 0 then C(255, 150, 210) else C(255, 255, 255)) -- floating sweets
+			part(m, "Cliff", Vector3.new(14, 20 + i % 4 * 5, 9), cf * CFrame.new(0, 8, 11) * CFrame.Angles(0.08, 0, 0), if i % 2 == 0 then C(164, 100, 66) else C(148, 88, 60), M.SmoothPlastic, { CanCollide = false })
+			if i % 3 == 0 then
+				gem(cf * CFrame.new(0, 0.3, -4), 6 + i % 4, if i % 2 == 0 then cyan else violet)
+			elseif i % 6 == 1 then
+				crystal(m, cf * CFrame.new(0, 12, 6), 14, if i % 4 == 1 then violet else cyan, true)
+			elseif i % 6 == 4 then
+				local lamp = part(m, "Lamp", Vector3.new(1.4, 1.8, 1.4), cf * CFrame.new(0, 9.4, -1) * CFrame.Angles(0, 0.8, 0), cyan, M.Neon, deco())
+				light(lamp, cyan, 40, 1.4)
+			end
+		end,
+	})
+end
+
+-- E: The Forgotten Mine. Round, open, low stone walls; players enter at +Z, boss arch at -Z.
+function THEMES.Mine(m, origin)
+	local green, orange = C(50, 240, 110), C(232, 158, 88)
+	part(m, "Under", Vector3.new(150, 6, 150), origin * CFrame.new(0, -3.3, 0), C(150, 92, 66), M.SmoothPlastic)
+	local gem, mushroom, barrel = toys(m)
+	local R = shell(m, origin, {
+		Stripe = C(255, 176, 212), Stripe2 = C(255, 244, 224), Floor = C(236, 184, 124), Inner = C(250, 208, 148), Seal = C(92, 214, 128), FloorMaterial = M.SmoothPlastic, SealMaterial = M.SmoothPlastic, WallMaterial = M.SmoothPlastic, ArchMaterial = M.SmoothPlastic,
 		Wall = C(214, 138, 84), Wall2 = C(196, 120, 72), Uneven = 1.4, Arch = C(206, 128, 66), Arch2 = C(150, 88, 48), Glow = green,
 		Segment = function(i, cf)
 			-- the cave behind: two layers of big rounded rocks

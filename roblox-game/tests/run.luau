@@ -265,7 +265,7 @@ end)
 
 section("cheating and wrong input", function()
 	moveTo(anna, hub.Shops.GemSeller.Counter)
-	local before = serde.encode("json", state(anna).Profile)
+	local before, since = serde.encode("json", state(anna).Profile), H.now
 	local id = next(state(anna).Profile.Gems) or "common_jade"
 	local nan = 0 / 0
 	for _, bad in { -1, 0, 0.5, nan, math.huge, 1e9, "1", {}, true } do
@@ -278,7 +278,8 @@ section("cheating and wrong input", function()
 		check("rejected " .. tostring(args[1]) .. " " .. tostring(args[2]), not call(anna, table.unpack(args)))
 	end
 	local now = state(anna).Profile
-	check("nothing changed", now.Gold == serde.decode("json", before).Gold and now.Points == serde.decode("json", before).Points)
+	local more = now.Gold - serde.decode("json", before).Gold
+	check("nothing changed, only the farm pays", more >= 0 and more <= (H.now - since) * state(anna).Derived.Rate + 1 and now.Points == serde.decode("json", before).Points)
 	local ok = 0
 	for _ = 1, 100 do
 		ok += if H.Call(server, anna, "Ready") then 1 else 0
@@ -308,7 +309,7 @@ section("combat rules", function()
 	check("cooldown: one swing counts", swings == 1, swings)
 	check("one hit kills one slime", #run.Alive == 5, #run.Alive)
 	-- stand still until dead
-	local gemsBefore, goldBefore = 0, state(anna).Profile.Gold
+	local gemsBefore, goldBefore, since = 0, state(anna).Profile.Gold, H.now
 	for _, n in state(anna).Profile.Gems do
 		gemsBefore += n
 	end
@@ -323,19 +324,17 @@ section("combat rules", function()
 	for _, n in s.Profile.Gems do
 		gems += n
 	end
-	check("gems stay, no completion gold", gems == gemsBefore and s.Profile.Gold == goldBefore)
+	check("gems stay, no completion gold", gems == gemsBefore and s.Profile.Gold - goldBefore <= (H.now - since) * s.Derived.Rate + 1)
 	H.Character(anna) -- respawn
 	H.Tick(server, 0.3)
 end)
 
 section("farm ledger, saving, two servers", function()
-	call(anna, "CollectGold")
 	local gold = state(anna).Profile.Gold
 	H.Tick(server, 100)
-	check("collect", call(anna, "CollectGold"))
 	local got = state(anna).Profile.Gold - gold
 	check("about 100 gold in 100 s", got >= 99 and got <= 103, got)
-	check("no second payout", not H.Call(server, anna, "CollectGold"))
+	check("nothing is left waiting", state(anna).Profile.Farm.Pending < 1)
 	gold = state(anna).Profile.Gold
 
 	-- a second server must not open the profile while the first one has it
@@ -361,11 +360,11 @@ section("farm ledger, saving, two servers", function()
 	local again = H.Join(second, 101, "Anna")
 	H.Tick(second, 0.3)
 	local s = latest[101]
-	check("offline gold for one hour", s.Profile.Farm.Pending >= 3600 and s.Profile.Farm.Pending < 3640, s.Profile.Farm.Pending)
+	check("offline gold for one hour", s.Profile.Gold - gold >= 3600 and s.Profile.Gold - gold < 3640, s.Profile.Gold - gold)
 	H.Leave(second, again)
 	again = H.Join(second, 101, "Anna")
 	H.Tick(second, 0.3)
-	check("rejoin does not pay twice", latest[101].Profile.Farm.Pending < 3650, latest[101].Profile.Farm.Pending)
+	check("rejoin does not pay twice", latest[101].Profile.Gold - gold < 3650, latest[101].Profile.Gold - gold)
 	H.close()
 	task.wait(0.05)
 	check("shutdown saves and releases", serde.decode("json", H.store.player_101).Lock == nil)
@@ -961,11 +960,38 @@ section("client: every menu and effect", function()
 		env.game:GetService("RunService").RenderStepped:Fire(0.016)
 	end
 	H.now = now
+	-- gold arrives alone, gear picks itself, celebrations appear
+	local had = p.Gold
+	H.Tick(env, 7)
+	check("farm gold comes by itself", p.Gold - had >= session.Derived.Rate * 5 and p.Gold - had <= session.Derived.Rate * 9, p.Gold - had)
+	for _ = 1, 40 do
+		env.game:GetService("RunService").RenderStepped:Fire(0.1)
+	end
+	local gold = gui.Root:FindFirstChild("Gold")
+	local found = false
+	for _, d in gold:GetDescendants() do
+		local number = d.ClassName == "TextLabel" and tonumber((string.gsub(d.Text, ",", "")))
+		found = found or (number and number <= p.Gold and p.Gold - number <= session.Derived.Rate * 4)
+	end
+	check("the counter shows it", found, p.Gold)
+	p.Equipped.Weapon = nil
+	check("best gear", H.Call(env, player, "EquipBest") and p.Equipped.Weapon ~= nil and p.Equipped.Chest ~= nil)
+	local Juice = env.require(env.game:GetService("StarterPlayer").StarterPlayerScripts.LevelUp.Juice)
+	Juice.Gold(p.Gold + 5000)
+	check("coins fly", gui.Root:FindFirstChild("FlyingCoin") ~= nil)
+	Juice.Reveal("IT HATCHED!", "Null Dragon", "Secret", "pet_null_dragon", nil, nil)
+	check("hatching shows the pet", gui.Root:FindFirstChild("Reveal") ~= nil and gui.Root:FindFirstChild("Reveal"):FindFirstChildWhichIsA("ViewportFrame", true) ~= nil)
+	gui.Root:FindFirstChild("Reveal").Activated:Fire()
+	check("a tap skips it", gui.Root:FindFirstChild("Reveal") == nil)
+	Juice.Reveal("IT HATCHED!", "Null Dragon", "Secret", "pet_null_dragon", nil, nil)
+	shoot("reveal")
+	Juice.Banner("LEVEL UP!", "You are level 12 now", Color3.fromRGB(255, 226, 74))
+	shoot("levelup")
 	-- buy through the real button
 	player.Character.HumanoidRootPart.CFrame = CFrame.new(live.Shops.EggShop.Counter.CFrame.Position + Vector3.new(4, 2, 0))
 	prompts.PromptTriggered:Fire(live.Shops.EggShop.Counter.ProximityPrompt, player)
 	task.wait()
-	local goldBefore = p.Gold
+	local goldBefore, since = p.Gold, H.now
 	press("35 gold", window)
 	check("egg question", press("Buy"))
 	H.Tick(env, 0.3)
@@ -976,7 +1002,8 @@ section("client: every menu and effect", function()
 	end
 	H.Tick(env, 0.3)
 	check("hotbar equips the staff", p.Gear[p.Equipped.Weapon].Kind == "Staff")
-	check("button buys a Kitten Egg", p.Gold == goldBefore - 35, goldBefore - p.Gold)
+	local farmed = p.Gold - (goldBefore - 35)
+	check("button buys a Kitten Egg", farmed >= 0 and farmed <= (H.now - since + 2) * session.Derived.Rate + 1, farmed)
 	-- dungeon with visuals
 	player.Character.HumanoidRootPart.CFrame = CFrame.new(live.Portals.Portal_E.Pad.CFrame.Position + Vector3.new(0, 2, 3))
 	prompts.PromptTriggered:Fire(live.Portals.Portal_E.Pad.ProximityPrompt, player)

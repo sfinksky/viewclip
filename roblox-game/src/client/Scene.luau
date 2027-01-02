@@ -129,6 +129,140 @@ local function spin(now)
 	end
 end
 
+-------------------------------------------------------------- flying cubes, star flash, camera shake
+local bits, spare = {}, {}
+local function debris(position, color, amount, power, size)
+	if Scene.Settings.ReducedEffects then
+		return
+	end
+	for _ = 1, math.min(amount, 160 - #bits) do
+		local p = table.remove(spare)
+		if not p then
+			p = Instance.new("Part")
+			p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+			p.Material = Enum.Material.SmoothPlastic
+			p.Parent = folder
+		end
+		p.Size = Vector3.one * (size or 0.5) * (0.6 + math.random() * 0.9)
+		p.Color = color:Lerp(C(255, 255, 255), math.random() * 0.3)
+		local angle, speed = math.random() * math.pi * 2, (power or 12) * (0.5 + math.random() * 0.7)
+		table.insert(bits, { Part = p, At = position, Speed = Vector3.new(math.cos(angle) * speed * 0.7, speed, math.sin(angle) * speed * 0.7), Turn = math.random() * 12 - 6, Age = 0, Life = 0.6 + math.random() * 0.4 })
+	end
+end
+local AWAY = CFrame.new(0, -500, 0)
+local function moveBits(dt)
+	if not bits[1] then
+		return
+	end
+	local parts, frames = {}, {}
+	for i = #bits, 1, -1 do
+		local bit = bits[i]
+		bit.Age += dt
+		bit.Speed -= Vector3.new(0, 42 * dt, 0)
+		bit.At += bit.Speed * dt
+		table.insert(parts, bit.Part)
+		if bit.Age > bit.Life then
+			table.insert(frames, AWAY)
+			table.insert(spare, bit.Part)
+			bits[i] = bits[#bits]
+			bits[#bits] = nil
+		else
+			table.insert(frames, CFrame.new(bit.At) * CFrame.Angles(bit.Age * bit.Turn, bit.Age * bit.Turn * 1.3, 0))
+		end
+	end
+	Workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
+end
+-- white star where something was hit
+local function star(position, size, color)
+	local anchor = Instance.new("Attachment")
+	anchor.Parent = Workspace.Terrain
+	anchor.WorldPosition = position
+	local gui = Instance.new("BillboardGui")
+	gui.Size = UDim2.fromScale(size, size)
+	gui.AlwaysOnTop = true
+	gui.LightInfluence = 0
+	gui.MaxDistance = 140
+	gui.Parent = anchor
+	for i = 0, 3 do
+		local ray = Instance.new("Frame")
+		ray.AnchorPoint = Vector2.new(0.5, 0.5)
+		ray.Position = UDim2.fromScale(0.5, 0.5)
+		ray.Size = UDim2.fromScale(if i % 2 == 0 then 0.2 else 0.14, 0.2)
+		ray.Rotation = i * 45 + math.random(0, 30)
+		ray.BackgroundColor3 = color or C(255, 255, 255)
+		ray.BorderSizePixel = 0
+		ray.Parent = gui
+		TweenService:Create(ray, TweenInfo.new(0.14, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = UDim2.fromScale(if i % 2 == 0 then 0.17 else 0.1, if i % 2 == 0 then 1 else 0.66) }):Play()
+		TweenService:Create(ray, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 0.14), { Size = UDim2.fromScale(0, 0.5) }):Play()
+	end
+	task.delay(0.28, anchor.Destroy, anchor)
+end
+local shake, shaken = 0, false
+local function shakeCamera(dt)
+	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if humanoid and (shake > 0 or shaken) then
+		shake = math.max(0, shake - dt * 2.4)
+		shaken = shake > 0
+		humanoid.CameraOffset = if shaken then Vector3.new(math.random() - 0.5, math.random() - 0.5, 0) * shake else Vector3.zero
+	end
+end
+local function shakeBy(amount)
+	if not Scene.Settings.ReducedEffects then
+		shake = math.max(shake, amount)
+	end
+end
+-- a flat ring that grows on the floor
+local function wave(position, size, color)
+	local ring = Instance.new("Part")
+	ring.Shape = Enum.PartType.Cylinder
+	ring.Size = Vector3.new(0.15, 2, 2)
+	ring.CFrame = CFrame.new(position) * CFrame.Angles(0, 0, math.pi / 2)
+	ring.Color = color
+	ring.Material = Enum.Material.Neon
+	ring.Transparency = 0.35
+	ring.Anchored, ring.CanCollide, ring.CanQuery, ring.CanTouch, ring.CastShadow = true, false, false, false, false
+	ring.Parent = folder
+	TweenService:Create(ring, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = Vector3.new(0.15, size, size), Transparency = 1 }):Play()
+	task.delay(0.52, ring.Destroy, ring)
+end
+local function short(n)
+	return if n >= 1e6 then string.format("%.1fM", n / 1e6) elseif n >= 1e4 then string.format("%.1fK", n / 1e3) else tostring(n)
+end
+
+-- toy studs on the grass and the plaza: one small carpet of bricks that follows the player
+local studs, cell = nil, nil
+local function carpet()
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	local off = Scene.Theme ~= nil or Scene.Settings.ReducedEffects == true
+	local x = if off or not root then -999 else math.floor(root.Position.X / 6)
+	local z = if off or not root then -999 else math.floor(root.Position.Z / 6)
+	local key = `{x}/{z}`
+	if key == cell or (off and not studs) then
+		return
+	end
+	cell = key
+	if not studs then
+		studs = {}
+		for i = 1, 18 * 18 do
+			local p = Instance.new("Part")
+			p.Name = "Stud"
+			p.Size = Vector3.new(2.6, 0.2, 2.6)
+			p.Material = Enum.Material.SmoothPlastic
+			p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+			p.Parent = folder
+			studs[i] = p
+		end
+	end
+	local frames = {}
+	for i, p in studs do
+		local px, pz = (x + (i - 1) % 18 - 8.5) * 6, (z + (i - 1) // 18 - 8.5) * 6
+		local plaza = px * px + pz * pz < 73 * 73
+		frames[i] = if off or not root or math.abs(px) > 216 or math.abs(pz) > 196 then AWAY else CFrame.new(px, if plaza then 0.38 else 0.1, pz)
+		p.Color = if plaza then C(255, 240, 200) else C(124, 226, 96)
+	end
+	Workspace:BulkMoveTo(studs, frames, Enum.BulkMoveMode.FireCFrameChanged)
+end
+
 -------------------------------------------------------------- enemies
 local enemies = {}
 local function addEnemy(root)
@@ -198,9 +332,19 @@ local function removeEnemy(root)
 	local data = enemies[root]
 	if data then
 		enemies[root] = nil
+		local sample = data.Visual.Model:FindFirstChildWhichIsA("BasePart", true)
+		data.Visual.Color = if sample then sample.Color else C(190, 190, 210)
 		data.Visual.Model:Destroy()
 		if data.Defeated then
-			burst(data.Frame.Position + Vector3.new(0, 1.5, 0), C(110, 240, 140), 10)
+			local middle = data.Frame.Position + Vector3.new(0, data.Radius, 0)
+			local piece = data.Visual.Color
+			burst(middle, C(110, 240, 140), 8)
+			debris(middle, piece, 12 + math.floor(data.Radius * 4), 18, 0.5 + data.Radius * 0.15)
+			star(middle, 5 + data.Radius * 3, C(255, 236, 120))
+			wave(data.Frame.Position + Vector3.new(0, 0.5 - data.Frame.Position.Y % 1, 0), 8 + data.Radius * 6, C(255, 236, 120))
+			if data.Radius > 2.5 then
+				shakeBy(1)
+			end
 		end
 	end
 end
@@ -222,8 +366,11 @@ local function strike(marker)
 	task.delay(0.36, flash.Destroy, flash)
 	local reach = math.min(size.Y, size.Z) * 0.35
 	for _ = 1, 3 do
-		burst(center + Vector3.new(math.random() * 2 - 1, 0.2, math.random() * 2 - 1) * reach, C(255, 150, 90), 4)
+		local at = center + Vector3.new(math.random() * 2 - 1, 0.2, math.random() * 2 - 1) * reach
+		burst(at, C(255, 150, 90), 3)
+		debris(at, C(255, 190, 110), 6, 16, 0.8)
 	end
+	shakeBy(0.7)
 end
 
 local function animateEnemy(data, t, dt)
@@ -299,6 +446,9 @@ local function animatePet(data, t)
 	local speed = 1 + math.cos(phase * 2)
 	local home = data.Marker.Position
 	local position = home + Vector3.new(math.cos(angle) * 2, if speed > 0.25 then math.abs(math.sin(t * 7)) * 0.25 else 0, math.sin(angle) * 2)
+	if data.Jump and t - data.Jump < 0.5 then
+		position += Vector3.new(0, math.sin((t - data.Jump) * math.pi * 2) * 1.8, 0)
+	end
 	local ahead = Vector3.new(-math.sin(angle), 0, math.cos(angle))
 	Visuals.Pose(data.Visual, CFrame.lookAt(position, position + ahead), {})
 end
@@ -396,32 +546,47 @@ function Scene.Feedback(kind, data)
 			task.delay(seconds, bolt.Destroy, bolt)
 		end
 	elseif kind == "Hit" then
-		local anchor = Instance.new("Attachment")
 		Scene.Sound("Hit")
+		local anchor = Instance.new("Attachment")
 		anchor.Parent = Workspace.Terrain
-		anchor.WorldPosition = data.Position + Vector3.new(math.random() * 2 - 1, (data.Height or 3) * 0.8, 0)
-		label(anchor, tostring(data.Amount), UDim2.fromScale(3, 2), Vector3.zero, C(255, 236, 120))
-		TweenService:Create(anchor, TweenInfo.new(0.7), { WorldPosition = anchor.WorldPosition + Vector3.new(0, 3, 0) }):Play()
-		task.delay(0.7, anchor.Destroy, anchor)
+		anchor.WorldPosition = data.Position + Vector3.new(math.random() * 3 - 1.5, (data.Height or 3) * 0.9, 0)
+		local gui, words = label(anchor, "-" .. short(data.Amount), UDim2.fromScale(7.5, 4.2), Vector3.zero, C(255, 255, 255))
+		words.TextStrokeTransparency = 1
+		local line = Instance.new("UIStroke")
+		line.Thickness = 3.5
+		line.Color = C(20, 15, 34)
+		line.Parent = words
+		TweenService:Create(gui, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.In), { Size = UDim2.fromScale(4.6, 2.5) }):Play()
+		TweenService:Create(words, TweenInfo.new(0.3), { TextColor3 = C(255, 226, 74) }):Play()
+		TweenService:Create(anchor, TweenInfo.new(0.8, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { WorldPosition = anchor.WorldPosition + Vector3.new(math.random() * 2 - 1, 3.6, 0) }):Play()
+		task.delay(0.8, anchor.Destroy, anchor)
+		local at = data.Position + Vector3.new(0, (data.Height or 3) * 0.5, 0)
+		star(at, 6)
+		local color, near = C(255, 200, 120), 8
+		for root, enemy in enemies do
+			local far = (root.Position - data.Position).Magnitude
+			if far < near then
+				local sample = enemy.Visual.Model:FindFirstChildWhichIsA("BasePart", true)
+				near, color = far, if sample then sample.Color else color
+			end
+		end
+		debris(at, color, 7, 14, 0.55)
 	elseif kind == "Hurt" then
 		Scene.Sound("Hurt")
+		shakeBy(0.8)
 	elseif kind == "Drop" then
 		Scene.Sound("Drop")
 		for i, id in data.Gems do
 			local gem = Gems.ById[id]
-			local p = Instance.new("Part")
-			p.Size = Vector3.new(0.9, 1.2, 0.9)
-			p.Color = gem.Color
-			p.Material = Enum.Material.Neon
-			p.Anchored = true
-			p.CanCollide = false
-			p.CanQuery = false
-			p.CanTouch = false
-			p.CFrame = CFrame.new(data.Position + Vector3.new(0, 2, 0))
-			p.Parent = folder
-			label(p, `+1 {gem.Name}`, UDim2.fromScale(6, 1.4), Vector3.new(0, 1.6, 0), Balance.RarityColor[gem.Rarity])
+			local visual = Visuals.Create("gem_" .. id, folder, 0.9)
+			local from = data.Position + Vector3.new(0, 2, 0)
+			local name = Instance.new("Attachment")
+			name.Parent = Workspace.Terrain
+			name.WorldPosition = from
+			label(name, `+1 {gem.Name}`, UDim2.fromScale(7, 1.7), Vector3.new(0, 1.9, 0), Balance.RarityColor[gem.Rarity])
+			debris(from, gem.Color, 8, 14, 0.4)
 			task.spawn(function()
-				local start, from = os.clock(), p.Position
+				local start = os.clock()
 				local out = from + Vector3.new(math.cos(i * 1.6) * 3, 1, math.sin(i * 1.6) * 3)
 				while os.clock() - start < 1.7 do
 					local t = os.clock() - start
@@ -430,11 +595,49 @@ function Scene.Feedback(kind, data)
 					if t > 1 and root then
 						position = out:Lerp(root.Position, math.min(1, (t - 1) / 0.6) ^ 2)
 					end
-					p.CFrame = CFrame.new(position) * CFrame.Angles(0, t * 5, 0)
+					position += Vector3.new(0, math.abs(math.sin(math.min(1, t * 1.6) * math.pi * 2)) * 1.6 * math.max(0, 1 - t), 0)
+					Visuals.Pose(visual, CFrame.new(position) * CFrame.Angles(0, t * 5, 0), {})
+					name.WorldPosition = position
 					RunService.Heartbeat:Wait()
 				end
-				p:Destroy()
+				visual.Model:Destroy()
+				star(name.WorldPosition, 4, gem.Color)
+				name:Destroy()
 			end)
+		end
+	end
+end
+-- every few seconds the own pets jump and throw their gold into the air
+function Scene.FarmGold(amount)
+	if Scene.Theme or Scene.Settings.ReducedEffects then
+		return
+	end
+	local mine = {}
+	for _, data in pets do
+		if data.Marker:GetAttribute("Owner") == player.UserId then
+			table.insert(mine, data)
+		end
+	end
+	for _, data in mine do
+		data.Jump = os.clock()
+		local at = data.Marker.Position + Vector3.new(0, 3, 0)
+		debris(at, C(255, 204, 50), 4, 13, 0.55)
+		local anchor = Instance.new("Attachment")
+		anchor.Parent = Workspace.Terrain
+		anchor.WorldPosition = at
+		label(anchor, `+{math.max(1, math.floor(amount / #mine + 0.5))}`, UDim2.fromScale(3.4, 2), Vector3.zero, C(255, 226, 74))
+		TweenService:Create(anchor, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { WorldPosition = at + Vector3.new(0, 3, 0) }):Play()
+		task.delay(0.9, anchor.Destroy, anchor)
+	end
+end
+function Scene.LevelUp()
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	if root then
+		Scene.Sound("LevelUp")
+		wave(root.Position - Vector3.new(0, 2.6, 0), 26, C(255, 226, 74))
+		star(root.Position, 12, C(255, 226, 74))
+		for _, color in { C(255, 84, 120), C(72, 208, 62), C(64, 180, 255), C(255, 200, 48) } do
+			debris(root.Position, color, 9, 22, 0.5)
 		end
 	end
 end
@@ -506,6 +709,10 @@ local function watch(container, add, remove)
 end
 function Scene.Start()
 	collectSpinning()
+	local nextStep, nextSpark, lastStep, portals = 0, 0, Vector3.zero, {}
+	for _, each in Workspace.WorldHub.Portals:GetChildren() do
+		table.insert(portals, each:FindFirstChild("Surface"))
+	end
 	watch(Workspace:WaitForChild("FarmPets"), addPet, removePet)
 	watch(Workspace:WaitForChild("ActiveDungeons"), function(arena)
 		local list = arena:WaitForChild("Enemies", 20)
@@ -546,6 +753,26 @@ function Scene.Start()
 			end
 		end
 		updateCompanions(t, dt)
+		moveBits(dt)
+		shakeCamera(dt)
+		carpet()
+		-- small cubes behind the feet, sparkles from the portals
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		if root and t >= nextStep then
+			nextStep = t + 0.15
+			local way = root.Position - lastStep
+			if Vector3.new(way.X, 0, way.Z).Magnitude > 1.2 and math.abs(way.Y) < 0.4 and way.Magnitude < 20 then
+				debris(root.Position - Vector3.new(0, 2.7, 0), if Scene.Theme then C(255, 255, 255) else C(170, 236, 130), 1, 5, 0.45)
+			end
+			lastStep = root.Position
+		end
+		if t >= nextSpark and not Scene.Theme and portals[1] then
+			nextSpark = t + 0.2
+			local surface = portals[math.random(#portals)]
+			if (surface.Position - camera).Magnitude < 130 then
+				burst(surface.Position - Vector3.new(0, 3, 0), surface.Color, 2)
+			end
+		end
 	end)
 	task.spawn(function()
 		while true do
@@ -565,13 +792,13 @@ end
 -------------------------------------------------------------- light, day and night, weather
 -- every dungeon has its own light; the hub follows the clock and the weather
 local THEMES = {
-	Mine = { Clock = 14, Bright = 2.3, Ambient = C(156, 142, 132), Outdoor = C(156, 146, 138), Fog = C(150, 104, 78), Far = 520 },
-	Crypt = { Clock = 20, Bright = 1.2, Ambient = C(128, 112, 160), Outdoor = C(104, 92, 140), Fog = C(40, 30, 60), Far = 320 },
-	Ice = { Clock = 11, Bright = 2.2, Ambient = C(140, 156, 176), Outdoor = C(140, 160, 186), Fog = C(206, 230, 250), Far = 420 },
-	Fire = { Clock = 19, Bright = 1.3, Ambient = C(168, 118, 100), Outdoor = C(150, 100, 84), Fog = C(90, 40, 24), Far = 380 },
-	Celestial = { Clock = 13, Bright = 2.2, Ambient = C(160, 150, 136), Outdoor = C(166, 158, 146), Fog = C(190, 222, 255), Far = 900 },
-	Void = { Clock = 0, Bright = 1, Ambient = C(138, 112, 172), Outdoor = C(112, 90, 150), Fog = C(16, 8, 30), Far = 700 },
-	World = { Clock = 17, Bright = 1.7, Ambient = C(130, 140, 164), Outdoor = C(124, 134, 164), Fog = C(70, 90, 120), Far = 600 },
+	Mine = { Clock = 14, Bright = 2.4, Ambient = C(160, 148, 140), Outdoor = C(160, 150, 144), Fog = C(255, 190, 150), Far = 700 },
+	Crypt = { Clock = 14, Bright = 2, Ambient = C(160, 140, 190), Outdoor = C(156, 138, 186), Fog = C(150, 110, 226), Far = 620 },
+	Ice = { Clock = 13, Bright = 2.3, Ambient = C(146, 160, 180), Outdoor = C(146, 164, 186), Fog = C(206, 236, 255), Far = 700 },
+	Fire = { Clock = 14, Bright = 2.1, Ambient = C(180, 140, 140), Outdoor = C(176, 134, 136), Fog = C(255, 140, 90), Far = 560 },
+	Celestial = { Clock = 13, Bright = 2.3, Ambient = C(164, 156, 160), Outdoor = C(166, 160, 168), Fog = C(190, 226, 255), Far = 1100 },
+	Void = { Clock = 0, Bright = 1.8, Ambient = C(176, 156, 216), Outdoor = C(160, 140, 206), Fog = C(60, 34, 130), Far = 1000 },
+	World = { Clock = 14, Bright = 2.4, Ambient = C(150, 150, 150), Outdoor = C(152, 154, 156), Fog = C(180, 226, 255), Far = 900 },
 }
 local LOOKS = { -- colour, strength of the tint, darker sky
 	Rain = { C(150, 168, 200), 0.35, 0.25 }, Snow = { C(214, 232, 255), 0.4, 0.1 }, Storm = { C(120, 124, 160), 0.5, 0.45 }, Meteor = { C(170, 130, 220), 0.45, 0.6 }, Eclipse = { C(230, 150, 110), 0.5, 0.7 },

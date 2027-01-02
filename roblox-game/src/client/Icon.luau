@@ -4,7 +4,8 @@
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Models = require(Shared.Models)
 local Icon = {}
-local cache, used = {}, {}
+local cache, used, waiting = {}, {}, {}
+local RunService = game:GetService("RunService")
 
 -- where the limbs of a standing character are, to put armour pieces together
 local LIMBS = { Head = { 0, 1.5 }, UpperTorso = { 0, 0 }, LowerTorso = { 0, -1 }, UpperArm = { 1.5, 0.2 }, LowerArm = { 1.5, -0.7 }, Hand = { 1.5, -1.4 }, UpperLeg = { 0.5, -1.8 }, LowerLeg = { 0.5, -3 }, Foot = { 0.5, -3.8 } }
@@ -69,27 +70,46 @@ function Icon.Collect()
 		view.Parent = nil
 	end
 	table.clear(used)
+	table.clear(waiting)
 end
 -- id: model id; slot: armour slot or nil
-function Icon.Put(id, slot, parent, position, size, z)
-	local key = id .. "/" .. tostring(slot)
+local function place(each)
 	for copy = 1, 4 do -- the same picture may be needed twice
-		local name = key .. copy
+		local name = `{each.Id}/{tostring(each.Slot)}{copy}`
 		if cache[name] == nil then
-			cache[name] = build(id, slot) or false
+			if each.Ready then
+				return false -- has to be built: later
+			end
+			cache[name] = build(each.Id, each.Slot) or false
 		end
 		local view = cache[name]
-		if not view then
-			return false
-		elseif not used[name] then
+		if view and not used[name] then
 			used[name] = view
-			view.Position = position
-			view.Size = size
-			view.ZIndex = z
-			view.Parent = parent
+			view.Position = each.Position
+			view.Size = each.Size
+			view.ZIndex = each.Z
+			view.Parent = each.Parent
 			return true
 		end
 	end
-	return false
+	return true
+end
+-- The models have many pieces, so new pictures appear one after the other instead of stopping the game.
+RunService.Heartbeat:Connect(function()
+	local start = os.clock()
+	while waiting[1] and os.clock() - start < 0.004 do
+		place(table.remove(waiting, 1))
+	end
+end)
+function Icon.Put(id, slot, parent, position, size, z)
+	if not Models.Get(id) then
+		return false
+	end
+	local each = { Id = id, Slot = slot, Parent = parent, Position = position, Size = size, Z = z, Ready = true }
+	if not place(each) then
+		each.Ready = nil
+		table.insert(waiting, each)
+	end
+	return true
 end
 return Icon

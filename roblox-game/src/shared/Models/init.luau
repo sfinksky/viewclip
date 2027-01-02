@@ -25,8 +25,11 @@ local function library(kind)
 		for hex in string.gmatch(raw.Palette, "%x%x%x%x%x%x") do
 			table.insert(lib.Colors, Color3.fromHex(hex))
 		end
-		local second = script:FindFirstChild(FOLDERS[kind] .. "2") -- same palette, more lines
-		for _, text in { raw.Data, if second then require(second).Data else "" } do
+		local texts = { raw.Data }
+		while script:FindFirstChild(FOLDERS[kind] .. #texts + 1) do -- same palette, more lines
+			table.insert(texts, require(script:FindFirstChild(FOLDERS[kind] .. #texts + 1)).Data)
+		end
+		for _, text in texts do
 			for line in string.gmatch(text, "[^\n]+") do
 				local id, names, joints, body = string.match(line, "^([^|]*)|([^|]*)|([^|]*)|(.*)$")
 				lib.Lines[id] = { names, joints, body }

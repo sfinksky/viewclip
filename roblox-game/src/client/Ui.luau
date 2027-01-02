@@ -12,6 +12,13 @@ Ui.Line, Ui.Muted = C(20, 15, 34), C(82, 78, 112) -- outline of everything, smal
 -- every window has its own colour
 local THEME = { Inventory = C(54, 132, 255), ["Pets & Farm"] = C(66, 196, 74), Skills = C(158, 84, 255), Shops = C(255, 176, 32), Blacksmith = C(255, 122, 36), ["Gem Seller"] = C(176, 82, 255), ["Egg Shop"] = C(255, 84, 132), More = C(36, 190, 214) }
 
+-- a picture for every tab, so that nobody has to read
+local SIGN = {
+	Gems = "💎", Gear = "⚔️", Pets = "🐶", Eggs = "🥚", Presets = "👕", ["My Pets"] = "🐶", Farm = "🏡", Weather = "🌦️", Stats = "💪", Mastery = "🏅", Sell = "💰", Helmet = "⛑️", Chest = "🛡️", Legs = "👖", Boots = "👢", Sword = "🗡️", Staff = "🪄",
+	Upgrade = "⬆️", Traders = "🛒", Extras = "🎁", Quests = "📜", Titles = "👑", Players = "👥", Settings = "⚙️", Play = "▶️", Parties = "👥", Today = "⭐", ["All eggs"] = "🥚", Details = "🐾",
+}
+Ui.Calm = false -- set by Main: fewer animations
+
 local gui = Instance.new("ScreenGui")
 gui.Name = "LevelUpUI"
 gui.ResetOnSpawn = false
@@ -127,6 +134,26 @@ function Ui.Bar(props, color)
 	return Ui.New("Frame", props, { Ui.Corner(9), Ui.Stroke(), fill, label }), fill, label
 end
 
+-- red bubble on a button: something is waiting for you there
+function Ui.Badge(button, text)
+	local badge = button:FindFirstChild("Badge")
+	if not text then
+		if badge then
+			badge:Destroy()
+		end
+		return
+	elseif not badge then
+		badge = Ui.Text({ Name = "Badge", Parent = button, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, -6, 0, 6), Size = UDim2.fromOffset(28, 28), BackgroundTransparency = 0, BackgroundColor3 = Ui.Red, TextSize = 18, ZIndex = 5 })
+		Ui.Corner(14).Parent = badge
+		Ui.Stroke(Color3.new(1, 1, 1), 2).Parent = badge
+		if not Ui.Calm then
+			local grow = Ui.New("UIScale", { Parent = badge })
+			TweenService:Create(grow, TweenInfo.new(0.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Scale = 1.2 }):Play()
+		end
+	end
+	badge.Text = text
+end
+
 -------------------------------------------------------------- toast messages
 local toasts = Ui.New("Frame", { Name = "Toasts", Parent = root, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 112), Size = UDim2.fromOffset(520, 200), BackgroundTransparency = 1, ZIndex = 50 }, {
 	Ui.New("UIListLayout", { Padding = UDim.new(0, 6), HorizontalAlignment = Enum.HorizontalAlignment.Center }),
@@ -135,6 +162,8 @@ function Ui.Toast(text, bad)
 	local label = Ui.Text({ Parent = toasts, Text = text, Size = UDim2.fromOffset(500, 40), TextSize = 18, BackgroundTransparency = 0, BackgroundColor3 = if bad then Ui.Red else Ui.Green, Outline = true, ZIndex = 50 })
 	Ui.Corner(14).Parent = label
 	Ui.Stroke().Parent = label
+	local grow = Ui.New("UIScale", { Parent = label, Scale = if Ui.Calm then 1 else 0.5 })
+	TweenService:Create(grow, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
 	task.delay(3.5, label.Destroy, label)
 	local all = {}
 	for _, child in toasts:GetChildren() do
@@ -148,7 +177,7 @@ function Ui.Toast(text, bad)
 end
 
 -------------------------------------------------------------- one shared window
-local window = Ui.Frame({ Name = "Window", Parent = root, Visible = false, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, -36), Size = UDim2.fromOffset(720, 470), BackgroundColor3 = Ui.Wood, Active = true, ZIndex = 20 }, { Ui.Corner(20), Ui.Stroke(Ui.Line, 5), Ui.Shine(0.8) })
+local window = Ui.Frame({ Name = "Window", Parent = root, Visible = false, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, -34), Size = UDim2.fromOffset(740, 492), BackgroundColor3 = Ui.Wood, Active = true, ZIndex = 20 }, { Ui.Corner(20), Ui.Stroke(Ui.Line, 5), Ui.Shine(0.8) })
 local zoom = Ui.New("UIScale", { Parent = window })
 for i = 0, 15 do -- studs along the top, like on a toy brick
 	for j = 0, 1 do
@@ -157,15 +186,16 @@ for i = 0, 15 do -- studs along the top, like on a toy brick
 end
 local title = Ui.Text({ Parent = window, Position = UDim2.fromOffset(20, 5), Size = UDim2.new(1, -90, 0, 44), TextSize = 34, TextXAlignment = Enum.TextXAlignment.Left, Outline = true, ZIndex = 12 })
 local close = Ui.Button({ Parent = window, Text = "X", TextSize = 28, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 12, 0, -12), Size = UDim2.fromOffset(56, 52), BackgroundColor3 = Ui.Red, ZIndex = 14 })
-local tabs = Ui.New("Frame", { Parent = window, Position = UDim2.fromOffset(14, 54), Size = UDim2.new(1, -28, 0, 40), BackgroundTransparency = 1, ZIndex = 11 }, { Ui.New("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6) }) })
-local paper = Ui.Frame({ Parent = window, Position = UDim2.fromOffset(14, 100), Size = UDim2.new(1, -28, 1, -114), BackgroundColor3 = Ui.Paper, ZIndex = 11 }, { Ui.Corner(14), Ui.Stroke() })
-local head = Ui.Text({ Parent = paper, Position = UDim2.fromOffset(12, 4), Size = UDim2.new(1, -24, 0, 30), TextColor3 = Ui.Ink, TextSize = 16, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 12 })
+local tabs = Ui.New("Frame", { Parent = window, Position = UDim2.fromOffset(14, 54), Size = UDim2.new(1, -28, 0, 56), BackgroundTransparency = 1, ZIndex = 11 }, { Ui.New("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6) }) })
+local paper = Ui.Frame({ Parent = window, Position = UDim2.fromOffset(14, 116), Size = UDim2.new(1, -28, 1, -130), BackgroundColor3 = Ui.Paper, ZIndex = 11 }, { Ui.Corner(14), Ui.Stroke() })
+local tip = Ui.Frame({ Name = "Tip", Parent = paper, Position = UDim2.fromOffset(8, 6), Size = UDim2.new(1, -16, 0, 32), BackgroundColor3 = C(255, 240, 150), ZIndex = 11 }, { Ui.Corner(10), Ui.Stroke(Ui.Line, 2) })
+local head = Ui.Text({ Parent = tip, Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -24, 1, 0), TextColor3 = Ui.Ink, TextSize = 17, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 12 })
 local list = Ui.New("ScrollingFrame", { Parent = paper, Position = UDim2.fromOffset(8, 36), Size = UDim2.new(1, -16, 1, -42), BackgroundTransparency = 1, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 10, ScrollBarImageColor3 = Ui.Wood, ScrollingDirection = Enum.ScrollingDirection.Y, ZIndex = 12 }, {
 	Ui.New("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }),
 	Ui.New("UIPadding", { PaddingRight = UDim.new(0, 14), PaddingLeft = UDim.new(0, 2), PaddingTop = UDim.new(0, 2) }),
 })
 -- search, rarity and order; shown by lists that ask for it
-local filterBar = Ui.New("Frame", { Name = "FilterBar", Parent = paper, Visible = false, Position = UDim2.fromOffset(10, 34), Size = UDim2.new(1, -20, 0, 34), BackgroundTransparency = 1, ZIndex = 12 })
+local filterBar = Ui.New("Frame", { Name = "FilterBar", Parent = paper, Visible = false, Position = UDim2.fromOffset(10, 44), Size = UDim2.new(1, -20, 0, 34), BackgroundTransparency = 1, ZIndex = 12 })
 local search = Ui.New("TextBox", { Parent = filterBar, Size = UDim2.new(1, -300, 1, 0), Text = "", PlaceholderText = "Search...", ClearTextOnFocus = false, Font = Enum.Font.GothamMedium, TextSize = 16, TextColor3 = Ui.Ink, BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 13 }, { Ui.Corner(10), Ui.Stroke(Ui.Line, 2) })
 local RARITIES = { "All", "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythical", "Secret", "Eternal" }
 local filter = { Rarity = 1, Name = false }
@@ -211,6 +241,8 @@ function Ui.Refresh()
 	end
 	title.Text = open.Title
 	window.BackgroundColor3 = THEME[open.Title] or Ui.Wood
+	local fresh = not window.Visible or open.Shown ~= open.Tab
+	open.Shown = open.Tab
 	if not window.Visible then -- pops open
 		zoom.Scale = 0.8
 		TweenService:Create(zoom, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
@@ -221,19 +253,24 @@ function Ui.Refresh()
 		end
 	end
 	for _, name in open.Tabs do
-		Ui.Button({ Parent = tabs, Text = name, TextSize = 16, Size = UDim2.new(1 / #open.Tabs, -6, 1, 0), BackgroundColor3 = if name == open.Tab then Ui.Gold else C(88, 80, 140), ZIndex = 12 }, function()
+		local button = Ui.Button({ Parent = tabs, Text = name, TextSize = 17, TextYAlignment = Enum.TextYAlignment.Bottom, Size = UDim2.new(1 / #open.Tabs, -6, 1, 0), BackgroundColor3 = if name == open.Tab then Ui.Gold else C(88, 80, 140), ZIndex = 12 }, function()
 			open.Tab = name
 			search.Text = ""
 			filter.Rarity = 1
 			list.CanvasPosition = Vector2.zero
 			Ui.Refresh()
 		end)
+		Ui.Text({ Name = "Sign", Parent = button, Position = UDim2.fromOffset(0, 3), Size = UDim2.new(1, 0, 0, 30), Text = SIGN[name] or "⭐", TextSize = 24, ZIndex = 13 })
 	end
 	local view = open.Draw(open.Tab)
 	head.Text = view.Head or ""
+	tip.Visible = head.Text ~= ""
+	-- searching only makes sense in a long list
+	view.Filter = view.Filter and (#view.Rows > 8 or filter.Rarity > 1 or search.Text ~= "")
 	filterBar.Visible = view.Filter == true
-	list.Position = UDim2.fromOffset(8, if view.Filter then 74 else 36)
-	list.Size = UDim2.new(1, -16, 1, if view.Filter then -80 else -42)
+	local top = if view.Filter then 84 elseif tip.Visible then 44 else 8
+	list.Position = UDim2.fromOffset(8, top)
+	list.Size = UDim2.new(1, -16, 1, -top - 6)
 	rarityButton.Text = "Rarity: " .. RARITIES[filter.Rarity]
 	orderButton.Text = if filter.Name then "A - Z" else "Best first"
 	local nothing = #view.Rows == 0
@@ -254,10 +291,14 @@ function Ui.Refresh()
 		local width = 10
 		local tint = if row.Rarity and row.Rarity ~= "Common" and row.Rarity ~= "Secret" then row.RarityColor else C(176, 190, 226)
 		local frame = Ui.Frame({ Parent = list, LayoutOrder = i, Size = UDim2.new(1, -2, 0, 64), BackgroundColor3 = Color3.new(1, 1, 1):Lerp(tint, 0.16), ZIndex = 12 }, { Ui.Corner(12), Ui.Stroke(Ui.Line, 2) })
+		if fresh and i <= 7 and not Ui.Calm then -- rows pop in one after the other
+			local grow = Ui.New("UIScale", { Parent = frame, Scale = 0.7 })
+			TweenService:Create(grow, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out, 0, false, i * 0.03), { Scale = 1 }):Play()
+		end
 		for b = #buttons, 1, -1 do
 			local def = buttons[b]
 			local w = def.Width or 92
-			Ui.Button({ Parent = frame, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -width, 0.5, 0), Size = UDim2.fromOffset(w, 46), Text = def.Text, TextSize = 15, BackgroundColor3 = if def.Enabled == false then Ui.Grey else def.Color or Ui.Green, ZIndex = 13 }, def.Run)
+			Ui.Button({ Parent = frame, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -width, 0.5, 0), Size = UDim2.fromOffset(w, 46), Text = def.Text, TextSize = 17, BackgroundColor3 = if def.Enabled == false then Ui.Grey else def.Color or Ui.Green, ZIndex = 13 }, def.Run)
 			width += w + 6
 		end
 		local left = 12

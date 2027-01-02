@@ -3,6 +3,18 @@ from elements import *
 
 
 def build_gem(b, g):
+    gem_body(b, g)
+    # glints of light, and small loose stones from Rare upwards
+    u = g['index'] * 1.7
+    for x, z, r in ((-.34 + .1 * math.sin(u), .44 + .1 * math.cos(u), .15), (.42, .1 + .2 * math.sin(u * 2), .09), (-.1, -.5, .07))[:2 + (g['tier'] > 2)]:
+        b.kind = 'plain'
+        for w, h in ((r * .22, r * 2), (r * 2, r * .22)): b.box(w, .03, h, '#ffffff', T(x, -.72, z), .005, glow=True)
+        b.kind = 'hull'
+    for i in range(max(0, g['tier'] - 1)):
+        a = i * 2.4 + .6; b.bicrystal(.1, .34, mix(g['main'], g['second'], .4 * (i % 2)), T(1.22 * math.cos(a), -.1, 1.1 * math.sin(a)) @ R('Y', i * 40), 4, facet=.45)
+
+
+def gem_body(b, g):
     c, c2, tr, k, t = g['main'], g['second'], g['trim'], g['shape'], g['tier']
     gold = '#f0b848'
     O = lambda n, s=1.7, d=.9, M=None, **kw: cutgem(b, OUT[n], s, d, c, M, **kw)
@@ -37,7 +49,7 @@ def build_gem(b, g):
         M = R('Y', 55)
         cutgem(b, OUT['oval'], 1.7, 1.1, c if g['name'] != 'Black Opal' else '#2c2440', M, table=.62)
         cols = ['#ff4a90', '#40d8ff', '#70ff80', '#ffc040', '#a060ff'] if k == 'ovaliri' else ['#8ab4ff', '#ffe8c8', '#a8d0ff']
-        for i in range(9 if k == 'ovaliri' else 4): b.diamond(.34, .26, .12, cols[i % len(cols)] if t > 2 else mix(cols[i % len(cols)], '#ffffff', .45), M @ T(.38 * math.cos(i * 2.4) * (i / 9) ** .4, -.54, .62 * math.sin(i * 2.4) * (i / 9) ** .4))
+        for i in range(9 if k == 'ovaliri' else 4): b.diamond(.34, .26, .12, cols[i % len(cols)] if t > 2 else mix(cols[i % len(cols)], '#ffffff', .45), M @ T(.38 * math.cos(i * 2.4) * (i / 9) ** .4, -.6, .62 * math.sin(i * 2.4) * (i / 9) ** .4))
     elif k in ('prism', 'tiltprism'):
         M = R('Y', 20) if k[0] == 't' else Matrix()
         two = {'Tourmaline': (c2, c), 'Aurorite': ('#8a50ff', '#40e8b8')}.get(g['name'], (c, c))

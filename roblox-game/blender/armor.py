@@ -212,6 +212,7 @@ def build_armor(b, g):
             brooch(b, kind, (0, 0, .62, .7, .8, .86, .95)[t], g, T(0, -.95 * up, 3.42))
             if t >= 3: mirrored(b, lambda s: b.tube([(.35, -.78, 3.0), (.5, -.76, 3.2), (.75, -.7, 3.25), (.9, -.64, 3.5)], .022, c2 if g['name'] != 'Diamond' else c, n=4, glow=True))
     if t == 6: cape(b, g)
+    fine_chest(b, g, t, lea)
     # ---------------- arms ---------------------------------------------
     def arm(side):
         b.part(f'Chest-{side}UpperArm'); mt = plate(g) if t else lea
@@ -234,6 +235,7 @@ def build_armor(b, g):
         else:
             b.loft([(2.34, .54, .54, .12), (2.6, .58, .58, .14), (2.98, .66, .64, .16)], mt, T(1.5, 0, 0)); b.loft([(2.94, .69, .67, .16), (3.04, .69, .67, .16)], tr if t > 1 else shade(mt, .2), T(1.5, 0, 0)); b.loft([(2.3, .57, .57, .12), (2.4, .57, .57, .12)], tr if t > 1 else shade(mt, -.2), T(1.5, 0, 0))
             if t >= 2: brooch(b, 'diamond', (.0, 0, .3, .36, .42, .46, .5)[t], g, T(1.5 + .1, -.66, 2.7) if t < 4 else T(2.14, -.1, 2.7) @ R('Z', 70))
+            [b.box(.03, .9, .05, c if t > 2 else shade(mt, .3), T(2.12, 0, z), .005, glow=t > 2) for z in (2.56, 2.7, 2.84)]
             if t >= 4: b.spike(.16, .55 + .1 * (t - 4), tr, T(2.05, .2, 2.95) @ R('Y', 24)); b.spike(.12, .4, tr, T(2.0, -.25, 2.95) @ R('Y', 20))
             if t == 5: b.float_gem(2.1, -.35, 2.2, .3, c)
     mirrored(b, arm)
@@ -260,7 +262,30 @@ def build_armor(b, g):
         b.hull([(.5 + x, y, z) for s in (1, -1) for x, y, z in ((s * .56, .58, 0), (s * .56, .58, .34), (s * .56, -.3, .36), (s * .58, -.78, 0), (s * .5, -.8, .2), (s * .3, -.92, 0))] + ([(.5, -1.02, .04), (.5, -.9, .24)] if t > 1 else []), col)
         if t < 2: b.hull([(.5 + s * .6, y, z) for s in (1, -1) for y in (.62, -.84) for z in (0, .07)], DARK)
         else: b.hull([(.5 + s * x, y, z) for s in (1, -1) for x, y, z in ((.6, -.5, 0), (.6, -.55, .14), (.34, -.98, 0), (.3, -.95, .16))] + [(.5, -1.1, .02), (.5, -1.02, .2)], tr)
+        b.part(f'Boots-{side}LowerLeg')             # straps, buckles and studs
+        for z in (.34, .66):
+            b.box(1.2, 1.22, .08, mix(LEATHER, DARK, .3) if t < 3 else tr, T(.5, 0, z), .01); b.box(.2, .06, .16, '#e8c060' if t else '#b8b0a8', T(.66, -.64, z), .02)
+        b.part(f'Legs-{side}UpperLeg')
+        for z in (1.42, 1.9): b.box(1.1, 1.12, .07, mix(tr, DARK, .25), T(.5, 0, z), .01)
+        if t: [b.box(.09, .05, .09, shade(tr, .3), T(.5 + x, -.62, 1.9), .01) for x in (-.3, .3)]
     mirrored(b, leg)
+
+
+def fine_chest(b, g, t, lea):
+    """Small work that makes a set look forged: belt, buckle, rivets, back plates, neck studs, glowing lines."""
+    mt = plate(g) if t else lea; c, c2, tr = g['main'], g['second'], g['trim']; metal = '#c8c0b0' if t == 0 else shade(tr, .3)
+    b.part('Chest-UpperTorso')
+    b.box(2.2, 1.2, .22, mix(LEATHER, DARK, .25), T(0, 0, 2.5), .02); b.box(.56, .1, .36, metal, T(0, -.63, 2.5), .03); b.diamond(.26, .3, .16, c, T(0, -.72, 2.5))
+    for s in (1, -1):
+        for x, z in ((.9, 3.78), (.98, 3.3), (.86, 2.82)): b.box(.1, .08, .1, metal, T(s * x, -.64, z) @ R('Y', 45), .01)
+        b.box(.34, .3, .36, LEATHER, T(s * .78, -.62, 2.42), .04); b.box(.36, .32, .12, shade(LEATHER, -.25), T(s * .78, -.62, 2.56), .02); b.box(.08, .04, .1, metal, T(s * .78, -.79, 2.5), .01)
+        b.box(.16, 1.16, .1, shade(mt, .2), T(s * .62, 0, 4.03), .01)
+        if t >= 3: b.box(.05, .04, .5, c, T(s * .46, -.84, 3.12) @ R('Y', s * 24), .005, glow=True)
+    for i, w in enumerate((1.3, 1.05, .8)):        # back: overlapping plates and a stone
+        b.box(w, .14, .36, shade(mt, .12 - .1 * i), T(0, .7 - .03 * i, 3.72 - .34 * i), .05); b.box(w * 1.04, .1, .06, tr, T(0, .76 - .03 * i, 3.55 - .34 * i), .01)
+    b.diamond(.36, .5, .24, c, T(0, .84, 3.5))
+    b.part('Helmet-Head')
+    for s in (1, -1): b.box(.08, .24, .24, metal, T(s * .68, 0, 4.66) @ R('X', 45), .02); b.diamond(.1, .16, .12, c, T(s * .74, 0, 4.66))
 
 
 def mannequin(b, skin='#c8a888'):

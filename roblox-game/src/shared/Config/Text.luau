@@ -10,7 +10,7 @@ return {
 		{ Event = "EquipArmor", Title = "Put it on", Hint = "Open Inventory > Gear and press Equip.", Target = "" },
 		{ Event = "BuyEgg", Title = "Buy a Puppy Egg", Hint = "Visit the Egg Shop: 25 gold.", Target = "EggShop" },
 		{ Event = "ClaimPet", Title = "Hatch your egg", Hint = "Open Pets and press Hatch when the timer is done.", Target = "" },
-		{ Event = "PlacePet", Title = "Place your pet on your farm", Hint = "Open Pets and press Place. It earns gold, even offline!", Target = "Farm" },
+		{ Event = "PlacePet", Title = "Place your pet on your farm", Hint = "Open Pets and press Place. The gold comes by itself, even offline!", Target = "Farm" },
 		{ Event = "SpendPoint", Title = "Spend a skill point", Hint = "Open Skills and press +.", Target = "" },
 	},
 	TutorialDone = "Tutorial completed! Next goal: craft a full armor set.",
