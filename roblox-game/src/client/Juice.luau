@@ -8,6 +8,7 @@ local Formulas = require(Shared.Util.Formulas)
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local Icon = require(script.Parent:WaitForChild("Icon"))
 local Scene = require(script.Parent:WaitForChild("Scene"))
+local Show = require(script.Parent:WaitForChild("Show"))
 
 local Juice = {}
 local C, O = Color3.fromRGB, UDim2.fromOffset
@@ -198,7 +199,7 @@ function Juice.Reveal(words, name, rarity, id, slot)
 	show()
 end
 
--------------------------------------------------------------- opening an egg: it flies into space, then a long row of pets runs by and stops at yours
+-------------------------------------------------------------- opening an egg: a portal pulls it in, then a long row of pets runs by and stops at yours
 local TILE, GAP = 132, 8
 local function cover(name)
 	local old = root:FindFirstChild(name)
@@ -207,77 +208,9 @@ local function cover(name)
 	end
 	return Ui.New("TextButton", { Name = name, Parent = root, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C(20, 14, 46), BackgroundTransparency = 0.35, Text = "", AutoButtonColor = false, ZIndex = 52 })
 end
--- The egg shakes, jumps and flies past the moon and the planets. Everything is a function of the time.
-local FLIGHT = 3.4
-local DAY, DUSK, SPACE = C(112, 200, 255), C(122, 84, 220), C(18, 12, 48)
-local function flight(back, egg)
-	local stars, planets, flames = {}, {}, {}
-	for i = 1, 44 do
-		local size = 2 + i % 4
-		stars[i] = { Size = size, X = math.random(), Y = math.random(), Frame = Ui.Frame({ Name = "Star", Parent = back, AnchorPoint = Vector2.new(0.5, 0.5), Size = O(size, size), BackgroundColor3 = if i % 5 == 0 then C(255, 226, 150) else C(255, 255, 255), BackgroundTransparency = 1, ZIndex = 52 }, { Ui.Corner(4) }) }
-	end
-	for i, def in { { "Earth", 0.5, 1.15, 420 }, { "Moon", 0.2, 1.75, 150 }, { "Planet", 0.8, 2.3, 230 } } do -- picture, where, when, how big
-		planets[i] = { Def = def, Picture = Ui.Sheet(def[1], { Name = "Planet", Parent = back, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(def[2], -1), Size = O(def[4], def[4]), ZIndex = 53 }) }
-	end
-	for i, color in { C(255, 120, 40), C(255, 190, 50), C(255, 246, 180) } do
-		flames[i] = Ui.Frame({ Name = "Flame", Parent = back, AnchorPoint = Vector2.new(0.5, 0), Visible = false, BackgroundColor3 = color, ZIndex = 53 + i }, { Ui.New("UICorner", { CornerRadius = UDim.new(1, 0) }) })
-	end
-	local shell = Icon.Single(egg.Model, nil, { Name = "Egg", AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = 58 })
-	if shell then
-		shell.Parent = back
-	end
-	local high = Ui.Text({ Name = "High", Parent = back, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.14), Size = O(600, 60), Text = "", TextSize = 44, Outline = true, ZIndex = 58 })
-	local started = false
-	return function(t)
-		local go = math.clamp((t - 1.1) / (FLIGHT - 1.1), 0, 1) -- 0 on the ground, 1 in space
-		back.BackgroundColor3 = if go < 0.4 then DAY:Lerp(DUSK, go / 0.4) else DUSK:Lerp(SPACE, (go - 0.4) / 0.6)
-		local speed = math.sin(math.clamp(go, 0, 1) * math.pi) -- fast in the middle
-		local way = go * go * (3 - 2 * go) * 7 + math.max(0, t - FLIGHT) * 0.02
-		for _, each in stars do
-			each.Frame.Position = UDim2.fromScale(each.X, (each.Y + way * (0.3 + each.Size * 0.16)) % 1)
-			each.Frame.Size = O(each.Size, each.Size * (1 + speed * 16))
-			each.Frame.BackgroundTransparency = 1 - math.clamp(go * 2.4 - 0.5, 0, 1)
-		end
-		for _, each in planets do
-			if each.Picture then
-				each.Picture.Position = UDim2.fromScale(each.Def[2], -0.4 + (t - each.Def[3]) * 1.5)
-				each.Picture.Rotation = t * 14
-			end
-		end
-		if t >= 1.1 and not started then
-			started = true
-			Scene.Sound("Jump")
-		end
-		local flying = go > 0 and go < 1
-		for i, flame in flames do
-			local long = (210 - i * 50) * (0.85 + 0.15 * math.sin(t * 50 + i * 2))
-			flame.Visible = flying
-			flame.Size = O(108 - i * 24, long)
-			flame.Position = UDim2.new(0.5, math.sin(t * 43) * 3, 0.5, 60)
-		end
-		if shell then
-			shell.Visible = t < FLIGHT
-			local y, wide, tall, turn = 0.6, 1, 1, 0
-			if t < 0.8 then -- shakes more and more
-				turn = math.sin(t * 46) * 13 * t
-			elseif t < 1.1 then -- gets ready to jump
-				local k = math.sin((t - 0.8) / 0.3 * math.pi / 2)
-				y, wide, tall = 0.6 + 0.06 * k, 1 + 0.2 * k, 1 - 0.28 * k
-			else
-				local k = math.min(1, (t - 1.1) / 0.35)
-				y, wide, tall = 0.66 - 0.18 * k, 1.2 - 0.34 * k + 0.14 * go, 0.72 + 0.5 * k - 0.22 * go
-				turn = math.sin(t * 30) * 3 * (1 - go) + go * go * 360
-			end
-			shell.Position = UDim2.fromScale(0.5, y)
-			shell.Rotation = turn
-			shell.Size = O(250 * wide, 250 * tall)
-		end
-		high.Visible = t < FLIGHT
-		high.Text = if go > 0 then `{Formulas.Comma(math.floor(384400 * go ^ 3))} km` else "3, 2, 1 ..."
-	end
-end
 -- egg: from Config.Eggs, petId: what the server has already decided
-function Juice.Reel(egg, petId)
+-- spot: where the nest is
+function Juice.Reel(egg, petId, spot)
 	local pool, won = {}, nil
 	for _, entry in egg.Pool do
 		table.insert(pool, math.random(1, #pool + 1), entry.Pet)
@@ -296,8 +229,9 @@ function Juice.Reel(egg, petId)
 	end
 	local color = if egg.Id == "Secret" then C(255, 255, 255) else Balance.RarityColor[egg.Id]
 	local back = cover("Reel")
-	back.BackgroundTransparency = 0
-	local sky = flight(back, egg)
+	back.BackgroundTransparency = 1
+	local stage = if spot then Show.Hatch(egg, spot) else nil
+	local OPEN, POP, ROW = if stage then Show.HatchSeconds else 0, if stage then Show.PopSeconds else 0, 4.2
 	local name = Ui.Text({ Parent = back, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, -136), Size = O(600, 60), Text = egg.Name, TextSize = 46, TextColor3 = color, Visible = false, Outline = true, ZIndex = 54 })
 	Ui.Text({ Parent = back, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -18), Size = O(600, 30), Text = "Tap to skip", TextSize = 20, Outline = true, ZIndex = 54 })
 	local case = Ui.Frame({ Name = "Case", Parent = back, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = O(700, 172), BackgroundColor3 = C(74, 56, 150), BackgroundTransparency = 0.25, Visible = false, ClipsDescendants = true, ZIndex = 53 }, { Ui.Corner(20), Ui.Stroke(color, 4) })
@@ -332,28 +266,46 @@ function Juice.Reel(egg, petId)
 			done = true
 			loop:Disconnect()
 			back:Destroy()
+			if stage then
+				stage.Close()
+			end
 			finish()
 		end
 	end
 	loop = RunService.RenderStepped:Connect(function()
 		if back.Parent == nil then
 			loop:Disconnect()
+			if stage then
+				stage.Close()
+			end
 			return
 		end
 		local age = os.clock() - start
-		sky(age)
-		if age < FLIGHT then
+		local popping = age >= OPEN + ROW * 1.12
+		if stage then
+			local ok, problem = pcall(if popping then stage.Pop else stage.Step, if popping then age - OPEN - ROW * 1.12 else age, petId)
+			if not ok then
+				warn("[LEVEL UP] hatching: " .. tostring(problem))
+				stop()
+				return
+			end
+		end
+		if popping then -- the row is gone, the pet jumps out of the portal
+			case.Visible, name.Visible, pointers[1].Visible, pointers[2].Visible = false, false, false, false
+			back.BackgroundTransparency = 1
+			if age >= OPEN + ROW * 1.12 + POP then
+				stop()
+			end
+			return
+		elseif age < OPEN then
 			return
 		elseif not case.Visible then
 			case.Visible, name.Visible, pointers[1].Visible, pointers[2].Visible = true, true, true, true
+			back.BackgroundTransparency = 0.55
 			Juice.Bump(case, 0.2)
 			Scene.Sound("Hatch")
 		end
-		local t = (age - FLIGHT) / 5
-		if t >= 1.12 then -- a short moment to look at the winner
-			stop()
-			return
-		end
+		local t = (age - OPEN) / ROW -- it ends at 1.12: a short moment to look at the winner
 		local at = way * (1 - (1 - math.min(1, t)) ^ 4)
 		for i, tile in tiles do
 			local x = ((i - 1) * step - at + all / 2) % all - all / 2
@@ -381,6 +333,7 @@ function Juice.Wheel(list, index, text, turnSeconds)
 		end
 		Scene.Sound(if prize.Chance <= 1 then "Victory" else "Hatch")
 		Juice.Banner(if prize.Chance <= 1 then "WOW! 1%!!!" else prize.Name .. "!", text, C(255, 226, 74))
+		Juice.Confetti(0.5, 0.45, 40)
 		if prize.Chance <= 1 then
 			for i = 1, 3 do
 				Juice.Confetti(0.25 * i, 0.4, 40)

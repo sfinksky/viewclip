@@ -426,6 +426,7 @@ local function giveProduct(session, product)
 		else -- somebody else was faster: nothing is lost, the time gets longer
 			luck.Until += Store.LuckSeconds
 		end
+		luck.By = session.Player.DisplayName
 		for _, each in sessions do
 			notify(each, `{session.Player.DisplayName} switched on Server Luck x{luck.Factor} for everybody!`)
 			changed(each)

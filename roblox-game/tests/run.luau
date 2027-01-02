@@ -1195,16 +1195,16 @@ section("client: every menu and effect", function()
 	env.game:GetService("Workspace").FarmPets.ChildRemoved:Fire(marker) -- the stand-in engine does not announce it
 	H.Tick(env, 0.2)
 	local reel = gui.Root:FindFirstChild("Reel")
+	local visuals, camera = env.game:GetService("Workspace").ClientVisuals, env.game:GetService("Workspace").CurrentCamera
 	check("egg first, no pets yet", reel ~= nil and not reel.Case.Visible and pets() == owned + 1 and not window.Visible)
-	for i, wait in { 0.3, 0.6, 0.6, 0.4 } do -- every picture takes 0.3 s more
-		H.now += wait
+	for _ = 1, 25 do
+		H.now += 0.1
 		RENDER:Fire(0.016)
-		shoot("flight" .. i)
 	end
-	check("the egg flies", reel.Egg.Visible and string.find(reel.High.Text, "km") ~= nil, reel.High.Text)
-	H.now += 2.4
+	check("a portal opens in the nest", visuals:FindFirstChild("Show") ~= nil and camera.CameraType.Name == "Scriptable" and not reel.Case.Visible)
+	H.now += 0.8
 	RENDER:Fire(0.016)
-	check("row of pets", reel.Case.Visible and not reel.Egg.Visible)
+	check("row of pets", reel.Case.Visible)
 	shoot("reel")
 	local middle = nil
 	for _ = 1, 60 do
@@ -1228,6 +1228,7 @@ section("client: every menu and effect", function()
 		end
 	end
 	check("stops at the real pet", middle == Pets.ById[newest.Pet].Name, middle)
+	check("camera is back, nothing is left", camera.CameraType.Name == "Custom" and visuals:FindFirstChild("Show") == nil)
 	check("then the big picture", gui.Root:FindFirstChild("Reel") == nil and gui.Root:FindFirstChild("Reveal") ~= nil)
 	-- the Lucky Wheel
 	player.Character.HumanoidRootPart.CFrame = CFrame.new(live.LuckyWheel.Counter.CFrame.Position + Vector3.new(0, 2, 3))
@@ -1274,6 +1275,41 @@ section("client: every menu and effect", function()
 	check("pointer shows the prize", string.find(said, WheelList[top].Name, 1, true) ~= nil or WheelList[top].Chance == 1, said)
 	H.Tick(env, 3)
 	shoot("afterwheel")
+	-- the other big animations: they start, clean up and give the camera back
+	do
+		local Show = env.require(env.game:GetService("StarterPlayer").StarterPlayerScripts.LevelUp.Show)
+		local Config = env.game:GetService("ReplicatedStorage").Shared.Config
+		local function play(name, seconds, start, during)
+			camera.CameraType = roblox.Enum.CameraType.Custom
+			start()
+			local seen = false
+			for _ = 1, seconds / 0.05 do
+				H.now += 0.05
+				RENDER:Fire(0.05)
+				seen = seen or during()
+			end
+			check("animation " .. name, seen)
+			check("animation " .. name .. " cleans up", camera.CameraType.Name == "Custom" and visuals:FindFirstChild("Show") == nil)
+		end
+		local function onStage()
+			return visuals:FindFirstChild("Show") ~= nil or camera.CameraType.Name == "Scriptable"
+		end
+		local crafted = 0
+		play("buy an egg", 3.2, function() Show.Buy(env.require(Config.Eggs).ById.Rare) end, onStage)
+		play("forge", 4, function() Show.Forge(env.require(Config.Gems).List[1], function() crafted += 1 end) end, onStage)
+		check("forging ends one time", crafted == 1, crafted)
+		for factor = 2, 5 do
+			play("server luck " .. factor, 6, function() Show.Luck(factor, "Cleo") end, onStage)
+		end
+		local golem = roblox.Instance.new("Part")
+		golem.CFrame = player.Character.HumanoidRootPart.CFrame * CFrame.new(0, 0, -20)
+		golem.Position = golem.CFrame.Position -- the stand-in engine keeps both apart
+		golem.Parent = env.game:GetService("Workspace")
+		local boss = { Root = golem, Radius = 4 }
+		play("boss", 2.2, function() Show.Boss(boss) end, onStage)
+		check("boss falls and looks at the player", boss.Fall and boss.Face.LookVector:Dot((player.Character.HumanoidRootPart.CFrame.Position - golem.CFrame.Position).Unit) > 0.9)
+		golem:Destroy()
+	end
 	H.freeze = false
 	p.Decor.GoldenDragon = true
 	H.Call(env, player, "SetCompanion", "p90")
@@ -1293,6 +1329,20 @@ section("client: every menu and effect", function()
 	check("parties", press("Parties", window) and rows() == 1)
 	press("Play", window)
 	check("portal question", press("Enter"))
+	local field = env.game:GetService("Workspace").CurrentCamera.FieldOfView
+	check("first only the animation", next(D.Runs) == nil and not window.Visible)
+	for _ = 1, 40 do
+		H.now += 0.05
+		RENDER:Fire(0.05)
+	end
+	task.wait()
+	check("then the dungeon, inside a tunnel", next(D.Runs) ~= nil and gui.Root:FindFirstChild("Tunnel") ~= nil)
+	shoot("tunnel")
+	for _ = 1, 80 do
+		H.Tick(env, 0.05)
+		RENDER:Fire(0.05)
+	end
+	check("the tunnel ends", gui.Root:FindFirstChild("Tunnel") == nil and env.game:GetService("Workspace").CurrentCamera.FieldOfView == field and env.game:GetService("Workspace").CurrentCamera.CameraType.Name == "Custom")
 	H.Tick(env, 4)
 	shoot("fight")
 	check("in dungeon", next(D.Runs) ~= nil)
@@ -1507,6 +1557,11 @@ section("client: every menu and effect", function()
 	local key = { UserInputType = roblox.Enum.UserInputType.Keyboard, KeyCode = roblox.Enum.KeyCode.Return }
 	env.game:GetService("UserInputService").InputBegan:Fire(key, false)
 	task.wait(0.05)
+	for _ = 1, 40 do -- the portal pulls the player in first
+		H.now += 0.05
+		render:Fire(0.05)
+	end
+	task.wait()
 	H.Tick(env, 1)
 	check("Enter key starts the dungeon", session.Run ~= nil)
 	local attack = nil

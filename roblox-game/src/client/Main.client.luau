@@ -23,6 +23,7 @@ local Scene = require(script.Parent:WaitForChild("Scene"))
 local Icon = require(script.Parent:WaitForChild("Icon"))
 local Extra = require(script.Parent:WaitForChild("Extra"))
 local Juice = require(script.Parent:WaitForChild("Juice"))
+local Show = require(script.Parent:WaitForChild("Show"))
 local Weather = require(Shared.Config.Weather)
 local Stock = require(Shared.Config.Stock)
 local Quests = require(Shared.Config.Quests)
@@ -50,10 +51,11 @@ local function request(action, ...)
 	if os.clock() < pendingAction then
 		return
 	end
-	pendingAction = os.clock() + 4
+	pendingAction = os.clock() + 7
 	local args = table.pack(...)
 	local egg = if action == "ClaimEgg" and state then state.Profile.Eggs[args[1]] else nil
-	task.spawn(function()
+	local plus = if action == "Upgrade" then (args[2] or 0) + 1 else 0
+	local function send() -- true if the server said yes
 		if action == "Spin" then
 			Juice.Hold = true
 		end
@@ -71,19 +73,27 @@ local function request(action, ...)
 		end
 		if ok then
 			if action == "Craft" then
-				Scene.Sound("Craft")
 				local gem = Gems.ById[args[2]]
 				local id, slot = Extra.GearIcon(args[1], args[2])
-				Juice.Reveal("CRAFTED!", `{gem.Name} {args[1]}`, gem.Rarity, id, slot)
+				Ui.Close()
+				Show.Forge(gem, function()
+					Scene.Sound("Craft")
+					Juice.Reveal("CRAFTED!", `{gem.Name} {args[1]}`, gem.Rarity, id, slot)
+				end)
 			elseif action == "Upgrade" then
-				Scene.Sound("Craft")
-				Juice.Confetti(0.5, 0.45, 16)
+				Show.Plus(plus)
+				if plus >= Balance.MaxUpgrade then
+					Juice.Confetti(0.5, 0.45, 34)
+				end
 			elseif action == "Equip" or action == "EquipBest" then
 				Scene.Sound("Craft")
 			elseif action == "ClaimEgg" then
 				Ui.Close()
 				if egg then
-					Juice.Reel(Eggs.ById[egg.Egg], result)
+					local hub = Workspace:FindFirstChild("WorldHub")
+					local farm = hub and hub.FarmPlots:FindFirstChild("Plot" .. tostring(state.Plot))
+					local nest = farm and farm:FindFirstChild("Nest" .. tostring(egg.Nest))
+					Juice.Reel(Eggs.ById[egg.Egg], result, if nest then nest.Position else nil)
 				end
 			elseif action == "PlaceEgg" then
 				Scene.Sound("Craft")
@@ -91,6 +101,8 @@ local function request(action, ...)
 				Ui.Close()
 				Juice.Wheel(Wheel.List, result.Index, result.Text, Wheel.TurnSeconds)
 			elseif action == "BuyEgg" then
+				Ui.Close()
+				Show.Buy(Eggs.ById[args[1]])
 				showWay("Nest")
 			elseif action == "Redeem" then
 				Scene.Sound("Victory")
@@ -106,8 +118,24 @@ local function request(action, ...)
 				Scene.Sound("Coin")
 			end
 		end
-	end)
+		return sent and ok
+	end
+	local hub = Workspace:FindFirstChild("WorldHub")
+	local gate = nil
+	if hub and action == "EnterDungeon" then
+		gate = hub.Portals:FindFirstChild("Portal_" .. args[1])
+	elseif hub and action == "EnterWorld" then
+		gate = hub:FindFirstChild("WorldBossGate")
+	end
+	if gate then -- first the portal pulls you in, then the server moves you
+		Ui.Close()
+		local color = if action == "EnterWorld" then Dungeons.WorldBoss.Color else Dungeons.ByRank[args[1]].Color
+		Show.Enter(gate:FindFirstChild("Surface"), gate:FindFirstChild("Pad"), color, send)
+	else
+		task.spawn(send)
+	end
 end
+Scene.OnBoss = Show.Boss
 
 -------------------------------------------------------------- HUD
 local root = Ui.Root
@@ -767,7 +795,7 @@ local function checkStock()
 		Ui.Refresh()
 	end
 end
-local hatched = 0
+local hatched, luckUntil = 0, nil
 local function drawTimers()
 	local p, t, count = state.Profile, serverTime(), 0
 	for _, egg in p.Eggs do
@@ -790,6 +818,13 @@ local function drawTimers()
 	Extra.WheelSign()
 	local luck, rest = Extra.ServerLuck()
 	luckPill.Visible = luck > 1
+	if luckUntil and state.Luck.Until > luckUntil and luck > 1 then
+		Show.Luck(luck, state.Luck.By)
+	end
+	luckUntil = state.Luck.Until
+	if luck > 1 then
+		Show.Lucky(luck)
+	end
 	luckPill.Text = `Luck x{luck}  {math.floor(rest / 60)}:{string.format("%02d", math.floor(rest % 60))}`
 	boostLabel.Visible = #parts > 0 and not waveBox.Visible and not Juice.Hold
 	boostLabel.Text = table.concat(parts, "   ")
@@ -845,6 +880,8 @@ local function draw()
 		end
 		if theme then
 			Ui.Close()
+			local def = if run.World then Dungeons.WorldBoss else Dungeons.ByRank[run.Rank]
+			Show.Land(string.upper(run.Name), if run.World then "World Boss" else `{run.Rank} Rank{if run.Hard then " - HARD" else ""}`, def.Color)
 		end
 		Scene.Sky()
 	end

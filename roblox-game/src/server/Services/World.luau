@@ -727,13 +727,14 @@ function World.BuildHub(): Model
 		prompt(counter, "Spin", "Lucky Wheel", "Wheel", "Wheel")
 	end
 
-	-- three leaderboards behind the place where players appear (the server writes the names)
+	-- three leaderboards behind the place where players appear (the server writes the names); the way to the world boss stays free
 	do
 		local m = model(hub, "Leaderboards")
-		part(m, "Floor", Vector3.new(56, 0.5, 9), at(0, 0.2, 101), LIGHTSTONE, M.SmoothPlastic)
 		for i, def in { { "Robux", "TOP SUPPORTERS", C(62, 198, 96) }, { "Rate", "MOST GOLD / SECOND", C(255, 176, 48) }, { "Time", "MOST TIME PLAYED", C(82, 130, 255) } } do
 			-- seen from the village the first one is on the right side
-			local cf = at((2 - i) * -17.5, 9.2, if i == 2 then 103 else 101, if i == 2 then 0 else (2 - i) * 14)
+			local side = ({ 38, 19.5, -19.5 })[i]
+			local cf = at(side, 9.2, if i == 1 then 97 else 102, side * 0.75)
+			part(m, "Floor", Vector3.new(18, 0.5, 8), cf * CFrame.new(0, -9, 0), LIGHTSTONE, M.SmoothPlastic)
 			part(m, "Frame", Vector3.new(16.4, 17.4, 0.8), cf * CFrame.new(0, 0, 0.3), def[3], M.SmoothPlastic)
 			for _, x in { -6.5, 6.5 } do
 				disc(m, "Post", 1.3, 3, cf * CFrame.new(x, -8.4, 1.4), C(255, 255, 255))

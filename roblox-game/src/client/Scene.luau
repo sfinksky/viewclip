@@ -181,6 +181,14 @@ local function collectSpinning(hub)
 		end
 	end
 end
+-- three big hits on the anvil at 1.1, 1.6 and 2.1 seconds (see Show.Forge)
+local function hammer(t)
+	if t < 0.6 or t > 2.1 then
+		return if t < 0.6 then t / 0.6 * 0.3 else -0.6 * (2.3 - t) / 0.2
+	end
+	local k = (t - 0.6) % 0.5 / 0.5
+	return if k < 0.65 then -0.6 + 2.2 * math.sin(k / 0.65 * math.pi / 2) else 1.6 - 2.2 * ((k - 0.65) / 0.35) ^ 2
+end
 -- the people at the stands breathe, sway and move one arm
 local function moveKeepers(now)
 	if Scene.Theme or Scene.Settings.ReducedEffects then
@@ -189,7 +197,10 @@ local function moveKeepers(now)
 	for _, each in keepers do
 		local t = now + each.At * 1.7
 		local body = each.Base * CFrame.new(0, math.abs(math.sin(t * 1.5)) * 0.14, 0) * CFrame.Angles(0, math.sin(t * 0.7) * 0.16, math.sin(t * 1.5) * 0.03)
-		local angle = if each.Kind == "Smith" then math.max(0, math.sin(t * 4)) * 0.9 -- hammering
+		local forge, throw = now - (Scene.ForgeAt or -99), now - (Scene.ThrowAt or -99)
+		local angle = if each.Kind == "Smith" and forge < 2.3 then hammer(forge)
+			elseif each.Kind == "Opa" and throw < 0.8 then math.sin(math.min(1, throw / 0.35) * math.pi / 2) * 2.2 * math.min(1, (0.8 - throw) / 0.3)
+			elseif each.Kind == "Smith" then math.max(0, math.sin(t * 4)) * 0.9 -- hammering
 			elseif each.Kind == "Opa" then math.sin(t * 2) * 0.1
 			else 0.9 + math.sin(t * 6) * 0.3 * math.max(0, math.sin(t * 0.9)) -- waving
 		local arm = body * CFrame.new(each.Shoulder) * CFrame.Angles(angle, 0, 0) * CFrame.new(-each.Shoulder)
@@ -295,6 +306,10 @@ local function shakeBy(amount)
 		shake = math.max(shake, amount)
 	end
 end
+-- the same for animations that hold the camera themselves
+local function jitter()
+	return if shake > 0 then CFrame.new((math.random() - 0.5) * shake * 0.5, (math.random() - 0.5) * shake * 0.5, 0) else CFrame.new()
+end
 -- a flat ring that grows on the floor
 local function wave(position, size, color)
 	local ring = Instance.new("Part")
@@ -393,6 +408,9 @@ local function addEnemy(root)
 		data.StateAt = os.clock()
 	end)
 	enemies[root] = data
+	if root:GetAttribute("Boss") and root:GetAttribute("State") == "Spawn" and Scene.OnBoss then
+		safe("boss", Scene.OnBoss, data)
+	end
 end
 local function burst(position, color, amount)
 	amount = if Scene.Settings.ReducedEffects then math.ceil(amount / 3) else amount
@@ -412,6 +430,7 @@ local function burst(position, color, amount)
 		task.delay(0.65, p.Destroy, p)
 	end
 end
+Scene.Fx = { Folder = folder, Label = label, Debris = debris, Star = star, Wave = wave, Burst = burst, Shake = shakeBy, Jitter = jitter }
 local goalPart = nil -- where the yellow arrows point to
 local function removeEnemy(root)
 	local data = enemies[root]
@@ -497,11 +516,26 @@ local function animateEnemy(data, t, dt)
 	else
 		lift = math.sin(t * 2 + data.Phase) * 0.05
 	end
-	local rise = math.min(1, (t - data.Born) / 0.7) -- grows out of the ground
+	local age = t - data.Born
+	local rise = math.min(1, age / 0.7) -- grows out of the ground
+	if data.Fall then -- a boss: falls from the sky (0.45 s), lands, roars
+		rise = 1
+		if age < 0.45 then
+			lift = 46 * (1 - (age / 0.45) ^ 2)
+		elseif age < 1.7 then
+			local roar = math.sin(math.clamp((age - 0.65) / 0.95, 0, 1) * math.pi)
+			lift = math.abs(math.sin(age * 34)) * roar * 0.25
+			lean = roar * 0.22
+			if humanoid then
+				pose.LeftArm, pose.RightArm = CFrame.Angles(roar * 2.5, 0, -roar * 0.4), CFrame.Angles(roar * 2.5, 0, roar * 0.4)
+			end
+		end
+	end
 	if data.HitAt and t - data.HitAt < 0.15 then
 		squash = 0.25
 	end
-	Visuals.Pose(data.Visual, data.Frame * CFrame.new(0, lift - (1 - rise) * radius * 3, squash) * CFrame.Angles(lean, 0, 0), pose)
+	local frame = if data.Face and age < 2 then data.Face else data.Frame
+	Visuals.Pose(data.Visual, frame * CFrame.new(0, lift - (1 - rise) * radius * 3, squash) * CFrame.Angles(lean, 0, 0), pose)
 end
 
 -------------------------------------------------------------- farm pets and companions
@@ -531,7 +565,7 @@ local function animateEgg(data, t)
 		data.Ready = left <= 0
 		data.Words.Text = data.Egg.Name .. "\n" .. (if left <= 0 then "READY! Come and open it" elseif left >= 3600 then `{math.floor(left / 3600)} h {math.floor(left % 3600 / 60)} min` elseif left >= 60 then `{math.floor(left / 60)}:{string.format("%02d", math.floor(left % 60))}` else `{math.ceil(left)} s`)
 	end
-	local shake = if data.Ready and t % 1.4 < 0.7 then math.sin(t * 34) * 0.16 else math.sin(t * 2) * 0.03
+	local wobble = if data.Ready then math.sin(t * 9) * 0.22 else 0 -- ready: it wobbles and never stops; before that it stands still
 	local age, high = t - data.Born, 0
 	if age < 0.45 then
 		high = 16 * (1 - (age / 0.45) ^ 2)
@@ -543,8 +577,10 @@ local function animateEgg(data, t)
 		end
 		local hop = (age - 0.45) / 0.85
 		high = math.abs(math.sin(hop * math.pi * 2)) * 2.2 * (1 - hop)
+	elseif data.Ready then
+		high = math.abs(math.sin(t * 9)) * 0.25
 	end
-	Visuals.Pose(data.Visual, CFrame.new(data.Marker.Position + Vector3.new(0, high, 0)) * CFrame.Angles(0, if age < 1.3 then (1.3 - age) * 5 else 0, shake), {})
+	Visuals.Pose(data.Visual, CFrame.new(data.Marker.Position + Vector3.new(0, high, 0)) * CFrame.Angles(0, if age < 1.3 then (1.3 - age) * 5 else 0, 0) * CFrame.Angles(0, 0, wobble), {})
 end
 local function addPet(marker)
 	if marker:GetAttribute("EggId") then
@@ -1327,10 +1363,14 @@ function Scene.TurnWheel(index, count, seconds, done)
 		return
 	end
 	if not wheelParts then
-		wheelParts = { Parts = {}, Offsets = {} }
+		wheelParts = { Parts = {}, Offsets = {}, Lights = {}, Pointer = wheel:FindFirstChild("Pointer") }
+		wheelParts.Rest = wheelParts.Pointer and wheelParts.Pointer.CFrame
 		for _, each in wheel:GetChildren() do
 			if each.Name == "Slice" or each.Name == "Light" or each.Name == "Prize" then
 				table.insert(wheelParts.Parts, each)
+				if each.Name == "Light" then
+					table.insert(wheelParts.Lights, each)
+				end
 				table.insert(wheelParts.Offsets, middle.CFrame:ToObjectSpace(each.CFrame))
 			end
 		end
@@ -1361,15 +1401,39 @@ function Scene.TurnWheel(index, count, seconds, done)
 		if t >= 1.1 or Scene.Theme then
 			loop:Disconnect()
 			turn(goal)
+			for _, lamp in wheelParts.Lights do
+				lamp.Color = C(255, 255, 255)
+			end
+			if wheelParts.Pointer then
+				wheelParts.Pointer.CFrame = wheelParts.Rest
+			end
 			camera.CameraType = Enum.CameraType.Custom
 			if not Scene.Theme then
-				star((middle.CFrame * CFrame.new(0, 4, -1)).Position, 14, C(255, 226, 74))
+				local out = (middle.CFrame * CFrame.new(0, 4, -1.5)).Position
+				star(out, 16, C(255, 226, 74))
+				shakeBy(1)
+				for _, color in { C(255, 84, 120), C(72, 208, 62), C(64, 180, 255), C(255, 200, 48) } do
+					debris(out, color, 9, 20, 0.5)
+				end
 			end
 			done()
 			return
 		end
-		camera.CFrame = was:Lerp(view, math.min(1, t * 8))
-		local angle = from + (goal - from) * (1 - (1 - math.min(1, t)) ^ 4)
+		local near = math.clamp((t - 0.55) / 0.4, 0, 1) -- closer and closer to the pointer at the end
+		camera.CFrame = was:Lerp(view * CFrame.new(0, 2.6 * near, -7 * near), math.min(1, t * 8)) * jitter()
+		local angle
+		if t < 0.09 then -- first a little back
+			angle = from - 24 * math.sin(t / 0.09 * math.pi / 2)
+		else
+			angle = from - 24 + (goal - from + 24) * (1 - (1 - math.min(1, (t - 0.09) / 0.91)) ^ 4)
+		end
+		local step = math.floor((os.clock() - start) * 14)
+		for i, lamp in wheelParts.Lights do
+			lamp.Color = if t >= 1 then (if step % 2 == 0 then C(255, 255, 255) else C(255, 200, 40)) elseif (i + step) % 3 == 0 then C(255, 255, 255) else C(255, 120, 60)
+		end
+		if wheelParts.Pointer and t < 1 then -- every step bumps against it
+			wheelParts.Pointer.CFrame = wheelParts.Rest * CFrame.Angles(0, 0, (angle % 18 / 18 - 0.5) * 0.35)
+		end
 		turn(angle)
 		local now = math.floor(angle / 18)
 		if now ~= last then

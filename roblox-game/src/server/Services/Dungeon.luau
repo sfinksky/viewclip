@@ -81,6 +81,7 @@ local function spawnEnemy(run, def, wave, position)
 	root.CanTouch = false
 	-- clients build and animate the visible model from these attributes
 	root:SetAttribute("EnemyId", def.Id)
+	root:SetAttribute("Boss", def.Boss == true) -- clients show the entrance
 	root:SetAttribute("DisplayName", if run.Hard then def.Name .. " (Hard)" else def.Name)
 	root:SetAttribute("Health", health)
 	root:SetAttribute("MaxHealth", health)
@@ -89,7 +90,7 @@ local function spawnEnemy(run, def, wave, position)
 	root:SetAttribute("Height", def.Height * scale)
 	root:SetAttribute("Scale", scale)
 	root.Parent = run.Enemies
-	table.insert(run.Alive, { Def = def, Wave = wave, Root = root, Health = health, MaxHealth = health, Position = position, Ready = Dungeon.Clock + 1.2 + 0.25 * #run.Alive, Pattern = 0 })
+	table.insert(run.Alive, { Def = def, Wave = wave, Root = root, Health = health, MaxHealth = health, Position = position, Ready = Dungeon.Clock + (if def.Boss then 2.2 else 1.2) + 0.25 * #run.Alive, Pattern = 0 })
 end
 
 local function startWave(run, index)

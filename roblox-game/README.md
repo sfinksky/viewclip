@@ -18,20 +18,24 @@ Steuerung: WASD laufen, roten **ATTACK**-Knopf oder Maustaste gedrückt halten z
 - **Weltboss** Crystal Colossus hinter dem Startpunkt, für alle Level, bis 8 Spieler
 - **Schmied:** 80 Schwerter, 80 Stäbe, 80 Rüstungssets mit je 4 Teilen, Upgrades bis +5, Set-Bonus, Waffen-Meisterschaft bis +10 %
 - **Egg Shop:** 8 Eier, eins pro Seltenheit. In jedem Ei ist ein zufälliges Pet dieser Seltenheit, alle Chancen stehen im Laden unter **Chances**. Eier kosten nur Spielgold, kein Robux, und brauchen kein Level. Alle 5 Minuten neuer Vorrat, auf allen Servern gleich: Common immer, Uncommon 75 %, Rare 50 %, Epic 25 %, Legendary 10 %, Mythical 7 % (eigene Annahme), Secret 5 %, Eternal 2,5 % (`src/shared/Config/Stock.luau`)
-- **Nester:** Eier schlüpfen nur in Nestern auf der eigenen Farm (1 frei, 2 mit Gold). Beim Öffnen fliegt das Ei an Mond und Planeten vorbei ins All, dann läuft eine lange Reihe Pets vorbei und bleibt bei deinem stehen
+- **Nester:** Eier schlüpfen nur in Nestern auf der eigenen Farm (1 frei, 2 mit Gold). Ist ein Ei fertig, wackelt es, bis du es öffnest. Beim Öffnen geht im Nest ein Portal auf, saugt das Ei ein und wechselt die Farbe bis zur Seltenheit des Eis, dann läuft eine lange Reihe Pets vorbei und bleibt bei deinem stehen
 - **Bestenlisten:** drei Tafeln hinter dem Startplatz: meistes Gold pro Sekunde, längste Spielzeit, meiste Robux im Spiel. Für alle Server zusammen, alle 2 Minuten neu. Gezählt wird ab Version 12 (Spielzeit ab Version 10). Studio-Tests zählen nicht als Robux. Ohne Speichern zeigen sie nur die Spieler auf dem Server (`src/server/Services/Leaderboards.luau`)
 - **Lucky Wheel:** Glücksrad im Dorf, die 5 Preise stehen auf dem Rad, und es dreht sich selbst (kein Fenster), kostenlos, nach 1 Stunde Spielen, dann alle 3 Stunden. 1 % Chance auf den Goldenen Drachen für die Farm. **In Studio** ist es zum Testen schon nach 1 Minute bereit (`src/shared/Config/Wheel.luau`)
 - **Schneller Start:** Level 4 nach dem ersten Dungeon, Level 10 nach etwa 7
 - **Pets:** Farm bis 5 Plätze (mit Pässen bis 8), Gold kommt automatisch aufs Konto (auch offline), Begleiter, Größen (nur Aussehen), 10 Wetter-Mutationen durch Aufgaben, fremde Farmen ansehen
 - **Mehr:** 22 Quests, Titel, Gem- und Pet-Sammlung, Rangliste des Servers, 2 Ausrüstungs-Presets, Übungspuppe, Suche und Filter, Einstellungen, Tutorial wiederholbar, Tag und Nacht, Wetter
 
-- **Animationen:** fliegende Münzen und hochzählendes Gold, Ei wackelt im Nest, Konfetti, Level-Up, Treffer-Stern mit Würfeln, hüpfende Pets. Weniger davon: **More > Settings > Fewer effects**
+- **Große Animationen** (`src/client/Show.luau`, abschaltbar mit **Fewer effects**): Portal saugt dich ein und du fliegst durch einen Tunnel, Otto wirft dir das gekaufte Ei zu, Bruno schmiedet mit drei Schlägen, Hammer beim Upgrade, der Boss fällt vom Himmel (1,7 Sekunden), Kleeblatt-Regen bei Server Luck, das Glücksrad holt Schwung und blinkt
+- **Animationen:** fliegende Münzen und hochzählendes Gold, Konfetti, Level-Up, Treffer-Stern mit Würfeln, hüpfende Pets. Weniger davon: **More > Settings > Fewer effects**
 - **Dorf in den Bergen:** runde Häuser mit spitzen Dächern, hohe Berge mit Schnee, ein Wasserfall. Abends wird das Licht warm, aber nie richtig dunkel (Eier schlüpfen abends schneller)
 - **Wegweiser im Tutorial:** gelbe Pfeile am Boden, ein großer Pfeil und ein Lichtstrahl über dem Ziel, eine Hand zeigt auf den richtigen Knopf. Wenn Roblox auf Deutsch steht, sind die Tutorial-Texte deutsch
 - **Spaß im Dorf:** Pilze sind Jumppads, sie werfen dich hoch in die Luft, dann öffnet sich ein Regenbogen-Gleiter (Springen schließt ihn). Dazu Doppelsprung und Combo-Anzeige im Kampf
 - **Leute an den Ständen:** Opa Otto (Eier), Madam Luna (Edelsteine), Big Bruno (Schmied), alle bewegen sich
 - **Pfeil:** bleibt auch nach dem Tutorial und zeigt zum besten offenen Portal; der Knopf „Pfeil: AN“ schaltet ihn aus. Unten links steht die Version
 - **Menüs:** jeder Reiter hat ein Bild, oben steht ein kurzer Tipp, grüne Pfeile zeigen bessere Ausrüstung, **Wear my best gear** zieht alles Beste an, rote Punkte zeigen, wo etwas wartet
+
+## Werbung
+`werbung/LevelUp_Werbung.mp4`: 29 Sekunden im Hochformat (1080 x 1920) für YouTube Shorts. Die Bilder sind aus den echten Modellen und Animationen des Spiels berechnet, aber **keine Aufnahme aus Roblox**. Musik und Töne sind die eigenen aus `audio/`. Erst posten, wenn das Spiel online ist.
 
 ## Musik und Töne
 Alle Töne liegen in Studio unter **SoundService > LevelUpAudio** (anklicken, dann im Fenster Properties auf den Play-Knopf). Im Spiel: **More > Settings > Music / Sound**.
