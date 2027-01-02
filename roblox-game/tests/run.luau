@@ -261,7 +261,30 @@ section("new player, tutorial from start to end", function()
 	-- Robux products: nothing without a number, every receipt exactly once
 	local Store = server.require(server.game:GetService("ReplicatedStorage").Shared.Config.Store)
 	local market = server.game:GetService("MarketplaceService")
-	check("not for sale yet", not call(anna, "BuyProduct", "Restock") and not call(anna, "BuyProduct", "Luck2") and not call(anna, "TryPass", "FarmSlot2") and not call(anna, "BuyProduct", {}))
+	local real = {}
+	for _, key in { "Restock", "Luck2" } do
+		real[key] = Store.Product(key).Id
+		Store.Product(key).Id = 0
+	end
+	local slot = Store.List[8]
+	slot.Id, real.FarmSlot2 = 0, slot.Id
+	check("Id 0 is never for sale", not call(anna, "BuyProduct", "Restock") and not call(anna, "BuyProduct", "Luck2") and not call(anna, "TryPass", "FarmSlot2") and not call(anna, "BuyProduct", {}))
+	slot.Id = real.FarmSlot2
+	Store.Product("Restock").Id = real.Restock
+	check("a real pass can not be tried for free", not call(anna, "TryPass", "FarmSlot2"))
+	do
+		local owned = s.Profile.Entitlements
+		table.clear(H.asked)
+		check("pass: the button only opens the Roblox window", call(anna, "BuyPass", "Vip") and #H.asked == 1 and H.asked[1][2] == Store.List[2].Id and not owned.Vip)
+		for _, key in { "SwordEffects", "PetEffects", "FarmTheme", "Glow" } do
+			owned[key] = true
+		end
+		check("nobody pays twice", not call(anna, "BuyPass", "PremiumBundle") and not call(anna, "BuyPass", "SwordEffects") and call(anna, "BuyPass", "LegendaryBundle") and #H.asked == 2, #H.asked)
+		for _, key in { "SwordEffects", "PetEffects", "FarmTheme", "Glow" } do
+			owned[key] = nil
+		end
+		table.clear(H.asked)
+	end
 	check("luck is off", state(anna).Luck.Until == 0 and state(anna).Random == true)
 	local function receipt(id, productId)
 		return market.ProcessReceipt({ PlayerId = anna.UserId, ProductId = productId, PurchaseId = id }).Name
@@ -284,7 +307,7 @@ section("new player, tutorial from start to end", function()
 	local sign = hub.Leaderboards.Time.Words
 	check("leaderboard with names", sign.Row1.Who.Text == "User999" and sign.Row1.Value.Text == "277 h 46 min" and sign.Row2.Who.Text == "Anna", sign.Row1.Value.Text .. sign.Row2.Who.Text)
 	check("same step again: longer", state(anna).Luck.Factor == 2 and state(anna).Luck.Until - H.now > 1550)
-	Store.Product("Luck2").Id = 0
+	Store.Product("Luck2").Id = real.Luck2
 	H.now += 2000
 	do
 		local function royals()
@@ -345,7 +368,7 @@ section("cheating and wrong input", function()
 	end
 	for _, args in {
 		{ "SellGem", "gold", 1 }, { "SellGem", nil, nil }, { "Craft", "Gold", "common_jade" }, { "Craft", {}, {} }, { "Upgrade", "nope", 0 }, { "Equip", "g999" }, { "Equip", {} }, { "Unequip", "Weapon" },
-		{ "SpendPoint", "Gold" }, { "SpendPoint", "__index" }, { "ClaimEgg", "x" }, { "PlacePet", "x" }, { "RemovePet", nil }, { "BuyFarmSlot" }, { "EnterDungeon", {} }, { "LeaveDungeon" }, { "RetryDungeon" }, { "PartyJoin", 5 }, { "PartyStart" }, { "PartyReady", true }, { "PartyCreate", "Z" }, { "EnterWorld" }, { "PlaceEgg", 5 }, { "PlaceEgg", "x", "1" }, { "PlaceEgg", "x", 1e9 }, { "Spin" }, { "BuyEgg", "egg_puppy" }, { "BuyIncubator" }, { "SetCompanion", "x" }, { "SetSize", "p1", "Huge" }, { "Mutate", "p1", "Rainborn" }, { "SetWeatherGoal", "Sun" }, { "ClaimQuest", "clear_s" }, { "ClaimQuest", {} }, { "SetTitle", "VIP" }, { "SetTitle", {} }, { "SetSetting", "Gold", true }, { "SaveLoadout", 3 }, { "UseLoadout", 1 }, { "BuyPass", "Vip" }, { "Redeem", {} }, { "Redeem" }, { "SetEntitlements", "Vip" }, { "Hack" }, { 5 }, { "Attack", 9999 },
+		{ "SpendPoint", "Gold" }, { "SpendPoint", "__index" }, { "ClaimEgg", "x" }, { "PlacePet", "x" }, { "RemovePet", nil }, { "BuyFarmSlot" }, { "EnterDungeon", {} }, { "LeaveDungeon" }, { "RetryDungeon" }, { "PartyJoin", 5 }, { "PartyStart" }, { "PartyReady", true }, { "PartyCreate", "Z" }, { "EnterWorld" }, { "PlaceEgg", 5 }, { "PlaceEgg", "x", "1" }, { "PlaceEgg", "x", 1e9 }, { "Spin" }, { "BuyEgg", "egg_puppy" }, { "BuyIncubator" }, { "SetCompanion", "x" }, { "SetSize", "p1", "Huge" }, { "Mutate", "p1", "Rainborn" }, { "SetWeatherGoal", "Sun" }, { "ClaimQuest", "clear_s" }, { "ClaimQuest", {} }, { "SetTitle", "VIP" }, { "SetTitle", {} }, { "SetSetting", "Gold", true }, { "SaveLoadout", 3 }, { "UseLoadout", 1 }, { "BuyPass", "Gold" }, { "BuyPass", {} }, { "TryPass", "Vip" }, { "BuyProduct", "Vip" }, { "Redeem", {} }, { "Redeem" }, { "SetEntitlements", "Vip" }, { "Hack" }, { 5 }, { "Attack", 9999 },
 	} do
 		check("rejected " .. tostring(args[1]) .. " " .. tostring(args[2]), not call(anna, table.unpack(args)))
 	end
@@ -904,10 +927,17 @@ section("shop plan, weather, pets, quests, passes", function()
 	end
 	check("starter pack only once", again == 6 and F.FarmSlots(q) == 2)
 	local Store = server.require(RS.Shared.Config.Store)
-	check("shop is off: no invented ids", not Store.Any())
+	check("the shop is open", Store.Any())
+	local used = {}
 	for _, item in Store.List do
-		check("id not set " .. item.Key, item.Id == 0)
+		check("own number " .. item.Key, item.Id > 0 and not used[item.Id])
+		used[item.Id] = true
 	end
+	for _, item in Store.Products do
+		check("own number " .. item.Key, item.Id > 0 and not used[item.Id])
+		used[item.Id] = true
+	end
+	check("bundle inside a bundle", Store.Has(Store.Contents({ LegendaryBundle = true }), Store.List[14]) and not Store.Has(Store.Contents({ PremiumBundle = true }), Store.List[15]) and not Store.Has({}, Store.List[14]))
 	local all = Store.Contents({ LegendaryBundle = true })
 	check("bundle content", all.SwordEffects and all.FarmDecor and not all.DoubleMoney)
 	-- a profile from the first version keeps everything and gets the new fields

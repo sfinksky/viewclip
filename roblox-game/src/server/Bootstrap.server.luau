@@ -546,7 +546,13 @@ local Actions = {
 	BuyPass = function(session, key)
 		if Dungeon.IsFighting(session) then
 			return false, E.InRun
-		elseif not Passes.Prompt(session.Player, key) then
+		end
+		for _, item in Store.List do -- nobody pays for something that is already there
+			if item.Key == key and Store.Has(session.Profile.Entitlements, item) then
+				return false, E.Invalid
+			end
+		end
+		if not Passes.Prompt(session.Player, key) then
 			return false, E.NotAvailable
 		end
 		return true

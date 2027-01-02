@@ -227,7 +227,7 @@ function Extra.StoreView()
 	table.insert(cards, { Header = "GAME PASSES - FOREVER" })
 	local row = {}
 	for i, item in Store.List do
-		local have = owned[item.Key]
+		local have = Store.Has(owned, item)
 		table.insert(row, { Tag = if have then "OWNED" elseif item.Key == "StarterPack" then "STARTER" elseif item.Key == "DoubleMoney" then "x2" else nil, TagColor = if have then C(60, 190, 100) else nil, Picture = item.Key, Colors = TINT[item.Key], Title = item.Name, Sub = item.Text, Button = if have then "Owned" else price(item), Enabled = buyable(item) and not have, Run = function()
 			if have then
 				return

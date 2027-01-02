@@ -60,8 +60,8 @@ Wer die genauen Blender-Meshes will: in Studio **File > Import** (https://create
 Menüs, Hub, Läden und Mine sind im bunten Cartoon-Stil: dicke Umrisse, glänzende Knöpfe, 3D-Bilder, große drehende Zeichen auf den Dächern.
 Hub, Arenen und der Weltboss sind direkt aus Blöcken gebaut. Der Weltboss ist ein eigener Entwurf, weil der Plan kein Aussehen festlegt.
 
-## Robux-Shop: noch nichts zu kaufen
-In `src/shared/Config/Store.luau` stehen 15 Pässe und 6 Produkte. Nur das Royal Egg hat schon eine echte Nummer, alle anderen haben `Id = 0` und können nicht gekauft werden. **In Studio** gibt es grüne **Test**-Knöpfe: kostenlos, ohne Robux, nur zum Ausprobieren. Zum Einschalten selbst anlegen und die echte Nummer und denselben Preis eintragen:
+## Robux-Shop
+In `src/shared/Config/Store.luau` stehen 15 Pässe und 6 Produkte. Seit Version 21 haben alle eine echte Nummer von Roblox (Spiel 10799238815) und kosten im echten Spiel echte Robux. Eine Sache mit `Id = 0` kann niemand kaufen. **In Studio** öffnet sich das Kauf-Fenster von Roblox nur als Test, ohne echte Robux. Was jemand schon hat (auch durch ein größeres Bundle), kann er nicht noch einmal kaufen. Wer einen Preis ändert, muss ihn bei Roblox und hier ändern:
 - **Pässe** (für immer): https://create.roblox.com/docs/production/monetization/passes
 - **Produkte** (immer wieder kaufbar): https://create.roblox.com/docs/production/monetization/developer-products
 - **New Eggs, 9 Robux:** jedes ausverkaufte Ei bekommt noch einmal seine Chance, nur für diesen Spieler und bis zum nächsten Vorrat. Es kann auch nichts dazukommen. Eier, die schon da sind, bleiben.

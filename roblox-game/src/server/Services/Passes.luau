@@ -1,6 +1,5 @@
 --!nonstrict
 -- Optional game passes. Only Roblox decides who owns a pass; the client can never claim one.
--- While every Id in Config.Store is 0 this service does nothing at all.
 local MarketplaceService = game:GetService("MarketplaceService")
 local PolicyService = game:GetService("PolicyService")
 local Players = game:GetService("Players")

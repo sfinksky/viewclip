@@ -86,6 +86,9 @@ prop("GuiBase2d", "TestSize", roblox.Vector2.new(1100, 620))
 prop("Attachment", "WorldPosition", roblox.Vector3.new())
 local method = roblox.implementMethod
 H.asked = {} -- purchase windows that were opened
+method("MarketplaceService", "PromptGamePassPurchase", function(_, player, id)
+	table.insert(H.asked, { player, id })
+end)
 method("MarketplaceService", "PromptProductPurchase", function(_, player, id)
 	table.insert(H.asked, { player, id })
 end)
