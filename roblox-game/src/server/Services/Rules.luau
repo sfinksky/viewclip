@@ -9,7 +9,8 @@ local Pets = require(Shared.Config.Pets)
 local Dungeons = require(Shared.Config.Dungeons)
 local Text = require(Shared.Config.Text)
 local Weather = require(Shared.Config.Weather)
-local Stock = require(Shared.Config.Stock)
+local Eggs = require(Shared.Config.Eggs)
+local Wheel = require(Shared.Config.Wheel)
 local Quests = require(Shared.Config.Quests)
 local Formulas = require(Shared.Util.Formulas)
 
@@ -26,11 +27,13 @@ function Rules.NewProfile(now: number): Profile
 		Gear = { g1 = { Kind = "Sword", Gem = "wooden", Plus = 0 } },
 		Equipped = { Weapon = "g1" }, -- slot -> gear key
 		Pets = {}, -- key -> { Pet, Size?, Mutation?, Unlocked? }
-		Eggs = {}, -- key -> { Egg, Start? } (Start = incubating since)
+		Eggs = {}, -- key -> { Egg = rarity, Nest?, Start? } (in a nest of the farm since Start)
 		NextKey = 2,
 		Farm = { Slots = Balance.StartFarmSlots, Placed = {}, LastAccrual = now, Pending = 0 },
 		Incubators = Balance.StartIncubators,
-		Reserved = {}, -- eggId -> time from which it can be bought
+		Spin = { Played = 0 }, -- Lucky Wheel: seconds played, Last = time of the last spin
+		Boost = { Farm = 0, Speed = 0 }, -- until when
+		Decor = {}, -- things won for the farm
 		Index = { Gems = {}, Pets = {}, Mutations = {}, Sizes = {} },
 		Mastery = {}, -- gemId (weapon family) -> points
 		Counters = {}, -- lifetime numbers for quests
@@ -67,6 +70,12 @@ function Rules.Normalize(saved: Profile, now: number): Profile
 	end
 	if saved.Equipped.Companion and not saved.Pets[saved.Equipped.Companion] then
 		saved.Equipped.Companion = nil
+	end
+	saved.Reserved = nil
+	for _, egg in saved.Eggs do -- eggs used to belong to one pet and had no nest
+		local pet = Pets.ByEgg[egg.Egg]
+		egg.Egg = if pet then pet.Rarity else egg.Egg
+		egg.Start = if egg.Nest then egg.Start else nil
 	end
 	return saved
 end
@@ -127,7 +136,8 @@ end
 function Rules.Accrue(p: Profile, now: number)
 	local farm = p.Farm
 	if now > farm.LastAccrual then
-		farm.Pending += Rules.GoldPerSecond(p) * (now - farm.LastAccrual)
+		local boosted = math.max(0, math.min(now, p.Boost.Farm) - farm.LastAccrual) -- Lucky Wheel
+		farm.Pending += Rules.GoldPerSecond(p) * (now - farm.LastAccrual + boosted * (Wheel.FarmFactor - 1))
 		farm.LastAccrual = now
 	end
 end
@@ -361,66 +371,24 @@ function Rules.UseLoadout(p: Profile, slot: unknown): (boolean, string?)
 end
 
 -------------------------------------------------------------- eggs and pets
-local function fillIncubators(p: Profile, now: number)
-	local busy, waiting = 0, {}
-	for key, egg in p.Eggs do
-		if egg.Start then
-			busy += 1
-		else
-			table.insert(waiting, key)
-		end
-	end
-	table.sort(waiting, function(a, b)
-		local x, y = tonumber(string.sub(a, 2)) or 0, tonumber(string.sub(b, 2)) or 0
-		return x < y
-	end)
-	for _, key in waiting do
-		if busy >= Formulas.Incubators(p) then
-			break
-		end
-		p.Eggs[key].Start = now
-		busy += 1
-	end
-end
-function Rules.BuyEgg(p: Profile, eggId: unknown, now: number): (boolean, string?)
-	local pet = if type(eggId) == "string" then Pets.ByEgg[eggId] else nil
-	if not pet then
+function Rules.BuyEgg(p: Profile, eggId: unknown): (boolean, string?)
+	local egg = if type(eggId) == "string" then Eggs.ById[eggId] else nil
+	if not egg then
 		return false, E.Invalid
-	end
-	local reserved = p.Reserved[pet.EggId]
-	if not Stock.Has(pet.EggId, now) and not (reserved and now >= reserved) then
-		return false, E.NotForSale
-	elseif p.Level < Balance.EggLevel[pet.Rarity] then
+	elseif p.Level < Balance.EggLevel[egg.Id] then
 		return false, E.EggLevel
-	elseif p.Gold < pet.Price then
+	elseif p.Gold < egg.Price then
 		return false, E.Gold
 	elseif count(p.Eggs) >= Balance.MaxEggs then
 		return false, E.BagFull
 	end
-	p.Gold -= pet.Price
-	p.Reserved[pet.EggId] = nil
-	p.Eggs[newKey(p, "e")] = { Egg = pet.EggId }
-	fillIncubators(p, now)
+	p.Gold -= egg.Price
+	p.Eggs[newKey(p, "e")] = { Egg = egg.Id }
 	Rules.Tutorial(p, "BuyEgg")
-	return true, `Bought {pet.Name} Egg`
+	return true, `{egg.Name} bought! Put it in a nest on your farm.`
 end
--- Free: the egg can be bought from its next turn in the shop on, for as long as you like.
-function Rules.ReserveEgg(p: Profile, eggId: unknown, now: number): (boolean, string?)
-	local pet = if type(eggId) == "string" then Pets.ByEgg[eggId] else nil
-	if not pet then
-		return false, E.Invalid
-	elseif p.Reserved[pet.EggId] then
-		p.Reserved[pet.EggId] = nil
-		return true, "Reservation removed"
-	elseif p.Level < Balance.EggLevel[pet.Rarity] then
-		return false, E.EggLevel
-	elseif count(p.Reserved) >= Balance.MaxReserved then
-		return false, E.Reserved
-	end
-	p.Reserved[pet.EggId] = Stock.NextTime(pet.EggId, now)
-	return true, `{pet.Name} Egg is reserved for you`
-end
-function Rules.BuyIncubator(p: Profile, now: number): (boolean, string?)
+-- "Incubators" in the profile is the number of nests
+function Rules.BuyIncubator(p: Profile): (boolean, string?)
 	local price = Balance.IncubatorPrice[p.Incubators + 1]
 	if not price then
 		return false, E.Invalid
@@ -429,28 +397,95 @@ function Rules.BuyIncubator(p: Profile, now: number): (boolean, string?)
 	end
 	p.Gold -= price
 	p.Incubators += 1
-	fillIncubators(p, now)
-	return true, "New incubator unlocked!"
+	return true, "New nest unlocked!"
 end
-Rules.FillIncubators = fillIncubators
-function Rules.ClaimEgg(p: Profile, key: unknown, now: number): (boolean, string?)
+function Rules.PlaceEgg(p: Profile, key: unknown, nest: unknown, now: number): (boolean, string?)
 	local egg = if type(key) == "string" then p.Eggs[key] else nil
-	local pet = egg and Pets.ByEgg[egg.Egg]
-	if not egg or not pet then
+	if not egg or egg.Nest then
 		return false, E.NotOwned
-	elseif not egg.Start or Formulas.HatchProgress(egg.Start, now) < Balance.HatchSeconds[pet.Rarity] then
-		return false, E.NotHatched
-	elseif count(p.Pets) >= Balance.MaxPets then
-		return false, E.BagFull
+	elseif type(nest) ~= "number" or nest % 1 ~= 0 or nest < 1 then
+		return false, E.Invalid
+	elseif nest > Formulas.Incubators(p) then
+		return false, E.NestLocked
 	end
+	for _, other in p.Eggs do
+		if other.Nest == nest then
+			return false, E.NestFull
+		end
+	end
+	egg.Nest, egg.Start = nest, now
+	Rules.Tutorial(p, "PlaceEgg")
+	return true, nil
+end
+-- third value: the pet that came out, so that the client can show it
+function Rules.ClaimEgg(p: Profile, key: unknown, now: number, random: () -> number): (boolean, string?, string?)
+	local egg = if type(key) == "string" then p.Eggs[key] else nil
+	if not egg or not Eggs.ById[egg.Egg] then
+		return false, E.NotOwned, nil
+	elseif not egg.Start or Formulas.HatchProgress(egg.Start, now) < Balance.HatchSeconds[egg.Egg] then
+		return false, E.NotHatched, nil
+	elseif count(p.Pets) >= Balance.MaxPets then
+		return false, E.BagFull, nil
+	end
+	local pet = Eggs.Roll(egg.Egg, random)
 	p.Eggs[key :: string] = nil
 	p.Pets[newKey(p, "p")] = { Pet = pet.Id }
 	p.Index.Pets[pet.Id] = true
 	Rules.Count(p, "Hatched")
-	fillIncubators(p, now)
 	Rules.Tutorial(p, "ClaimPet")
-	return true, `{pet.Name} hatched!`
+	return true, nil, pet.Id
 end
+
+-------------------------------------------------------------- Lucky Wheel
+export type SpinResult = { Index: number, Text: string, Gems: { string }? }
+function Rules.Spin(p: Profile, now: number, random: () -> number, quick: boolean?): (boolean, string?, SpinResult?)
+	if Formulas.SpinWait(p, now, quick) > 0 then
+		return false, E.SpinWait, nil
+	end
+	local index, at = #Wheel.List, random() * 100
+	for i, prize in Wheel.List do
+		at -= prize.Chance
+		if at < 0 then
+			index = i
+			break
+		end
+	end
+	Rules.Accrue(p, now) -- old rate until now
+	p.Spin.Last = now
+	local key, text, gems = Wheel.List[index].Key, Wheel.List[index].Text, nil :: { string }?
+	local boost = now + Wheel.TurnSeconds + Wheel.BoostSeconds
+	if key == "Gems" then
+		local best = Dungeons.List[1]
+		for _, dungeon in Dungeons.List do
+			best = if p.Level >= dungeon.MinLevel then dungeon else best
+		end
+		local names = {}
+		gems = {}
+		for _ = 1, Wheel.Gems do
+			local id = Rules.RollGem(best, random, Formulas.Luck(p))
+			Rules.AddGem(p, id, 1)
+			table.insert(gems :: { string }, id)
+			table.insert(names, Gems.ById[id].Name)
+		end
+		text = table.concat(names, ", ")
+	elseif key == "Farm" then
+		p.Boost.Farm = boost
+	elseif key == "Speed" then
+		p.Boost.Speed = boost
+	else
+		local gold = Wheel.GoldPerLevel * p.Level
+		if key == "Statue" and not p.Decor.GoldenDragon then
+			p.Decor.GoldenDragon = true
+			return true, nil, { Index = index, Text = text }
+		elseif key == "Statue" then
+			gold = Wheel.GoldAgain * p.Level
+		end
+		p.Gold += gold
+		text = `+{Formulas.Comma(gold)} gold`
+	end
+	return true, nil, { Index = index, Text = text, Gems = gems }
+end
+
 function Rules.PlacePet(p: Profile, key: unknown, now: number): (boolean, string?)
 	if type(key) ~= "string" or not p.Pets[key] or table.find(p.Farm.Placed, key) then
 		return false, E.NotOwned
@@ -597,7 +632,6 @@ function Rules.SetEntitlements(p: Profile, owned: { [string]: boolean }, now: nu
 			p.Gear[newKey(p, "g")] = { Kind = kind, Gem = "common_jade", Plus = 0 }
 		end
 	end
-	fillIncubators(p, now)
 	return different
 end
 

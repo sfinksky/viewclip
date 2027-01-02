@@ -49,6 +49,10 @@ local function floating(text, color, big)
 end
 -- call with every new amount; small = the steady income of the farm
 function Juice.Gold(amount, small)
+	if Juice.Hold then -- the wheel is still turning: do not give away the prize
+		Juice.Late = amount
+		return
+	end
 	local before = goal
 	goal = amount
 	if not shown then
@@ -140,7 +144,7 @@ function Juice.Banner(text, sub, color)
 end
 
 -------------------------------------------------------------- something new: hatched pet or crafted gear. A tap skips it.
-function Juice.Reveal(words, name, rarity, id, slot, egg)
+function Juice.Reveal(words, name, rarity, id, slot)
 	local old = root:FindFirstChild("Reveal")
 	if old then
 		old:Destroy()
@@ -174,17 +178,161 @@ function Juice.Reveal(words, name, rarity, id, slot, egg)
 		Juice.Confetti(0.5, 0.45, 34)
 		task.delay(2.2, cover.Destroy, cover)
 	end
-	local shell = if egg and not calm() then Icon.Single(egg, nil, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = O(220, 220), Rotation = -9, ZIndex = 55 }) else nil
-	if shell then -- the egg shakes, then it opens
-		shell.Parent = middle
-		tween(shell, 0.09, { Rotation = 9 }, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, 0, 11, true)
-		tween(shell, 0.3, { Size = O(290, 290) }, Enum.EasingStyle.Back, nil, 0.7)
-		task.delay(1, function()
-			shell:Destroy()
-			show()
-		end)
-	else
-		show()
+	show()
+end
+
+-------------------------------------------------------------- opening an egg: a long row of pets runs by and stops at yours
+local TILE, GAP = 132, 8
+local function cover(name)
+	local old = root:FindFirstChild(name)
+	if old then
+		old:Destroy()
 	end
+	return Ui.New("TextButton", { Name = name, Parent = root, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C(20, 14, 46), BackgroundTransparency = 0.35, Text = "", AutoButtonColor = false, ZIndex = 52 })
+end
+-- egg: from Config.Eggs, petId: what the server has already decided
+function Juice.Reel(egg, petId)
+	local pool, won = {}, nil
+	for _, entry in egg.Pool do
+		table.insert(pool, math.random(1, #pool + 1), entry.Pet)
+		won = if entry.Pet.Id == petId then entry.Pet else won
+	end
+	if not won then
+		return
+	end
+	local function finish()
+		Scene.Sound("Hatch")
+		Juice.Reveal("IT HATCHED!", won.Name, won.Rarity, won.Id)
+	end
+	if calm() then
+		finish()
+		return
+	end
+	local color = if egg.Id == "Secret" then C(255, 255, 255) else Balance.RarityColor[egg.Id]
+	local back = cover("Reel")
+	Ui.Text({ Parent = back, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, -136), Size = O(600, 60), Text = egg.Name, TextSize = 46, TextColor3 = color, Outline = true, ZIndex = 54 })
+	Ui.Text({ Parent = back, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 116), Size = O(600, 30), Text = "Tap to skip", TextSize = 20, Outline = true, ZIndex = 54 })
+	local case = Ui.Frame({ Name = "Case", Parent = back, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = O(700, 172), BackgroundColor3 = C(64, 48, 120), ClipsDescendants = true, ZIndex = 53 }, { Ui.Corner(16), Ui.Stroke(Ui.Line, 5) })
+	local pointer = nil -- a red mark above and below the winner
+	for _, side in { -1, 1 } do
+		pointer = Ui.Frame({ Name = "Pointer", Parent = back, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, side * 88), Size = O(30, 30), Rotation = 45, BackgroundColor3 = C(255, 62, 74), ZIndex = 57 }, { Ui.Corner(5), Ui.Stroke(Ui.Line, 3) })
+	end
+	-- only a few tiles exist; they come back on the right side when they leave on the left
+	local count = #pool
+	while count < 7 do
+		count += #pool
+	end
+	local step, tiles, target = TILE + GAP, {}, 1
+	for i = 1, count do
+		local pet = pool[(i - 1) % #pool + 1]
+		local tile = Ui.Frame({ Name = "Tile", Parent = case, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, (i - 1) * step, 0.5, 0), Size = O(TILE, 150), BackgroundColor3 = C(255, 255, 255):Lerp(color, 0.35), ZIndex = 54 }, { Ui.Corner(14), Ui.Stroke(Ui.Line, 3) })
+		local picture = Icon.Single(pet.Id, nil, { Position = O(10, 4), Size = O(TILE - 20, 110), ZIndex = 55 })
+		if picture then
+			picture.Parent = tile
+		end
+		Ui.Text({ Parent = tile, Position = UDim2.new(0, 2, 1, -36), Size = UDim2.new(1, -4, 0, 32), Text = pet.Name, TextSize = 16, Outline = true, ZIndex = 56 })
+		tiles[i] = tile
+		target = if pet == won then i else target
+	end
+	local all = count * step
+	local rounds = math.ceil(38 / count)
+	local way = rounds * all + (target - 1) * step + (math.random() - 0.5) * TILE * 0.6
+	local start, last, done, loop = os.clock(), 0, false, nil
+	local function stop()
+		if not done then
+			done = true
+			loop:Disconnect()
+			back:Destroy()
+			finish()
+		end
+	end
+	loop = RunService.RenderStepped:Connect(function()
+		if back.Parent == nil then
+			loop:Disconnect()
+			return
+		end
+		local t = (os.clock() - start) / 6.5
+		if t >= 1.12 then -- a short moment to look at the winner
+			stop()
+			return
+		end
+		local at = way * (1 - (1 - math.min(1, t)) ^ 4)
+		for i, tile in tiles do
+			local x = ((i - 1) * step - at + all / 2) % all - all / 2
+			tile.Position = UDim2.new(0.5, x, 0.5, 0)
+		end
+		local now = math.floor(at / step + 0.5)
+		if now ~= last then
+			last = now
+			Scene.Sound("Click")
+			Juice.Bump(pointer, 1.12)
+		end
+	end)
+	back.Activated:Connect(stop)
+end
+
+-------------------------------------------------------------- the Lucky Wheel
+local R = 190
+function Juice.Wheel(list, index, text, turnSeconds)
+	local prize = list[index]
+	local function finish()
+		Juice.Hold = nil
+		if Juice.Late then
+			Juice.Gold(Juice.Late)
+			Juice.Late = nil
+		end
+		Scene.Sound(if prize.Chance <= 1 then "Victory" else "Hatch")
+		Juice.Banner(if prize.Chance <= 1 then "WOW! 1%!!!" else prize.Name .. "!", text, C(255, 226, 74))
+		if prize.Chance <= 1 then
+			for i = 1, 3 do
+				Juice.Confetti(0.25 * i, 0.4, 40)
+			end
+		end
+	end
+	if calm() then
+		finish()
+		return
+	end
+	local back = cover("WheelShow")
+	local box = Ui.New("Frame", { Parent = back, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.52), Size = O(R * 2, R * 2), BackgroundTransparency = 1, ZIndex = 53 })
+	Ui.Frame({ Parent = box, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = O(R * 2 + 30, R * 2 + 30), BackgroundColor3 = C(255, 198, 50), ZIndex = 53 }, { Ui.New("UICorner", { CornerRadius = UDim.new(1, 0) }), Ui.Stroke(Ui.Line, 5) })
+	local wheel = Ui.New("Frame", { Name = "Turning", Parent = box, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = O(R * 2, R * 2), BackgroundTransparency = 1, ZIndex = 54 })
+	local part, strips = 360 / #list, 16
+	local function spoke(angle, far)
+		local a = math.rad(angle)
+		return UDim2.new(0.5, math.sin(a) * far, 0.5, -math.cos(a) * far)
+	end
+	for i, each in list do
+		for k = 0, strips - 1 do -- every colour is a fan of thin strips
+			local angle = (i - 1) * part + (k + 0.5) * part / strips
+			Ui.Frame({ Parent = wheel, AnchorPoint = Vector2.new(0.5, 0.5), Position = spoke(angle, R / 2), Size = O(math.ceil(2 * math.pi * R / #list / strips) + 2, R), Rotation = angle, BackgroundColor3 = each.Color, ZIndex = 54 })
+		end
+	end
+	for i, each in list do
+		local angle = (i - 0.5) * part
+		Ui.Text({ Parent = wheel, AnchorPoint = Vector2.new(0.5, 0.5), Position = spoke(angle, R * 0.74), Size = O(120, 56), Rotation = angle, Text = each.Sign, TextSize = 46, ZIndex = 56 })
+		Ui.Text({ Parent = wheel, AnchorPoint = Vector2.new(0.5, 0.5), Position = spoke(angle, R * 0.48), Size = O(130, 30), Rotation = angle, Text = each.Name, TextSize = 19, Outline = true, ZIndex = 56 })
+	end
+	Ui.Frame({ Parent = box, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = O(92, 92), BackgroundColor3 = C(255, 198, 50), ZIndex = 57 }, { Ui.New("UICorner", { CornerRadius = UDim.new(1, 0) }), Ui.Stroke(Ui.Line, 4), Ui.Shine() })
+	local pointer = Ui.Frame({ Parent = box, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0, -10), Size = O(34, 34), Rotation = 45, BackgroundColor3 = C(255, 62, 74), ZIndex = 58 }, { Ui.Corner(6), Ui.Stroke(Ui.Line, 4) })
+	local goal = 360 * 6 - (index - 0.5) * part + (math.random() - 0.5) * part * 0.7
+	local start, last, loop = os.clock(), 0, nil
+	loop = RunService.RenderStepped:Connect(function()
+		local t = (os.clock() - start) / (turnSeconds - 0.7)
+		if back.Parent == nil or t >= 1.1 then
+			loop:Disconnect()
+			back:Destroy()
+			finish()
+			return
+		end
+		local angle = goal * (1 - (1 - math.min(1, t)) ^ 4)
+		wheel.Rotation = angle
+		local now = math.floor(angle / 18)
+		if now ~= last then
+			last = now
+			Scene.Sound("Click")
+			Juice.Bump(pointer, 1.2)
+		end
+	end)
 end
 return Juice

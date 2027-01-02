@@ -9,7 +9,8 @@ local Gems = require(Shared.Config.Gems)
 local Pets = require(Shared.Config.Pets)
 local Dungeons = require(Shared.Config.Dungeons)
 local Weather = require(Shared.Config.Weather)
-local Stock = require(Shared.Config.Stock)
+local Eggs = require(Shared.Config.Eggs)
+local Wheel = require(Shared.Config.Wheel)
 local Quests = require(Shared.Config.Quests)
 local Store = require(Shared.Config.Store)
 local Formulas = require(Shared.Util.Formulas)
@@ -232,50 +233,96 @@ function Extra.Init(ctx)
 	end
 
 	-------------------------------------------------- egg shop
+	local function percent(chance)
+		return string.format("%.1f%%", chance * 100)
+	end
 	function Menus.EggShop()
-		Ui.Show("Egg Shop", { "Today", "All eggs" }, function(tab)
-			local p, now, rows = getState().Profile, serverTime(), {}
-			local function add(pet)
-				local inShop, reserved = Stock.Has(pet.EggId, now), p.Reserved[pet.EggId]
-				local canBuy = inShop or (reserved and now >= reserved)
-				local level = Balance.EggLevel[pet.Rarity]
-				local when = if canBuy then (if reserved then "reserved for you" else "in the shop now") else `back in {clock((Stock.NextTime(pet.EggId, now) or now) - now)}`
-				local buttons = {}
-				if p.Level < level then
-					table.insert(buttons, { Text = `Level {level}`, Width = 120, Enabled = false, Run = function()
-						Ui.Toast(`You need level {level} for {pet.Rarity} eggs.`, true)
-					end })
-				else
-					if not canBuy or reserved then
-						table.insert(buttons, { Text = if reserved then "Undo" else "Reserve", Color = Ui.Blue, Width = 84, Run = function()
-							request("ReserveEgg", pet.EggId)
-						end })
-					end
-					if canBuy then
-						table.insert(buttons, { Text = `{comma(pet.Price)} gold`, Width = 120, Enabled = p.Gold >= pet.Price, Run = function()
-							Ui.Confirm(`Buy a {pet.Name} Egg for {comma(pet.Price)} gold?\nIt always hatches {pet.Name} ({pet.Rarity}).`, "Buy", function()
-								request("BuyEgg", pet.EggId)
-							end)
-						end })
+		Ui.Show("Egg Shop", { "Eggs", "Chances" }, function(tab)
+			local p, rows = getState().Profile, {}
+			if tab == "Chances" then
+				for _, egg in Eggs.List do
+					for _, entry in egg.Pool do
+						table.insert(rows, rarityRow({ Color = entry.Pet.Color, Icon = entry.Pet.Id, Title = `{entry.Pet.Name}  -  {percent(entry.Chance)}`, Sub = `{entry.Pet.GoldPerSecond} gold/s` }, egg.Id))
 					end
 				end
-				table.insert(rows, rarityRow({ Color = pet.Color, Icon = pet.EggId, Title = pet.Name .. " Egg", Sub = `{pet.GoldPerSecond} gold/s  |  {clock(Balance.HatchSeconds[pet.Rarity])}{if tab == "All eggs" or reserved then `  |  {comma(pet.Price)} gold, {when}` else ""}`, Buttons = buttons }, pet.Rarity))
+				return { Head = "Which pet can be in which egg? The chances never change.", Rows = rows, Filter = true }
 			end
-			if tab == "Today" then
-				for egg in p.Reserved do
-					if not Stock.Has(egg, now) then
-						add(Pets.ByEgg[egg])
+			for _, egg in Eggs.List do
+				local level = Balance.EggLevel[egg.Id]
+				local names = {}
+				for i = 1, 3 do
+					table.insert(names, if egg.Pool[i] then egg.Pool[i].Pet.Name else nil)
+				end
+				table.insert(rows, rarityRow({ Color = Ui.Gold, Icon = egg.Model, Title = egg.Name, Sub = `{table.concat(names, ", ")}{if #egg.Pool > 3 then " ..." else ""}  |  {clock(Balance.HatchSeconds[egg.Id])}`, Buttons = { if p.Level < level then { Text = `Level {level}`, Width = 130, Enabled = false, Run = function()
+					Ui.Toast(`You need level {level} for this egg.`, true)
+				end } else { Text = `{comma(egg.Price)} gold`, Width = 130, Enabled = p.Gold >= egg.Price, Run = function()
+					Ui.Confirm(`Buy a {egg.Name} for {comma(egg.Price)} gold?\nYou get 1 of {#egg.Pool} {egg.Id} pets. See "Chances" for all of them.`, "Buy", function()
+						request("BuyEgg", egg.Id)
+					end)
+				end } } }, egg.Id))
+			end
+			return { Head = "Buy an egg and put it in a nest on your farm. Who is inside?", Rows = rows }
+		end)
+	end
+
+	-------------------------------------------------- a nest on your own farm
+	function Menus.Nest(nest)
+		Ui.Show("Egg Nest", { "Nest" }, function()
+			local p, rows = getState().Profile, {}
+			if nest > Formulas.Incubators(p) then
+				local price = Balance.IncubatorPrice[p.Incubators + 1]
+				if price then
+					table.insert(rows, { Color = Ui.Gold, Title = "This nest is locked", Sub = `{comma(price)} gold - hatch more eggs at the same time`, Buttons = { { Text = "Unlock", Enabled = p.Gold >= price, Run = function()
+						Ui.Confirm(`Unlock one more nest for {comma(price)} gold?`, "Unlock", function()
+							request("BuyIncubator")
+						end)
+					end } } })
+				end
+				return { Head = "More nests = more eggs at the same time!", Rows = rows, Empty = "This nest comes later." }
+			end
+			for key, placed in p.Eggs do
+				local egg = Eggs.ById[placed.Egg]
+				if placed.Nest == nest and egg then
+					local left = Balance.HatchSeconds[egg.Id] - Formulas.HatchProgress(placed.Start, serverTime())
+					table.insert(rows, rarityRow({ Color = Ui.Gold, Icon = egg.Model, Title = egg.Name, Sub = if left <= 0 then "Ready!" else `{clock(math.ceil(left))} left (evenings count x{Balance.NightHatchFactor})`, Buttons = { { Text = "Open!", Main = true, Width = 120, Enabled = left <= 0, Run = function()
+						request("ClaimEgg", key)
+					end } } }, egg.Id))
+					for _, entry in egg.Pool do
+						table.insert(rows, rarityRow({ Color = entry.Pet.Color, Icon = entry.Pet.Id, Title = `{entry.Pet.Name}  -  {percent(entry.Chance)}`, Sub = `{entry.Pet.GoldPerSecond} gold/s` }, egg.Id))
 					end
+					return { Head = if left <= 0 then "Press OPEN and see which pet comes out!" else "One of these pets is inside:", Rows = rows }
 				end
-				for _, egg in Stock.Offers(math.floor(now / Stock.Window)) do
-					add(Pets.ByEgg[egg])
+			end
+			local amount = {}
+			for key, placed in p.Eggs do
+				if not placed.Nest then
+					amount[placed.Egg] = amount[placed.Egg] or { Key = key, Count = 0 }
+					amount[placed.Egg].Count += 1
 				end
-				return { Head = `Buy an egg, hatch it, get the pet! New eggs in {clock(Stock.Changes(now))}`, Rows = rows }
 			end
-			for _, pet in Pets.List do
-				add(pet)
+			for _, egg in Eggs.List do
+				local have = amount[egg.Id]
+				if have then
+					table.insert(rows, rarityRow({ Color = Ui.Gold, Icon = egg.Model, Title = `{have.Count}x {egg.Name}`, Sub = `Takes {clock(Balance.HatchSeconds[egg.Id])}`, Buttons = { { Text = "Place", Main = true, Width = 120, Run = function()
+						request("PlaceEgg", have.Key, nest)
+					end } } }, egg.Id))
+				end
 			end
-			return { Head = "Like an egg? Tap Reserve and it waits for you - free.", Rows = rows, Filter = true }
+			return { Head = "Put an egg in this nest!", Rows = rows, Empty = "You have no egg. Buy one in the Egg Shop!" }
+		end)
+	end
+
+	-------------------------------------------------- Lucky Wheel
+	function Menus.Wheel()
+		Ui.Show("Lucky Wheel", { "Wheel" }, function()
+			local wait = Extra.SpinWait()
+			local rows = { { Color = Ui.Gold, Title = if wait <= 0 then "Your free spin is ready!" else `Next free spin in {clock(math.ceil(wait))}`, Sub = if getState().Profile.Spin.Last then "One spin every 3 hours, also while you are away" else "The first spin comes after 1 hour of playing", Buttons = { { Text = "SPIN!", Main = true, Width = 130, Enabled = wait <= 0, Run = function()
+				request("Spin")
+			end } } } }
+			for _, prize in Wheel.List do
+				table.insert(rows, { Color = prize.Color, Title = `{prize.Sign} {prize.Name}  -  {prize.Chance}%`, Sub = prize.Text })
+			end
+			return { Head = "Always free. You can win one of these five things:", Rows = rows }
 		end)
 	end
 

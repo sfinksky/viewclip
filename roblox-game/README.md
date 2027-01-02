@@ -17,11 +17,14 @@ Steuerung: WASD laufen, roten **ATTACK**-Knopf oder Maustaste gedrückt halten z
 - **Gruppen** mit bis zu 3 Spielern; jeder bekommt eigene Edelsteine. +10 % XP mit einem Roblox-Freund
 - **Weltboss** Crystal Colossus hinter dem Startpunkt, für alle Level, bis 8 Spieler
 - **Schmied:** 80 Schwerter, 80 Stäbe, 80 Rüstungssets mit je 4 Teilen, Upgrades bis +5, Set-Bonus, Waffen-Meisterschaft bis +10 %
-- **Egg Shop:** alle 45 Eier, alle 5 Minuten neue Auswahl, kostenlos reservieren, bis 3 Inkubatoren
+- **Egg Shop:** 8 Eier, eins pro Seltenheit. In jedem Ei ist ein zufälliges Pet dieser Seltenheit, alle Chancen stehen im Laden unter **Chances**. Eier kosten nur Spielgold, kein Robux
+- **Nester:** Eier schlüpfen nur in Nestern auf der eigenen Farm (1 frei, 2 mit Gold). Beim Öffnen läuft eine lange Reihe Pets vorbei und bleibt bei deinem stehen
+- **Lucky Wheel:** Glücksrad im Dorf mit 5 Preisen, kostenlos, nach 1 Stunde Spielen, dann alle 3 Stunden. 1 % Chance auf den Goldenen Drachen für die Farm. **In Studio** ist es zum Testen schon nach 1 Minute bereit (`src/shared/Config/Wheel.luau`)
+- **Schneller Start:** Level 4 nach dem ersten Dungeon, Level 10 nach etwa 7
 - **Pets:** Farm bis 5 Plätze, Gold kommt automatisch aufs Konto (auch offline), Begleiter, Größen (nur Aussehen), 5 Wetter-Mutationen durch Aufgaben, fremde Farmen ansehen
 - **Mehr:** 22 Quests, Titel, Gem- und Pet-Sammlung, Rangliste des Servers, 2 Ausrüstungs-Presets, Übungspuppe, Suche und Filter, Einstellungen, Tutorial wiederholbar, Tag und Nacht, Wetter
 
-- **Animationen:** fliegende Münzen und hochzählendes Gold, Ei wackelt und schlüpft, Konfetti, Level-Up, Treffer-Stern mit Würfeln, hüpfende Pets. Weniger davon: **More > Settings > Fewer effects**
+- **Animationen:** fliegende Münzen und hochzählendes Gold, Ei wackelt im Nest, Konfetti, Level-Up, Treffer-Stern mit Würfeln, hüpfende Pets. Weniger davon: **More > Settings > Fewer effects**
 - **Dorf in den Bergen:** runde Häuser mit spitzen Dächern, hohe Berge mit Schnee, ein Wasserfall. Abends wird das Licht warm, aber nie richtig dunkel (Eier schlüpfen abends schneller)
 - **Wegweiser im Tutorial:** gelbe Pfeile am Boden, ein großer Pfeil und ein Lichtstrahl über dem Ziel, eine Hand zeigt auf den richtigen Knopf. Wenn Roblox auf Deutsch steht, sind die Tutorial-Texte deutsch
 - **Spaß im Dorf:** Pilze sind Jumppads, sie werfen dich hoch in die Luft, dann öffnet sich ein Regenbogen-Gleiter (Springen schließt ihn). Dazu Doppelsprung und Combo-Anzeige im Kampf

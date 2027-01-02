@@ -11,7 +11,7 @@ local List: { Item } = {
 	{ Key = "FarmTheme", Id = 0, Price = 149, Name = "Blossom Farm Theme", Text = "Pink blossom ground for your farm" },
 	{ Key = "DoubleMoney", Id = 0, Price = 299, Name = "2x Money", Text = "Twice the gold from pets and dungeon completion (not from selling gems)" },
 	{ Key = "FarmSlot", Id = 0, Price = 199, Name = "+1 Pet Farm Slot", Text = "One more farm slot (6 at most)" },
-	{ Key = "Incubator", Id = 0, Price = 99, Name = "+1 Egg Incubator", Text = "One more incubator" },
+	{ Key = "Incubator", Id = 0, Price = 99, Name = "+1 Egg Nest", Text = "One more nest for eggs" },
 	{ Key = "Loadouts", Id = 0, Price = 79, Name = "Extra Loadouts", Text = "Three more equipment presets" },
 	{ Key = "NametagEffect", Id = 0, Price = 49, Name = "Name Tag Effect", Text = "Rainbow title on your name tag" },
 	{ Key = "PortalEffect", Id = 0, Price = 99, Name = "Portal Animation", Text = "A light column when you enter a portal" },

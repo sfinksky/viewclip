@@ -4,12 +4,15 @@
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Dungeons = require(Shared.Config.Dungeons)
 local Models = require(Shared.Models)
+local Wheel = require(Shared.Config.Wheel)
 
 local World = {}
 World.ArenaRadius = 44
+World.Nests = 4 -- per farm: 1 free, 2 for gold, 1 optional extra
 function World.Radius(theme: string): number
 	return if theme == "World" then 58 else World.ArenaRadius
 end
+World.WheelAt = { -30, 52, -110 } -- x, z, turn
 World.ArenaCenter = Vector3.new(0, 0, 3000)
 World.ArenaSpacing = 400
 
@@ -350,6 +353,16 @@ local function plot(parent, index, cf)
 	part(m, "ChestGold", Vector3.new(0.9, 1, 0.3), cf * CFrame.new(12, 2.6, 12.5), GOLD, M.Metal, deco())
 	disc(m, "ChestRing", 8, 0.2, cf * CFrame.new(12, 0.7, 14), GOLD, M.Neon, deco({ Transparency = 0.5 }))
 	board(chest, "Gold", "", C(255, 220, 110), 4, 10, 2)
+	-- nests for eggs at the entrance; locked ones are pale (the server colours them)
+	for i = 1, World.Nests do
+		local at = cf * CFrame.new(-17 + (i - 1) % 2 * 7 + math.floor((i - 1) / 2) * 27, 0.6, -14)
+		local nest = disc(m, "Nest" .. i, 4.6, 0.9, at * CFrame.new(0, 0.35, 0), C(214, 158, 84), M.SmoothPlastic, { CanCollide = false, Transparency = 0.65 })
+		disc(m, "NestInside", 3.3, 0.94, at * CFrame.new(0, 0.36, 0), C(150, 98, 52), M.SmoothPlastic, deco())
+		for k = 0, 7 do -- straw
+			part(m, "Straw", Vector3.new(2, 0.3, 0.3), at * CFrame.Angles(0, k * math.pi / 4, 0) * CFrame.new(0, 0.75, 2) * CFrame.Angles(0, 0.3, 0.16), if k % 2 == 0 then C(255, 214, 110) else C(236, 184, 84), M.SmoothPlastic, deco())
+		end
+		prompt(nest, "Look", "Egg nest", "Nest", `{index}/{i}`).MaxActivationDistance = 7
+	end
 	-- six pet spots (the sixth stays unused until an optional later slot)
 	for i = 0, 5 do
 		local spot = disc(m, "Spot" .. i + 1, 7, 0.16, cf * CFrame.new(-12 + 12 * (i % 3), 0.66, if i < 3 then -7 else 4), C(186, 244, 128), M.SmoothPlastic, deco())
@@ -601,7 +614,7 @@ function World.BuildHub(): Model
 		local function show(shopModel, id, cf, scale)
 			Models.Build(id, cf, scale).Parent = shopModel
 		end
-		for i, id in { "egg_fox", "egg_ruby_lynx", "egg_phoenix", "egg_null_dragon" } do
+		for i, id in { "egg_common", "egg_rare", "egg_legendary", "egg_secret" } do
 			show(eggShop, id, at(-52, 0.2, 14, -90) * CFrame.new(-10 + i * 4, 0.9, 4.2), 1.3)
 		end
 		for i, id in { "gem_rare_sapphire", "gem_epic_phoenix_heart", "gem_legendary_dragonfire" } do
@@ -616,7 +629,7 @@ function World.BuildHub(): Model
 			m:SetAttribute("Spin", true)
 			m.Parent = shopModel
 		end
-		sign(eggShop, "egg_fox", at(-54, 17.2, 14, -90), 4)
+		sign(eggShop, "egg_legendary", at(-54, 17.2, 14, -90), 4)
 		sign(seller, "gem_rare_sapphire", at(54, 22.5, 14, 90), 6)
 		local hammer = model(smith, "HammerSign")
 		hammer:SetAttribute("Spin", true)
@@ -669,6 +682,31 @@ function World.BuildHub(): Model
 	end
 	for _, x in { -84, 84 } do
 		part(hub, "FarmPath", Vector3.new(7, 0.3, 170), at(x, 0.04, -1), LIGHTSTONE, M.SmoothPlastic)
+	end
+
+	-- Lucky Wheel: five colours, one free spin after an hour of playing
+	do
+		local m = model(hub, "LuckyWheel")
+		local cf = at(World.WheelAt[1], 0, World.WheelAt[2], World.WheelAt[3])
+		disc(m, "Floor", 15, 0.5, cf * CFrame.new(0, 0.2, 0), LIGHTSTONE, M.SmoothPlastic)
+		for _, x in { -5.4, 5.4 } do
+			part(m, "Post", Vector3.new(1.2, 9.5, 1.2), cf * CFrame.new(x * 0.72, 4.6, 1.5) * CFrame.Angles(0, 0, math.rad(x * 2)), C(158, 84, 255), M.SmoothPlastic)
+		end
+		local middle = cf * CFrame.new(0, 8.2, 0)
+		local flat = CFrame.Angles(math.rad(90), 0, 0)
+		disc(m, "Rim", 13.2, 0.9, middle * CFrame.new(0, 0, 0.5) * flat, GOLD, M.SmoothPlastic, deco({ CastShadow = true }))
+		for i, prize in Wheel.List do
+			for k = 0, 7 do -- each colour is a fan of thin boards
+				local turn = math.rad(((i - 1) * 8 + k + 0.5) * 9)
+				part(m, "Slice", Vector3.new(1, 5.9, 0.3), middle * CFrame.Angles(0, 0, turn) * CFrame.new(0, 2.95, (k % 2) * 0.05 - i * 0.02), prize.Color, M.SmoothPlastic, deco())
+			end
+			ball(m, "Light", 1, middle * CFrame.Angles(0, 0, math.rad((i - 1) * 72)) * CFrame.new(0, 6.2, -0.2), C(255, 255, 255), M.Neon, deco())
+		end
+		ball(m, "Hub", 2.4, middle, GOLD)
+		part(m, "Pointer", Vector3.new(1.5, 1.5, 0.6), middle * CFrame.new(0, 7, -0.5) * CFrame.Angles(0, 0, math.rad(45)), C(255, 62, 74), M.SmoothPlastic, deco())
+		local counter = part(m, "Counter", Vector3.new(5, 2.4, 1.6), cf * CFrame.new(0, 1.5, -2.4), C(255, 84, 132), M.SmoothPlastic)
+		board(counter, "Title", "LUCKY WHEEL", C(255, 236, 90), 14.5, 16, 3)
+		prompt(counter, "Spin", "Lucky Wheel", "Shop", "Wheel")
 	end
 
 	-- training area and reserved places (announced for later updates)
@@ -1280,6 +1318,23 @@ function World.BuildArena(theme: string, slot: number): Model
 end
 
 -- extra decoration of the Farm Decorations pass
+-- the 1% prize of the Lucky Wheel
+function World.GoldenDragon(plot: Model)
+	local m = model(plot, "GoldenDragon")
+	local cf = plot.PrimaryPart.CFrame * CFrame.new(0, 0.3, 14)
+	disc(m, "Base", 7, 1.2, cf * CFrame.new(0, 0.6, 0), C(120, 84, 200), M.SmoothPlastic)
+	disc(m, "Top", 6, 0.7, cf * CFrame.new(0, 1.5, 0), C(255, 214, 90), M.SmoothPlastic)
+	local dragon = Models.Build("pet_storm_dragon", cf * CFrame.new(0, 1.85, 0), 1.9)
+	for _, each in dragon:GetChildren() do
+		local _, _, bright = each.Color:ToHSV()
+		each.Color = C(150, 92, 10):Lerp(C(255, 224, 96), bright)
+		each.Material = M.SmoothPlastic
+	end
+	dragon.Parent = m
+	local top = part(m, "Shine", Vector3.new(1, 1, 1), cf * CFrame.new(0, 5, 0), GOLD, nil, deco({ Transparency = 1 }))
+	light(top, C(255, 214, 90), 14, 1)
+	board(top, "Title", "Golden Dragon", C(255, 226, 110), 4, 10, 2)
+end
 function World.DecorateFarm(plot: Model)
 	local decor = model(plot, "Decor")
 	local base = plot.PrimaryPart.CFrame

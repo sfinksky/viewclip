@@ -10,12 +10,12 @@ Ui.Wood, Ui.DarkWood, Ui.Gold, Ui.Paper, Ui.Ink = C(64, 104, 226), C(38, 32, 64)
 Ui.Green, Ui.Red, Ui.Blue, Ui.Grey = C(72, 208, 62), C(244, 62, 74), C(40, 150, 255), C(148, 152, 172)
 Ui.Line, Ui.Muted = C(20, 15, 34), C(82, 78, 112) -- outline of everything, small text on light rows
 -- every window has its own colour
-local THEME = { Inventory = C(54, 132, 255), ["Pets & Farm"] = C(66, 196, 74), Skills = C(158, 84, 255), Shops = C(255, 176, 32), Blacksmith = C(255, 122, 36), ["Gem Seller"] = C(176, 82, 255), ["Egg Shop"] = C(255, 84, 132), More = C(36, 190, 214) }
+local THEME = { Inventory = C(54, 132, 255), ["Pets & Farm"] = C(66, 196, 74), Skills = C(158, 84, 255), Shops = C(255, 176, 32), Blacksmith = C(255, 122, 36), ["Gem Seller"] = C(176, 82, 255), ["Egg Shop"] = C(255, 84, 132), ["Egg Nest"] = C(255, 150, 50), ["Lucky Wheel"] = C(158, 84, 255), More = C(36, 190, 214) }
 
 -- a picture for every tab, so that nobody has to read
 local SIGN = {
 	Gems = "💎", Gear = "⚔️", Pets = "🐶", Eggs = "🥚", Presets = "👕", ["My Pets"] = "🐶", Farm = "🏡", Weather = "🌦️", Stats = "💪", Mastery = "🏅", Sell = "💰", Helmet = "⛑️", Chest = "🛡️", Legs = "👖", Boots = "👢", Sword = "🗡️", Staff = "🪄",
-	Upgrade = "⬆️", Traders = "🛒", Extras = "🎁", Quests = "📜", Titles = "👑", Players = "👥", Settings = "⚙️", Play = "▶️", Parties = "👥", Today = "⭐", ["All eggs"] = "🥚", Details = "🐾",
+	Upgrade = "⬆️", Traders = "🛒", Extras = "🎁", Quests = "📜", Titles = "👑", Players = "👥", Settings = "⚙️", Play = "▶️", Parties = "👥", Nest = "🥚", Chances = "🎲", Wheel = "🎡", Details = "🐾",
 }
 Ui.Calm = false -- set by Main: fewer animations
 Ui.Press = nil -- set by Main: start of the button text the tutorial is waiting for
@@ -334,7 +334,7 @@ function Ui.Refresh()
 				button.Hand.Text = "👉"
 				button.Hand.Position = UDim2.new(0, -4, 0.5, 0)
 			end
-			if not Ui.PressNow and def.Text == "Enter" and def.Enabled ~= false then
+			if not Ui.PressNow and (def.Text == "Enter" or def.Main) and def.Enabled ~= false then
 				Ui.PressNow = def.Run
 			end
 			width += w + 6

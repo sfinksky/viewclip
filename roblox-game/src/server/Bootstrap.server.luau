@@ -20,6 +20,7 @@ local Party = require(Services.Party)
 local Passes = require(Services.Passes)
 local Pets = require(Shared.Config.Pets)
 local World = require(Services.World)
+local Wheel = require(Shared.Config.Wheel)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local E = Text.Error
@@ -39,6 +40,7 @@ farmPets.Parent = Workspace
 
 local sessions = {}
 local now = os.time
+local studio = RunService:IsStudio() -- the Lucky Wheel is ready sooner there
 
 local function notify(session, message)
 	Remotes.Notification:FireClient(session.Player, message)
@@ -75,6 +77,30 @@ local function showPets(session)
 	local plot = plotModel(session)
 	if not plot then
 		return
+	end
+	for i = 1, World.Nests do
+		plot["Nest" .. i].Transparency = if i <= Formulas.Incubators(session.Profile) then 0 else 0.65 -- locked nests are pale
+	end
+	for _, egg in session.Profile.Eggs do
+		local nest = egg.Nest and plot:FindFirstChild("Nest" .. egg.Nest)
+		if nest then
+			local marker = Instance.new("Part")
+			marker.Name = "Egg"
+			marker.Size = Vector3.new(1, 1, 1)
+			marker.Transparency = 1
+			marker.Anchored = true
+			marker.CanCollide = false
+			marker.CanQuery = false
+			marker.CanTouch = false
+			marker.CFrame = CFrame.new(nest.Position + Vector3.new(0, 0.4, 0))
+			marker:SetAttribute("EggId", egg.Egg)
+			marker:SetAttribute("Start", egg.Start)
+			marker:SetAttribute("Owner", session.Player.UserId)
+			marker.Parent = farmPets
+		end
+	end
+	if session.Profile.Decor.GoldenDragon and not plot:FindFirstChild("GoldenDragon") then
+		World.GoldenDragon(plot)
 	end
 	for i, key in session.Profile.Farm.Placed do
 		local pet, spot = session.Profile.Pets[key], plot:FindFirstChild("Spot" .. i)
@@ -116,6 +142,12 @@ local function freePlot(session)
 		if plot:FindFirstChild("Decor") then
 			plot.Decor:Destroy()
 		end
+		if plot:FindFirstChild("GoldenDragon") then
+			plot.GoldenDragon:Destroy()
+		end
+		for i = 1, World.Nests do
+			plot["Nest" .. i].Transparency = 0.65
+		end
 		plot:SetAttribute("Owner", 0)
 		setSign(plot, `Free Farm {session.Plot}`)
 		plot.GoldChest.Gold.Label.Text = ""
@@ -142,7 +174,7 @@ local function applyStats(session)
 		humanoid.MaxHealth = max
 		humanoid.Health = max * share
 	end
-	humanoid.WalkSpeed = 16 * (1 + Formulas.AgilityBonus(session.Profile))
+	humanoid.WalkSpeed = 16 * (1 + Formulas.AgilityBonus(session.Profile)) * (if session.Fast then Wheel.SpeedFactor else 1)
 end
 local function rankText(profile)
 	return if profile.Progress.HighestRank == "" then "E-TRAINEE" else profile.Progress.HighestRank .. " RANK"
@@ -292,6 +324,18 @@ local function atShop(id, action)
 		return action(session, ...)
 	end
 end
+local function atNest(session, nest)
+	local plot = plotModel(session)
+	local spot = plot and type(nest) == "number" and plot:FindFirstChild("Nest" .. nest)
+	if Dungeon.Runs[session] then
+		return false, E.InRun
+	elseif not spot then
+		return false, E.Invalid
+	elseif not near(session, spot) then
+		return false, E.TooFar
+	end
+	return true, nil
+end
 local function farmChange(action)
 	return function(session, key)
 		local ok, message = action(session.Profile, key, now())
@@ -394,11 +438,33 @@ local Actions = {
 	PartyReady = inHub(Party.Ready),
 	PartyStart = inHub(Party.Start),
 	PartyLeave = Party.Leave,
-	ReserveEgg = function(session, id)
-		return Rules.ReserveEgg(session.Profile, id, now())
-	end,
 	BuyIncubator = function(session)
-		return Rules.BuyIncubator(session.Profile, now())
+		local ok, message = Rules.BuyIncubator(session.Profile)
+		if ok then
+			showPets(session)
+		end
+		return ok, message
+	end,
+	PlaceEgg = function(session, key, nest)
+		local ok, message = atNest(session, nest)
+		if ok then
+			ok, message = Rules.PlaceEgg(session.Profile, key, nest, now())
+			showPets(session)
+		end
+		return ok, message
+	end,
+	Spin = function(session)
+		if Dungeon.Runs[session] then
+			return false, E.InRun
+		elseif not near(session, hub.LuckyWheel.Counter) then
+			return false, E.TooFar
+		end
+		local ok, message, result = Rules.Spin(session.Profile, now(), math.random, studio)
+		if ok then
+			session.SpinTold = nil
+			showPets(session)
+		end
+		return ok, message, result
 	end,
 	SetCompanion = petLook(Rules.SetCompanion),
 	SetSize = petLook(Rules.SetSize),
@@ -430,12 +496,22 @@ local Actions = {
 		return Rules.Upgrade(session.Profile, key, plus)
 	end),
 	BuyEgg = atShop("EggShop", function(session, id)
-		return Rules.BuyEgg(session.Profile, id, now())
+		return Rules.BuyEgg(session.Profile, id)
 	end),
 	Equip = gearChange(Rules.Equip),
 	Unequip = gearChange(Rules.Unequip),
 	ClaimEgg = function(session, key)
-		return Rules.ClaimEgg(session.Profile, key, now())
+		local egg = if type(key) == "string" then session.Profile.Eggs[key] else nil
+		if not egg then
+			return false, E.NotOwned
+		end
+		local ok, message = atNest(session, egg.Nest)
+		local pet = nil
+		if ok then
+			ok, message, pet = Rules.ClaimEgg(session.Profile, key, now(), math.random)
+			showPets(session)
+		end
+		return ok, message, pet
 	end,
 	PlacePet = farmChange(Rules.PlacePet),
 	RemovePet = farmChange(Rules.RemovePet),
@@ -483,11 +559,11 @@ Remotes.RequestAction.OnServerInvoke = function(player, action, ...)
 		return false, E.Invalid
 	end
 	Rules.Collect(session.Profile, now()) -- the farm gold is always there before something is bought
-	local ok, message = handler(session, ...)
+	local ok, message, extra = handler(session, ...)
 	if ok and action ~= "Attack" then
 		changed(session)
 	end
-	return ok, message
+	return ok, message, extra
 end
 
 -------------------------------------------------------------- players
@@ -639,6 +715,17 @@ RunService.Heartbeat:Connect(function(dt)
 			local _, _, whole = Rules.Collect(session.Profile, now())
 			session.Earned = (session.Earned or 0) + (whole or 0)
 			session.FarmTick = (session.FarmTick or 0) + 1
+			local p, t = session.Profile, now()
+			p.Spin.Played += 1
+			if not session.SpinTold and Formulas.SpinWait(p, t, studio) <= 0 then
+				session.SpinTold = true
+				changed(session)
+				notify(session, "Your Lucky Wheel spin is ready! Find the wheel in the village.")
+			end
+			if (t < p.Boost.Speed) ~= (session.Fast == true) then
+				session.Fast = t < p.Boost.Speed
+				applyStats(session)
+			end
 			if session.FarmTick >= 3 and session.Earned > 0 then
 				Dungeon.Feedback("Farm", { Player = session.Player, Gold = session.Profile.Gold, Amount = session.Earned })
 				session.FarmTick, session.Earned = 0, 0

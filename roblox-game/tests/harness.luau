@@ -211,7 +211,7 @@ function H.Server(jobId)
 	env.jobId = jobId
 	local fastTask = table.clone(task)
 	fastTask.wait = function(seconds)
-		H.now += seconds or 0
+		H.now += if H.freeze then 0 else seconds or 0 -- freeze: only the test moves the clock
 		return task.wait()
 	end
 	fastTask.delay = function(_, fn, ...)

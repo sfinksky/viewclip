@@ -13,6 +13,7 @@ local Gems = require(Shared.Config.Gems)
 local Pets = require(Shared.Config.Pets)
 local Formulas = require(Shared.Util.Formulas)
 local Weather = require(Shared.Config.Weather)
+local Eggs = require(Shared.Config.Eggs)
 local Sounds = require(Shared.Config.Sounds)
 local SoundService = game:GetService("SoundService")
 
@@ -508,8 +509,32 @@ local function petVisual(id, size, mutation, scale)
 	local kind = Weather.ByMutation[mutation or ""]
 	return Visuals.Create(id, folder, (Balance.SizeScale[size or "Normal"] or 1) * (scale or 1), if kind then kind.Color else nil)
 end
-local pets = {}
+local pets, eggs = {}, {}
+-- an egg in a nest: a clock above it, and it shakes when it is ready
+local function addEgg(marker)
+	local egg = Eggs.ById[marker:GetAttribute("EggId") or ""]
+	if eggs[marker] or not egg then
+		return
+	end
+	local gui, words = label(marker, egg.Name, UDim2.fromScale(7, 2.4), Vector3.new(0, 4.6, 0), if egg.Id == "Secret" then Color3.new(1, 1, 1) else Balance.RarityColor[egg.Id])
+	gui.MaxDistance = 60
+	eggs[marker] = { Marker = marker, Egg = egg, Words = words, Visual = Visuals.Create(egg.Model, folder, 1.7), NextText = 0 }
+end
+local function animateEgg(data, t)
+	if t >= data.NextText then
+		data.NextText = t + 0.25
+		local left = Balance.HatchSeconds[data.Egg.Id] - Formulas.HatchProgress(data.Marker:GetAttribute("Start") or 0, Workspace:GetServerTimeNow())
+		data.Ready = left <= 0
+		data.Words.Text = data.Egg.Name .. "\n" .. (if left <= 0 then "READY! Come and open it" elseif left >= 3600 then `{math.floor(left / 3600)} h {math.floor(left % 3600 / 60)} min` elseif left >= 60 then `{math.floor(left / 60)}:{string.format("%02d", math.floor(left % 60))}` else `{math.ceil(left)} s`)
+	end
+	local shake = if data.Ready and t % 1.4 < 0.7 then math.sin(t * 34) * 0.16 else math.sin(t * 2) * 0.03
+	Visuals.Pose(data.Visual, CFrame.new(data.Marker.Position) * CFrame.Angles(0, 0, shake), {})
+end
 local function addPet(marker)
+	if marker:GetAttribute("EggId") then
+		addEgg(marker)
+		return
+	end
 	local info = Pets.ById[marker:GetAttribute("PetId") or ""]
 	if pets[marker] or not info then
 		return
@@ -521,6 +546,10 @@ local function addPet(marker)
 	pets[marker] = { Marker = marker, Visual = petVisual(info.Id, size, mutation), Sparkle = marker:GetAttribute("Sparkle"), NextSparkle = 0, Phase = marker.Position.X * 0.7 + marker.Position.Z, Frame = nil }
 end
 local function removePet(marker)
+	if eggs[marker] then
+		eggs[marker].Visual.Model:Destroy()
+		eggs[marker] = nil
+	end
 	if pets[marker] then
 		pets[marker].Visual.Model:Destroy()
 		pets[marker] = nil
@@ -1044,6 +1073,11 @@ function Scene.Start()
 			safe("enemy", animateEnemy, data, t, dt)
 		end
 		local camera = Workspace.CurrentCamera.CFrame.Position
+		for _, data in eggs do
+			if (data.Marker.Position - camera).Magnitude < 160 then
+				safe("egg", animateEgg, data, t)
+			end
+		end
 		for _, data in pets do
 			if (data.Marker.Position - camera).Magnitude < 160 then
 				animatePet(data, t)

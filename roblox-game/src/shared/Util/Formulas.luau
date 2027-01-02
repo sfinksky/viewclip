@@ -5,6 +5,7 @@ local Balance = require(Config.Balance)
 local Gems = require(Config.Gems)
 local Pets = require(Config.Pets)
 local Weather = require(Config.Weather)
+local Wheel = require(Config.Wheel)
 
 local Formulas = {}
 export type Gear = { Kind: string, Gem: string, Plus: number }
@@ -15,7 +16,7 @@ end
 
 function Formulas.XpForNext(level: number): number
 	if level < 10 then
-		return 100 + 15 * (level - 1)
+		return Balance.FirstLevels[level]
 	elseif level < 25 then
 		return 220 + 25 * (level - 10)
 	elseif level < 40 then
@@ -170,6 +171,13 @@ local function progressAt(t: number): number
 end
 function Formulas.HatchProgress(from: number, to: number): number
 	return if to > from then progressAt(to) - progressAt(from) else 0
+end
+-- seconds until the Lucky Wheel is free; quick = short times for testing in Studio
+function Formulas.SpinWait(profile: any, now: number, quick: boolean?): number
+	local spin = profile.Spin
+	local first = (if quick then Wheel.Studio else Wheel.First) - spin.Played
+	local again = if spin.Last then spin.Last + (if quick then Wheel.Studio else Wheel.Again) - now else 0
+	return math.max(0, first, again)
 end
 function Formulas.IsNight(t: number): boolean
 	return t % (Balance.DaySeconds + Balance.NightSeconds) >= Balance.DaySeconds

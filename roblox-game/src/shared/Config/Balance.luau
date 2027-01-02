@@ -46,6 +46,7 @@ Balance.MaxReduction = 0.65
 Balance.LevelCap = 100
 Balance.BaseHealth = 100
 Balance.PointsPerLevel = 3
+Balance.FirstLevels = { 25, 30, 40, 50, 65, 80, 100, 120, 140 } -- XP for level 1 to 9: fast start, level 4 after the first dungeon
 Balance.Stats = { "Strength", "Agility", "Defense", "Vitality", "Magic" }
 -- TEST: effect of one point
 Balance.PerPoint = { Strength = 0.02, Magic = 0.02, Agility = 0.005, Defense = 2, Vitality = 5 } :: { [string]: number }
@@ -61,7 +62,6 @@ Balance.FarmSlotPrice = { [3] = 2500, [4] = 25000, [5] = 150000 } :: { [number]:
 Balance.StartIncubators = 1
 Balance.IncubatorPrice = { [2] = 10000, [3] = 100000 } :: { [number]: number } -- TEST
 Balance.EggLevel = { Common = 1, Uncommon = 10, Rare = 25, Epic = 40, Legendary = 60, Mythical = 70, Secret = 80, Eternal = 95 } :: { [string]: number } -- TEST
-Balance.MaxReserved = 3
 -- Size is only looks: a fixed price, no better income.
 Balance.Sizes = { "Normal", "Giant", "Titan" }
 Balance.SizeScale = { Normal = 1, Giant = 1.45, Titan = 2 } :: { [string]: number }

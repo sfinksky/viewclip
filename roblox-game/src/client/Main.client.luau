@@ -25,6 +25,8 @@ local Extra = require(script.Parent:WaitForChild("Extra"))
 local Juice = require(script.Parent:WaitForChild("Juice"))
 local Weather = require(Shared.Config.Weather)
 local Quests = require(Shared.Config.Quests)
+local Eggs = require(Shared.Config.Eggs)
+local Wheel = require(Shared.Config.Wheel)
 local Pictures = require(Shared.Config.Pictures)
 
 local player = Players.LocalPlayer
@@ -38,6 +40,10 @@ end)
 local german = type(locale) == "string" and string.sub(locale, 1, 2) == "de"
 local words = if german then Text.German else Text
 
+local guideTo, guideUntil = nil, 0 -- the arrow shows this place for a while
+local function showWay(name)
+	guideTo, guideUntil = name, os.clock() + 40
+end
 local pendingAction = 0 -- until when; a lost answer must not lock the buttons
 local function request(action, ...)
 	if os.clock() < pendingAction then
@@ -47,10 +53,16 @@ local function request(action, ...)
 	local args = table.pack(...)
 	local egg = if action == "ClaimEgg" and state then state.Profile.Eggs[args[1]] else nil
 	task.spawn(function()
-		local sent, ok, message = pcall(function()
+		if action == "Spin" then
+			Juice.Hold = true
+		end
+		local sent, ok, message, result = pcall(function()
 			return Remotes.RequestAction:InvokeServer(action, table.unpack(args, 1, args.n))
 		end)
 		pendingAction = 0
+		if action == "Spin" and not (sent and ok) then
+			Juice.Hold = nil
+		end
 		if not sent then
 			Ui.Toast(Text.Error.Busy, true)
 		elseif message then
@@ -68,11 +80,17 @@ local function request(action, ...)
 			elseif action == "Equip" or action == "EquipBest" then
 				Scene.Sound("Craft")
 			elseif action == "ClaimEgg" then
-				Scene.Sound("Hatch")
-				local pet = egg and Pets.ByEgg[egg.Egg]
-				if pet then
-					Juice.Reveal("IT HATCHED!", pet.Name, pet.Rarity, pet.Id, nil, pet.EggId)
+				Ui.Close()
+				if egg then
+					Juice.Reel(Eggs.ById[egg.Egg], result)
 				end
+			elseif action == "PlaceEgg" then
+				Scene.Sound("Craft")
+			elseif action == "Spin" then
+				Ui.Close()
+				Juice.Wheel(Wheel.List, result.Index, result.Text, Wheel.TurnSeconds)
+			elseif action == "BuyEgg" then
+				showWay("Nest")
 			elseif action == "ClaimQuest" then
 				Juice.Confetti(0.5, 0.45, 22)
 			elseif action == "SpendPoint" then
@@ -181,26 +199,6 @@ local function gearRows(makeButtons)
 	end
 	return rows
 end
-local function eggRows()
-	local p, rows = state.Profile, {}
-	for _, key in sortedKeys(p.Eggs, function(egg)
-		return if egg.Start then 1 else 0
-	end) do
-		local egg = p.Eggs[key]
-		local pet = Pets.ByEgg[egg.Egg]
-		local need = Balance.HatchSeconds[pet.Rarity]
-		local done = if egg.Start then Formulas.HatchProgress(egg.Start, serverTime()) else 0
-		local ready = egg.Start and done >= need
-		table.insert(rows, rarityRow({
-			Color = pet.Color, Icon = pet.EggId, Title = pet.Name .. " Egg",
-			Sub = if ready then "Ready to hatch!" elseif egg.Start then `{math.ceil(need - done)} s left (evenings count x{Balance.NightHatchFactor})` else "Waiting for the incubator",
-			Buttons = { { Text = "Hatch", Enabled = ready, Run = function()
-				request("ClaimEgg", key)
-			end } },
-		}, pet.Rarity))
-	end
-	return rows
-end
 local function petRows()
 	local p, rows = state.Profile, {}
 	for _, key in sortedKeys(p.Pets, function(pet, key)
@@ -240,7 +238,7 @@ end
 
 -------------------------------------------------------------- menus
 function Menus.Inventory()
-	Ui.Show("Inventory", { "Gems", "Gear", "Pets", "Eggs", "Presets" }, function(tab)
+	Ui.Show("Inventory", { "Gems", "Gear", "Pets", "Presets" }, function(tab)
 		local d = state.Derived
 		if tab == "Gems" then
 			return { Head = "Take gems to the Blacksmith to make gear - or sell them for gold.", Rows = gemRows(), Filter = true, Empty = "No gems yet. Clear a dungeon!" }
@@ -248,19 +246,15 @@ function Menus.Inventory()
 			return { Head = `Damage {d.Damage}   |   Armor {d.Armor}{if d.SetBonus then `   |   {d.SetBonus} set bonus +10%` else ""}`, Rows = withBest(gearRows(equipButtons)), Filter = true }
 		elseif tab == "Pets" then
 			return { Head = `Farm: {#state.Profile.Farm.Placed}/{Formulas.FarmSlots(state.Profile)} pets, {d.Rate} gold/s`, Rows = petRows(), Filter = true, Empty = "No pets yet. Visit the Egg Shop!" }
-		elseif tab == "Presets" then
-			return Extra.LoadoutView()
 		end
-		return { Head = "Each egg always contains the pet of the same name.", Rows = eggRows(), Empty = "No eggs." }
+		return Extra.LoadoutView()
 	end, if state.Profile.Tutorial.Flags.CraftArmor then "Gear" else "Gems")
 end
 function Menus.Pets()
-	Ui.Show("Pets & Farm", { "My Pets", "Eggs", "Farm", "Weather" }, function(tab)
+	Ui.Show("Pets & Farm", { "My Pets", "Farm", "Weather" }, function(tab)
 		local p = state.Profile
 		if tab == "My Pets" then
 			return { Head = `{#p.Farm.Placed} of {Formulas.FarmSlots(p)} pets work on your farm and earn {state.Derived.Rate} gold/s for you.`, Rows = petRows(), Filter = true, Empty = "No pets yet. Visit the Egg Shop!" }
-		elseif tab == "Eggs" then
-			return { Head = `{Formulas.Incubators(p)} eggs hatch at the same time. Ready? Tap Hatch!`, Rows = eggRows(), Empty = "No eggs. Visit the Egg Shop!" }
 		elseif tab == "Weather" then
 			return Extra.WeatherView()
 		end
@@ -275,14 +269,14 @@ function Menus.Pets()
 		end
 		local nextPrice = Balance.IncubatorPrice[p.Incubators + 1]
 		if nextPrice then
-			table.insert(rows, { Color = C(240, 160, 90), Title = `Incubator {p.Incubators + 1}`, Sub = `{comma(nextPrice)} gold - hatch more eggs at the same time`, Buttons = { { Text = "Unlock", Enabled = p.Gold >= nextPrice, Run = function()
-				Ui.Confirm(`Unlock incubator {p.Incubators + 1} for {comma(nextPrice)} gold?`, "Unlock", function()
+			table.insert(rows, { Color = C(240, 160, 90), Title = `Egg nest {p.Incubators + 1}`, Sub = `{comma(nextPrice)} gold - hatch more eggs at the same time`, Buttons = { { Text = "Unlock", Enabled = p.Gold >= nextPrice, Run = function()
+				Ui.Confirm(`Unlock egg nest {p.Incubators + 1} for {comma(nextPrice)} gold?`, "Unlock", function()
 					request("BuyIncubator")
 				end)
 			end } } })
 		end
 		return { Head = "More slots = more pets = more gold!", Rows = rows }
-	end, if next(state.Profile.Pets) == nil and next(state.Profile.Eggs) then "Eggs" else "My Pets")
+	end)
 end
 local STAT_TEXT = { Strength = "Sword damage +2%", Agility = "Move and attack speed +0.5% (max 30%)", Defense = "Armor +2", Vitality = "Health +5", Magic = "Staff damage +2%" }
 function Menus.Skills()
@@ -370,20 +364,19 @@ function Menus.Blacksmith()
 	end)
 end
 -- the traders stand in the hub: this menu only shows the way to them
-local guideTo, guideUntil = nil, 0
 function Menus.Shop()
 	Ui.Show("Shops", if Extra.HasStore() then { "Traders", "Extras" } else { "Traders" }, function(tab)
 		if tab == "Extras" then
 			return Extra.StoreView()
 		end
 		local rows = {}
-		for _, def in { { "EggShop", "Egg Shop", "Buy pet eggs" }, { "GemSeller", "Gem Seller", "Sell your gems for gold" }, { "Blacksmith", "Blacksmith", "Craft and upgrade swords, staffs and armor" } } do
+		for _, def in { { "EggShop", "Egg Shop", "Buy pet eggs" }, { "GemSeller", "Gem Seller", "Sell your gems for gold" }, { "Blacksmith", "Blacksmith", "Craft and upgrade swords, staffs and armor" }, { "Wheel", "Lucky Wheel", "A free spin every few hours" } } do
 			table.insert(rows, { Title = def[2], Sub = def[3], Buttons = { { Text = "Show way", Width = 110, Enabled = state.Run == nil, Run = function()
 				if state.Run then
 					Ui.Toast("The traders are in the hub.", true)
 					return
 				end
-				guideTo, guideUntil = def[1], os.clock() + 30
+				showWay(def[1])
 				Ui.Close()
 			end } } })
 		end
@@ -566,6 +559,13 @@ local function openPlace(kind, value)
 		Menus.Portal(value)
 	elseif kind == "Menu" then
 		Menus.More()
+	elseif kind == "Nest" then
+		local plot, nest = string.match(value, "^(%d+)/(%d+)$")
+		if tonumber(plot) == state.Plot then
+			Menus.Nest(tonumber(nest))
+		else
+			Ui.Toast("This nest belongs to another farm.", true)
+		end
 	elseif kind == "Farm" then
 		Menus.Farm(tonumber(value))
 	elseif kind == "World" then
@@ -579,6 +579,14 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt, who)
 		openPlace(prompt:GetAttribute("Kind"), prompt:GetAttribute("Value"))
 	end
 end)
+local function ownFarm()
+	local hub = Workspace:FindFirstChild("WorldHub")
+	local plots = hub and hub:FindFirstChild("FarmPlots")
+	return plots and state and plots:FindFirstChild("Plot" .. tostring(state.Plot))
+end
+local function eggReady(egg)
+	return egg.Start and Formulas.HatchProgress(egg.Start, serverTime()) >= Balance.HatchSeconds[egg.Egg]
+end
 -- shops and portals open by themselves when you walk up to them, and close when you walk away
 local visiting = nil -- { Part, Shown }
 local function autoOpen()
@@ -589,7 +597,7 @@ local function autoOpen()
 		return
 	end
 	if visiting then
-		if (visiting.Part.Position - r.Position).Magnitude > 17 then
+		if (visiting.Part.Position - r.Position).Magnitude > visiting.Leave then
 			if visiting.Shown and Ui.Open == visiting.Shown then
 				Ui.Close()
 			end
@@ -597,19 +605,31 @@ local function autoOpen()
 		end
 		return
 	end
+	local best, near, leave = nil, math.huge, 17
+	local function look(spot, reach, far)
+		local away = if spot then (spot.Position - r.Position).Magnitude else math.huge
+		if away < reach and away < near then
+			best, near, leave = spot, away, far
+		end
+	end
 	for name, reach in { Shops = 9, Portals = 7 } do
 		local group = hub:FindFirstChild(name)
 		for _, each in if group then group:GetChildren() else {} do
-			local spot = each:FindFirstChild("Counter") or each:FindFirstChild("Pad")
-			local prompt = spot and spot:FindFirstChildOfClass("ProximityPrompt")
-			if prompt and (spot.Position - r.Position).Magnitude < reach then
-				visiting = { Part = spot, Shown = nil }
-				if not Ui.Window.Visible then
-					openPlace(prompt:GetAttribute("Kind"), prompt:GetAttribute("Value"))
-					visiting.Shown = Ui.Open
-				end
-				return
-			end
+			look(each:FindFirstChild("Counter") or each:FindFirstChild("Pad"), reach, 17)
+		end
+	end
+	local wheel = hub:FindFirstChild("LuckyWheel")
+	look(wheel and wheel:FindFirstChild("Counter"), 7, 13)
+	local farm = ownFarm()
+	for i = 1, 4 do
+		look(farm and farm:FindFirstChild("Nest" .. i), 4.5, 6.5)
+	end
+	local prompt = best and best:FindFirstChildOfClass("ProximityPrompt")
+	if prompt then
+		visiting = { Part = best, Shown = nil, Leave = leave }
+		if not Ui.Window.Visible then
+			openPlace(prompt:GetAttribute("Kind"), prompt:GetAttribute("Value"))
+			visiting.Shown = Ui.Open
 		end
 	end
 end
@@ -617,6 +637,25 @@ end
 -------------------------------------------------------------- updates
 local function place(name) -- a shop or a portal; nil while the village is still loading
 	local hub = Workspace:FindFirstChild("WorldHub")
+	if name == "Wheel" then
+		local wheel = hub and hub:FindFirstChild("LuckyWheel")
+		return wheel and wheel:FindFirstChild("Counter")
+	elseif name == "Nest" then -- the nest with a ready egg, or any egg, or the first empty one
+		local farm, used, best = ownFarm(), {}, nil
+		for _, egg in state.Profile.Eggs do
+			if egg.Nest then
+				used[egg.Nest] = true
+				best = if eggReady(egg) or not best then egg.Nest else best
+			end
+		end
+		local step = Text.Tutorial[state.Profile.Tutorial.Step]
+		if not best or not (step and step.Event == "ClaimPet" and not state.Profile.Tutorial.Done) then
+			for i = Formulas.Incubators(state.Profile), 1, -1 do
+				best = if used[i] then best else i
+			end
+		end
+		return farm and farm:FindFirstChild("Nest" .. tostring(best or 1))
+	end
 	local group = hub and hub:FindFirstChild(if string.sub(name, 1, 7) == "Portal_" then "Portals" else "Shops")
 	local spot = group and group:FindFirstChild(name)
 	return spot and (spot:FindFirstChild("Counter") or spot:FindFirstChild("Pad"))
@@ -684,6 +723,38 @@ whereTo = Ui.Button({ Name = "WhereTo", Parent = root, Visible = false, AnchorPo
 	Scene.PointTo(arrowTarget())
 end)
 Ui.Text({ Name = "Version", Parent = root, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 12, 1, -8), Size = O(120, 18), Text = Text.Version, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left, Outline = true })
+-- running boosts of the Lucky Wheel, at the top in the middle
+local boostLabel = Ui.Text({ Name = "Boost", Parent = root, Visible = false, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 12), Size = O(360, 40), TextSize = 28, TextColor3 = C(255, 226, 74), Outline = true })
+local stateAt = os.clock()
+local studio = RunService:IsStudio()
+function Extra.SpinWait()
+	local p = state.Profile
+	local spin = { Played = p.Spin.Played + os.clock() - stateAt, Last = p.Spin.Last }
+	return Formulas.SpinWait({ Spin = spin }, serverTime(), studio)
+end
+local hatched = 0
+local function drawTimers()
+	local p, t, count = state.Profile, serverTime(), 0
+	for _, egg in p.Eggs do
+		count += if eggReady(egg) then 1 else 0
+	end
+	if count ~= hatched then
+		Ui.Badge(sideButtons["My Farm"], if count > 0 then tostring(count) else nil)
+		if count > hatched and p.Tutorial.Done then
+			Ui.Toast("An egg on your farm is ready! Go and open it.")
+		end
+		hatched = count
+	end
+	local parts = {}
+	for kind, words in { Farm = `Pets x{Wheel.FarmFactor}`, Speed = "Super speed" } do
+		local left = math.ceil(p.Boost[kind] - t)
+		if left > 0 then
+			table.insert(parts, `{words}: {math.min(left, Wheel.BoostSeconds)} s`)
+		end
+	end
+	boostLabel.Visible = #parts > 0 and not waveBox.Visible and not Juice.Hold
+	boostLabel.Text = table.concat(parts, "   ")
+end
 local wasDone, lastGold, lastLevel = nil, nil, nil
 Ui.Window:GetPropertyChangedSignal("Visible"):Connect(function() -- the quest box never hides behind a menu
 	quest.Visible = state ~= nil and not state.Profile.Tutorial.Done and not (Ui.Window :: Frame).Visible
@@ -721,13 +792,6 @@ local function draw()
 	lastLevel = p.Level
 	Ui.Calm = p.Settings.ReducedEffects == true
 	-- red bubbles show where something is waiting
-	local hatch = 0
-	for _, egg in p.Eggs do
-		if egg.Start and Formulas.HatchProgress(egg.Start, serverTime()) >= Balance.HatchSeconds[Pets.ByEgg[egg.Egg].Rarity] then
-			hatch += 1
-		end
-	end
-	Ui.Badge(sideButtons.Pets, if hatch > 0 then tostring(hatch) else nil)
 	Ui.Badge(sideButtons.Skills, if p.Points > 0 then "!" else nil)
 	local weather, left = Weather.At(serverTime())
 	rateLabel.Text = (if d.Rate > 0 then `Farm: +{d.Rate}/s` else "") .. (if weather then `   {Weather.ById[weather].Name} {math.floor(left / 60)}:{string.format("%02d", left % 60)}` else "")
@@ -786,6 +850,7 @@ end
 Remotes.GameState.OnClientEvent:Connect(function(new)
 	local first = state == nil
 	state = new
+	stateAt = os.clock()
 	Scene.Safe("help box", drawGuide) -- one broken part must not stop the others
 	Scene.Safe("screen", draw)
 	Scene.Safe("menu", redrawMenu)
@@ -850,6 +915,7 @@ RunService.Heartbeat:Connect(function(dt)
 			redrawMenu()
 		end
 		Scene.Safe("open by walking", autoOpen)
+		Scene.Safe("timers", drawTimers)
 		local was = atDummy
 		atDummy = state.Run == nil and nearDummy() == true
 		if was ~= atDummy or hits[1] then
@@ -859,7 +925,7 @@ RunService.Heartbeat:Connect(function(dt)
 			end
 		end
 		-- running timers: refresh only the tabs that show one
-		if Ui.Open and not Ui.Pressing() and ((Ui.Open.Tab == "Eggs" and Ui.Open.Title ~= "Egg Shop" and next(state.Profile.Eggs)) or Ui.Open.Tab == "Farm" or Ui.Open.Tab == "Today" or Ui.Open.Tab == "Weather") then
+		if Ui.Open and not Ui.Pressing() and table.find({ "Nest", "Wheel", "Farm", "Weather" }, Ui.Open.Tab) then
 			Ui.Refresh()
 		end
 	end
