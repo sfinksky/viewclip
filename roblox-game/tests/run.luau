@@ -294,10 +294,10 @@ section("new player, tutorial from start to end", function()
 			end
 			return n
 		end
-		check("royal egg is not for sale yet", not call(anna, "BuyProduct", "RoyalEgg") and royals() == 0)
-		Store.Product("RoyalEgg").Id = 78
-		check("royal egg receipt, only once", receipt("r3", 78) == "PurchaseGranted" and receipt("r3", 78) == "PurchaseGranted" and royals() == 1, royals())
-		Store.Product("RoyalEgg").Id = 0
+		local royal, asked = Store.Product("RoyalEgg"), H.asked
+		check("royal egg has its real number", royal.Id == 3759077164)
+		check("royal egg: the button only opens the Roblox window", call(anna, "BuyProduct", "RoyalEgg") and #asked == 1 and asked[1][1] == anna and asked[1][2] == royal.Id and royals() == 0, #asked)
+		check("royal egg receipt, only once", receipt("r3", royal.Id) == "PurchaseGranted" and receipt("r3", royal.Id) == "PurchaseGranted" and royals() == 1, royals())
 		for key, each in s.Profile.Eggs do
 			if each.Egg == "Royal" then
 				s.Profile.Eggs[key] = nil

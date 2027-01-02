@@ -15,7 +15,7 @@ return {
 		{ Event = "PlacePet", Title = "Put your pet on the farm", Hint = "Open PETS and press PLACE. It makes gold for you!", Target = "", Open = "Pets", Press = "Place" },
 		{ Event = "SpendPoint", Title = "Get stronger", Hint = "Open SKILLS on the left and press +.", Target = "", Open = "Skills", Press = "+" },
 	},
-	Version = "Version 19",
+	Version = "Version 20",
 	Loading = "One moment, the game is still loading...",
 	Glide = "You are flying! Steer with the normal keys. Jump = close the glider",
 	WhereTo = "Arrow: ON",

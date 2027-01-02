@@ -28,7 +28,7 @@ local Store = { List = List }
 export type Product = { Key: string, Id: number, Price: number, Name: string, Luck: number?, Egg: string? }
 Store.Products = {
 	{ Key = "Restock", Id = 0, Price = 9, Name = "New Eggs" },
-	{ Key = "RoyalEgg", Id = 0, Price = 99, Name = "Royal Egg", Egg = "Royal" },
+	{ Key = "RoyalEgg", Id = 3759077164, Price = 99, Name = "Royal Egg", Egg = "Royal" },
 	{ Key = "Luck2", Id = 0, Price = 199, Name = "Server Luck x2", Luck = 2 },
 	{ Key = "Luck3", Id = 0, Price = 299, Name = "Server Luck x3", Luck = 3 },
 	{ Key = "Luck4", Id = 0, Price = 449, Name = "Server Luck x4", Luck = 4 },
