@@ -579,6 +579,13 @@ function Extra.Init(ctx)
 					request("SetSetting", def[1], not on)
 				end } } })
 			end
+			local loud = {}
+			for i, name in { "Quiet", "Normal", "Loud" } do
+				table.insert(loud, { Text = name, Width = 84, Color = if (p.Settings.Volume or 2) == i then Ui.Green else Ui.Grey, Run = function()
+					request("SetSetting", "Volume", i)
+				end })
+			end
+			table.insert(rows, 3, { Color = Ui.Blue, Title = "Sound volume", Sub = "How loud hits and clicks are", Buttons = loud })
 			table.insert(rows, { Color = Ui.Gold, Title = "Tutorial", Sub = "Show all steps again (start gifts only once)", Buttons = { { Text = "Start", Run = function()
 				request("ReplayTutorial")
 				Ui.Close()

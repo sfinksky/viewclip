@@ -1,0 +1,4 @@
+Sound effects by Kenney (kenney.nl), CC0 1.0: free to use, also in paid games, no credit needed.
+https://creativecommons.org/publicdomain/zero/1.0/
+Taken from the npm package "game-sound-effects" 0.2.6, folders interface-sounds, rpg-audio, impact-sounds,
+sci-fi-sounds and music-jingles. Changed by us: softer high tones, same loudness, shorter.

@@ -374,6 +374,122 @@ function drawCards(cards, pop)
 	end
 end
 
+-------------------------------------------------------------- pictures in rows: the Inventory
+-- sections: { { Name, Rows, Empty, Button } }. A tap on a picture shows its text and buttons on the right.
+local detail = Ui.Frame({ Name = "Detail", Parent = paper, Visible = false, AnchorPoint = Vector2.new(1, 0), Size = UDim2.fromOffset(222, 300), BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 12 }, { Ui.Corner(16), Ui.Stroke(C(200, 208, 234), 3) })
+local function presses(row): boolean -- does the tutorial want a button of this thing?
+	for _, def in row.Buttons or {} do
+		if Ui.Press and def.Enabled ~= false and string.sub(def.Text, 1, #Ui.Press) == Ui.Press and (not Ui.PressRow or string.find(row.Sub or "", Ui.PressRow or "", 1, true)) then
+			return true
+		end
+	end
+	return false
+end
+local function picture(row, parent, at, size)
+	if row.Icon and Icon.Put(row.Icon, row.IconSlot, parent, at, UDim2.fromOffset(size, size), 13) then
+		return
+	elseif row.Sign then
+		Ui.Text({ Name = "Sign", Parent = parent, Position = at, Size = UDim2.fromOffset(size, size), Text = row.Sign, TextSize = math.floor(size * 0.7), ZIndex = 13 })
+	else
+		local small = math.floor(size * 0.5)
+		Ui.Frame({ Parent = parent, Position = at + UDim2.fromOffset(size // 4, size // 4), Size = UDim2.fromOffset(small, small), Rotation = 45, BackgroundColor3 = row.Color or Ui.Gold, ZIndex = 13 }, { Ui.Corner(6), Ui.Stroke(), Ui.Shine() })
+	end
+end
+local function tintOf(row)
+	return if row.Rarity == "Secret" then C(70, 62, 92) elseif row.Rarity and row.Rarity ~= "Common" then row.RarityColor else C(176, 190, 226)
+end
+local function drawDetail(row)
+	for _, child in detail:GetChildren() do
+		if child:IsA("GuiObject") then
+			child:Destroy()
+		end
+	end
+	local tint = tintOf(row)
+	Ui.Frame({ Name = "Back", Parent = detail, Position = UDim2.fromOffset(51, 10), Size = UDim2.fromOffset(120, 104), BackgroundColor3 = tint, ZIndex = 12 }, { Ui.Corner(16), Ui.Stroke(Ui.Line, 3), Ui.Shine() })
+	picture(row, detail, UDim2.fromOffset(61, 12), 100)
+	Ui.Text({ Name = "Title", Parent = detail, Position = UDim2.fromOffset(8, 118), Size = UDim2.new(1, -16, 0, 44), Text = row.Title, TextSize = 19, TextColor3 = Ui.Ink, ZIndex = 13 })
+	local y = 166
+	if row.Rarity then
+		local plate = Ui.Text({ Parent = detail, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, y), Size = UDim2.fromOffset(104, 24), Text = row.Rarity, TextSize = 15, BackgroundTransparency = 0, BackgroundColor3 = if row.Rarity == "Common" then C(160, 166, 186) else row.RarityColor, Outline = true, ZIndex = 13 })
+		Ui.Corner(8).Parent = plate
+		y += 28
+	end
+	Ui.Text({ Parent = detail, Position = UDim2.fromOffset(8, y), Size = UDim2.new(1, -16, 1, -y - 8 - #(row.Buttons or {}) * 50), Text = row.Sub or "", RichText = true, TextSize = 15, FontFace = Ui.Body, TextColor3 = Ui.Muted, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 13 })
+	for i, def in row.Buttons or {} do
+		local button = Ui.Button({ Parent = detail, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -8 - (#row.Buttons - i) * 50), Size = UDim2.new(1, -24, 0, 44), Text = def.Text, TextSize = 20, BackgroundColor3 = if def.Enabled == false then Ui.Grey else def.Color or Ui.Green, ZIndex = 13 }, def.Run)
+		if Ui.Press and not Ui.PressNow and def.Enabled ~= false and string.sub(def.Text, 1, #Ui.Press) == Ui.Press and presses(row) then
+			Ui.PressNow = def.Run
+			Ui.Point(button, true)
+			button.Hand.Visible = false -- the yellow frame is enough here
+		end
+	end
+end
+local PER_LINE, TILE = 4, 108
+local function drawGrid(open, sections, searching)
+	local all, want = {}, nil
+	for _, section in sections do
+		for _, row in section.Rows do
+			all[row.Key] = row
+			if not want and presses(row) then
+				want = row.Key
+			end
+		end
+	end
+	local pick = all[open.Pick or ""]
+	if want and not (pick and presses(pick)) then
+		pick = all[want]
+	end
+	local order = 0
+	local function line(name, h)
+		order += 1
+		return Ui.New("Frame", { Name = name, Parent = list, LayoutOrder = order, Size = UDim2.new(1, -2, 0, h), BackgroundTransparency = 1, ZIndex = 12 })
+	end
+	for _, section in sections do
+		if searching and #section.Rows == 0 then
+			continue
+		end
+		pick = pick or section.Rows[1]
+		local top = line("Section", 34)
+		local sign = Ui.Frame({ Parent = top, Size = UDim2.new(1, 0, 1, 0), BackgroundColor3 = window.BackgroundColor3, ZIndex = 12 }, { Ui.Corner(10), Ui.Shine() })
+		Ui.Text({ Parent = sign, Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -150, 1, 0), Text = if section.Name == "Outfits" then section.Name else `{section.Name}  ({#section.Rows})`, TextSize = 20, TextXAlignment = Enum.TextXAlignment.Left, Outline = true, ZIndex = 13 })
+		if section.Button and not searching then
+			Ui.Button({ Parent = sign, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -4, 0.5, 0), Size = UDim2.fromOffset(120, 28), Text = section.Button.Text, TextSize = 16, BackgroundColor3 = Ui.Gold, ZIndex = 14 }, section.Button.Run)
+		end
+		if #section.Rows == 0 then
+			Ui.Text({ Parent = line("Nothing", 30), Size = UDim2.fromScale(1, 1), Text = section.Empty or "", TextSize = 16, FontFace = Ui.Body, TextColor3 = Ui.Muted, ZIndex = 13 })
+		end
+		for first = 1, #section.Rows, PER_LINE do
+			local holder = line("Tiles", 116)
+			for k = 0, PER_LINE - 1 do
+				local row = section.Rows[first + k]
+				if not row then
+					break
+				end
+				local tint, chosen = tintOf(row), row == pick
+				local tile = Ui.New("TextButton", { Name = "Tile", Parent = holder, Text = "", AutoButtonColor = true, Position = UDim2.fromOffset(2 + k * (TILE + 5), 2), Size = UDim2.fromOffset(TILE, 112), BackgroundColor3 = Color3.new(1, 1, 1):Lerp(tint, if row.Rarity == "Secret" then 0.75 else 0.4), ZIndex = 12 }, { Ui.Corner(14), Ui.Stroke(if chosen then C(255, 196, 30) else Ui.Line:Lerp(tint, 0.35), if chosen then 5 else 2.5) })
+				tile:SetAttribute("Key", row.Key)
+				tile.Activated:Connect(function()
+					Ui.OnClick()
+					open.Pick = row.Key
+					Ui.Refresh()
+				end)
+				picture(row, tile, UDim2.fromOffset(18, 6), 72)
+				Ui.Text({ Name = "Name", Parent = tile, Position = UDim2.fromOffset(3, 80), Size = UDim2.new(1, -6, 0, 30), Text = row.Short or row.Title, TextSize = 13, Outline = 2, ZIndex = 14 })
+				if row.Count and row.Count > 1 then
+					Ui.Text({ Name = "Count", Parent = tile, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -6, 0, 3), Size = UDim2.fromOffset(50, 22), Text = "x" .. row.Count, TextSize = 18, TextXAlignment = Enum.TextXAlignment.Right, Outline = true, ZIndex = 14 })
+				end
+				if row.On then -- you wear it, or it works for you
+					Ui.Text({ Name = "On", Parent = tile, Position = UDim2.fromOffset(4, 4), Size = UDim2.fromOffset(26, 22), BackgroundTransparency = 0, BackgroundColor3 = Ui.Green, Text = "✓", TextSize = 17, ZIndex = 14 }, nil)
+				end
+			end
+		end
+	end
+	detail.Visible = pick ~= nil
+	if pick then
+		drawDetail(pick)
+	end
+end
+
 -- view: { Head = string, Rows = { { Color, Title, TitleColor, Sub, Badge, Buttons = { { Text, Color, Enabled, Run } } } } }
 function Ui.Refresh()
 	local open = Ui.Open
@@ -403,7 +519,20 @@ function Ui.Refresh()
 		end)
 		Ui.Text({ Name = "Sign", Parent = button, Position = UDim2.fromOffset(0, 3), Size = UDim2.new(1, 0, 0, 26), Text = SIGN[name] or "⭐", TextSize = 21, ZIndex = 2 })
 	end
+	-- one page needs no tabs: more room for the things
+	tabs.Visible = #open.Tabs > 1
+	paper.Position = UDim2.fromOffset(14, if tabs.Visible then 116 else 58)
+	paper.Size = UDim2.new(1, -28, 1, if tabs.Visible then -130 else -72)
 	local view = open.Draw(open.Tab)
+	detail.Visible = false
+	if view.Grid then
+		view.Rows = {}
+		for _, section in view.Grid do
+			for _, row in section.Rows do
+				table.insert(view.Rows, row)
+			end
+		end
+	end
 	head.Text = view.Head or ""
 	tip.Visible = head.Text ~= ""
 	-- searching only makes sense in a long list
@@ -417,7 +546,9 @@ function Ui.Refresh()
 	end
 	local top = if view.Input then 106 elseif view.Filter then 84 elseif tip.Visible then 44 else 8
 	list.Position = UDim2.fromOffset(8, top)
-	list.Size = UDim2.new(1, -16, 1, -top - 6)
+	list.Size = UDim2.new(1, if view.Grid then -244 else -16, 1, -top - 6)
+	detail.Position = UDim2.new(1, -8, 0, top + 4)
+	detail.Size = UDim2.new(0, 222, 1, -top - 12)
 	rarityButton.Text = "Rarity: " .. RARITIES[filter.Rarity]
 	orderButton.Text = if filter.Name then "A - Z" else "Best first"
 	view.Rows = view.Rows or {}
@@ -435,6 +566,16 @@ function Ui.Refresh()
 	if view.Cards then
 		Ui.PressNow = nil
 		drawCards(view.Cards, fresh and not Ui.Calm)
+		window.Visible = true
+		shade.Visible = true
+		return
+	end
+	if view.Grid then
+		Ui.PressNow = nil
+		for _, section in view.Grid do
+			section.Rows = if view.Filter then filtered(section.Rows) else section.Rows
+		end
+		drawGrid(open, view.Grid, search.Text ~= "" or filter.Rarity > 1)
 		window.Visible = true
 		shade.Visible = true
 		return
@@ -457,7 +598,7 @@ function Ui.Refresh()
 			local def = buttons[b]
 			local w = (def.Width or 92) + 10
 			local button = Ui.Button({ Parent = frame, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -width, 0.5, 0), Size = UDim2.fromOffset(w, 54), Text = def.Text, TextSize = 19, BackgroundColor3 = if def.Enabled == false then Ui.Grey else def.Color or Ui.Green, ZIndex = 13 }, def.Run)
-			if Ui.Press and not pointed and def.Enabled ~= false and string.sub(def.Text, 1, #Ui.Press) == Ui.Press and (not Ui.PressRow or string.find(row.Sub or "", Ui.PressRow, 1, true)) then
+			if Ui.Press and not pointed and def.Enabled ~= false and string.sub(def.Text, 1, #Ui.Press) == Ui.Press and (not Ui.PressRow or string.find(row.Sub or "", Ui.PressRow or "", 1, true)) then
 				pointed = true
 				Ui.PressNow = def.Run
 				Ui.Point(button, true)

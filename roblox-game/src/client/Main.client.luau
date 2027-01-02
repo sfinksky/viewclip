@@ -24,6 +24,8 @@ local Icon = require(script.Parent:WaitForChild("Icon"))
 local Extra = require(script.Parent:WaitForChild("Extra"))
 local Juice = require(script.Parent:WaitForChild("Juice"))
 local Show = require(script.Parent:WaitForChild("Show"))
+local Mirror = require(script.Parent:WaitForChild("Mirror"))
+local Anime = require(script.Parent:WaitForChild("Anime"))
 local Weather = require(Shared.Config.Weather)
 local Stock = require(Shared.Config.Stock)
 local Quests = require(Shared.Config.Quests)
@@ -220,7 +222,7 @@ local function gemRows(makeButtons)
 		return rarityIndex(Gems.ById[key].Rarity) * 100 - Gems.ById[key].Index
 	end) do
 		local gem, amount = Gems.ById[id], state.Profile.Gems[id]
-		table.insert(rows, rarityRow({ Color = gem.Color, Icon = "gem_" .. gem.Id, Title = `{gem.Name}  x{amount}`, Sub = `{comma(Balance.GemValue[gem.Rarity])} gold each`, Buttons = makeButtons and makeButtons(gem, amount) }, gem.Rarity))
+		table.insert(rows, rarityRow({ Color = gem.Color, Icon = "gem_" .. gem.Id, Key = "gem" .. id, Short = gem.Name, Count = amount, Title = `{gem.Name}  x{amount}`, Sub = `{comma(Balance.GemValue[gem.Rarity])} gold each`, Buttons = makeButtons and makeButtons(gem, amount) }, gem.Rarity))
 	end
 	return rows
 end
@@ -233,7 +235,7 @@ local function gearRows(makeButtons)
 		local gem = Gems.ById[gear.Gem]
 		local worn = p.Equipped[slotOf(gear.Kind)] == key
 		local icon, iconSlot = Extra.GearIcon(gear.Kind, gear.Gem)
-		table.insert(rows, rarityRow({ Color = if gem then gem.Color else C(150, 104, 64), Icon = icon, IconSlot = iconSlot, Title = gearName(gear) .. (if worn then "  (equipped)" else ""), Sub = gearStat(gear) .. (if worn then "" else `   {compare(gear)}`), Buttons = makeButtons(key, gear, worn) }, if gem then gem.Rarity else "Common"))
+		table.insert(rows, rarityRow({ Color = if gem then gem.Color else C(150, 104, 64), Key = "gear" .. key, Short = gearName(gear), Sign = if gear.Kind == "Staff" then "🪄" else "🗡️", On = worn, Icon = icon, IconSlot = iconSlot, Title = gearName(gear) .. (if worn then "  (equipped)" else ""), Sub = gearStat(gear) .. (if worn then "" else `   {compare(gear)}`), Buttons = makeButtons(key, gear, worn) }, if gem then gem.Rarity else "Common"))
 	end
 	return rows
 end
@@ -244,7 +246,7 @@ local function petRows()
 	end) do
 		local pet = Pets.ById[p.Pets[key].Pet]
 		local placed = table.find(p.Farm.Placed, key) ~= nil
-		table.insert(rows, rarityRow({ Color = pet.Color, Icon = pet.Id, Title = Extra.PetName(p.Pets[key]) .. (if placed then "  (on farm)" else "") .. (if p.Equipped.Companion == key then "  (with you)" else ""), Sub = `{string.format("%g", Formulas.PetRate(p.Pets[key]))} gold/s`, Buttons = { { Text = "More", Color = Ui.Blue, Width = 70, Run = function()
+		table.insert(rows, rarityRow({ Color = pet.Color, Key = "pet" .. key, Short = Extra.PetName(p.Pets[key]), On = placed or p.Equipped.Companion == key, Icon = pet.Id, Title = Extra.PetName(p.Pets[key]) .. (if placed then "  (on farm)" else "") .. (if p.Equipped.Companion == key then "  (with you)" else ""), Sub = `{string.format("%g", Formulas.PetRate(p.Pets[key]))} gold/s`, Buttons = { { Text = "More", Color = Ui.Blue, Width = 70, Run = function()
 			Menus.Pet(key)
 		end }, if placed
 			then { Text = "Remove", Color = Ui.Grey, Run = function()
@@ -267,26 +269,54 @@ local function equipButtons(key, gear, worn)
 	end } }
 end
 
-local function withBest(rows)
-	table.insert(rows, 1, { Color = Ui.Gold, Title = "Wear my best gear", Sub = "Picks your strongest weapon and armor", Buttons = { { Text = "Do it!", Color = Ui.Gold, Width = 110, Run = function()
-		request("EquipBest")
-	end } } })
-	return rows
+Scene.OnCave = function(theme, color)
+	Anime.Cave = if theme then 0.2 else 0
+	Mirror.Update(theme, color)
 end
-
 -------------------------------------------------------------- menus
+-- everything you own in one window: tap a picture, its buttons are on the right
 function Menus.Inventory()
-	Ui.Show("Inventory", { "Gems", "Gear", "Pets", "Presets" }, function(tab)
-		local d = state.Derived
-		if tab == "Gems" then
-			return { Head = "Take gems to the Blacksmith to make gear - or sell them for gold.", Rows = gemRows(), Filter = true, Empty = "No gems yet. Clear a dungeon!" }
-		elseif tab == "Gear" then
-			return { Head = `Damage {d.Damage}   |   Armor {d.Armor}{if d.SetBonus then `   |   {d.SetBonus} set bonus +10%` else ""}`, Rows = withBest(gearRows(equipButtons)), Filter = true }
-		elseif tab == "Pets" then
-			return { Head = `Farm: {#state.Profile.Farm.Placed}/{Formulas.FarmSlots(state.Profile)} pets, {d.Rate} gold/s`, Rows = petRows(), Filter = true, Empty = "No pets yet. Visit the Egg Shop!" }
+	Ui.Show("Inventory", { "All" }, function()
+		local p, d = state.Profile, state.Derived
+		local eggs, amount = {}, {}
+		for _, egg in p.Eggs do
+			if not egg.Nest then
+				amount[egg.Egg] = (amount[egg.Egg] or 0) + 1
+			end
 		end
-		return Extra.LoadoutView()
-	end, if state.Profile.Tutorial.Flags.CraftArmor then "Gear" else "Gems")
+		for _, egg in Eggs.List do
+			if amount[egg.Id] then
+				table.insert(eggs, rarityRow({ Key = "egg" .. egg.Id, Short = egg.Name, Count = amount[egg.Id], Color = Ui.Gold, Icon = egg.Model, Title = egg.Name, Sub = "Put it in a nest on your farm", Buttons = { { Text = "To my farm", Enabled = state.Run == nil, Run = function()
+					Ui.Close()
+					request("GoToFarm")
+				end } } }, egg.Id))
+			end
+		end
+		local outfits = Extra.LoadoutView().Rows
+		for i, row in outfits do
+			row.Key, row.Short, row.Sign = "outfit" .. i, `Outfit {i}`, "👕"
+			row.Title = row.Short
+		end
+		local gems = gemRows(function()
+			return { { Text = "Make gear", Color = Ui.Blue, Enabled = state.Run == nil, Run = function()
+				Ui.Close()
+				Ui.Toast("Take your gems to the Blacksmith!")
+			end } }
+		end)
+		return {
+			Head = `Damage {d.Damage}   |   Armor {d.Armor}   |   Pets {d.Rate} gold/s{if d.SetBonus then `   |   {d.SetBonus} set +10%` else ""}`,
+			Filter = true,
+			Grid = {
+				{ Name = "Gear", Rows = gearRows(equipButtons), Button = { Text = "Wear best", Run = function()
+					request("EquipBest")
+				end } },
+				{ Name = "Gems", Rows = gems, Empty = "No gems yet. Clear a dungeon!" },
+				{ Name = "Pets", Rows = petRows(), Empty = "No pets yet. Visit the Egg Shop!" },
+				{ Name = "Eggs", Rows = eggs, Empty = "No eggs. Buy one in the Egg Shop!" },
+				{ Name = "Outfits", Rows = outfits },
+			},
+		}
+	end)
 end
 function Menus.Pets()
 	Ui.Show("Pets & Farm", { "My Pets", "Farm", "Weather" }, function(tab)

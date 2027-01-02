@@ -15,6 +15,7 @@ local Formulas = require(Shared.Util.Formulas)
 local Weather = require(Shared.Config.Weather)
 local Eggs = require(Shared.Config.Eggs)
 local Sounds = require(Shared.Config.Sounds)
+local OwnSounds = require(Shared.Config.OwnSounds)
 local SoundService = game:GetService("SoundService")
 local Fonts = require(Shared.Config.Fonts)
 local Anime = require(script.Parent:WaitForChild("Anime"))
@@ -54,7 +55,14 @@ end
 local players = {}
 local function soundOf(name)
 	local sound = players[name]
-	if not sound then
+	if not sound and (OwnSounds[name] or 0) > 0 then
+		sound = Instance.new("Sound")
+		sound.Name = name
+		sound.SoundId = "rbxassetid://" .. OwnSounds[name]
+		sound.Volume = 0.5 -- the files themselves are already mixed
+		sound.Parent = SoundService
+		players[name] = sound
+	elseif not sound then
 		local audio = SoundService:FindFirstChild("LevelUpAudio")
 		sound = audio and audio:FindFirstChild(name)
 		local def = Sounds[name]
@@ -73,31 +81,55 @@ local function soundOf(name)
 end
 -- little melodies and mixed sounds: { sound, seconds later, speed }
 local MIX = {
-	LevelUp = { { "LevelUp", 0, 1 }, { "LevelUp", 0.13, 1.26 }, { "LevelUp", 0.26, 1.5 }, { "LevelUp", 0.42, 2 }, { "Victory", 0.42, 1 } },
-	Victory = { { "Victory", 0, 1 }, { "Hatch", 0.2, 1 }, { "Hatch", 0.35, 1.26 }, { "Hatch", 0.5, 1.5 } },
-	Hatch = { { "Hatch", 0, 1 }, { "Hatch", 0.16, 1.25 }, { "Hatch", 0.32, 1.5 }, { "Hatch", 0.5, 2 } },
-	Craft = { { "Craft", 0, 1 }, { "Hatch", 0.1, 1.5 }, { "Hatch", 0.24, 2 } },
+	LevelUp = { { "Ping", 0, 1 }, { "Ping", 0.1, 1.26 }, { "Ping", 0.2, 1.5 }, { "Ping", 0.32, 2 }, { "Victory", 0.32, 1 } },
+	Victory = { { "Victory", 0, 1 }, { "Ping", 0.18, 1.5 } },
+	Hatch = { { "Ping", 0, 1 }, { "Ping", 0.12, 1.26 }, { "Ping", 0.24, 1.5 }, { "Ping", 0.38, 2 } },
+	Craft = { { "Craft", 0, 1 }, { "Ping", 0.12, 1.5 } },
 	Coin = { { "Coin", 0, 1 }, { "Coin", 0.07, 1.34 } },
-	Drop = { { "Drop", 0, 1 }, { "Drop", 0.08, 1.26 }, { "Drop", 0.16, 1.5 } },
-	Jump = { { "Jump", 0, 1 }, { "Drop", 0.05, 0.8 } },
+	Drop = { { "Ping", 0, 1.26 }, { "Ping", 0.08, 1.6 } },
+	Jump = { { "Jump", 0, 1 }, { "Air", 0.03, 1.2 } },
+	Slam = { { "Slam", 0, 1 }, { "Hit", 0.02, 0.7 } },
 }
 local VARY = { Swing = true, Staff = true, Hit = true, Hurt = true, Slam = true, Click = true }
-local function playOne(name, speed)
-	local sound = soundOf(name)
-	if sound then -- a copy, so that quick sounds do not cut each other off
-		local copy = sound:Clone()
-		copy.PlaybackSpeed = sound.PlaybackSpeed * speed
-		copy.Parent = SoundService
-		copy:Play()
-		task.delay(4, copy.Destroy, copy)
+-- Everything runs through one group: it takes the sharp high tones away and never lets many sounds together get loud.
+Scene.Loud = { 0.45, 1, 1.7 } -- quiet, normal, loud (More > Settings > Sound volume)
+local MOST_VOICES, GAP = 7, 0.06 -- at most this many at once, and never the same one twice in the same moment
+local group, voices, lastPlayed = nil, 0, {}
+local function effects()
+	if not group then
+		group = Instance.new("SoundGroup")
+		group.Name = "Effects"
+		local soften, limit = Instance.new("EqualizerSoundEffect"), Instance.new("CompressorSoundEffect")
+		soften.LowGain, soften.MidGain, soften.HighGain, soften.Priority = 1, 0, -9, 1
+		limit.Threshold, limit.Ratio, limit.Attack, limit.Release, limit.GainMakeup, limit.Priority = -22, 12, 0.005, 0.12, 0, 2
+		soften.Parent, limit.Parent, group.Parent = group, group, SoundService
 	end
+	group.Volume = Scene.Loud[Scene.Settings.Volume or 2] or 1
+	return group
 end
-function Scene.Sound(name, speed)
-	if not Scene.Settings.Sound then
+local function playOne(name, speed)
+	local sound, now = soundOf(name), os.clock()
+	if not sound or voices >= MOST_VOICES or now - (lastPlayed[name] or -9) < GAP then
 		return
 	end
-	speed = (speed or 1) * (if VARY[name] then 0.92 + math.random() * 0.16 else 1)
-	for _, each in MIX[name] or { { name, 0, 1 } } do
+	lastPlayed[name] = now
+	voices += 1
+	local copy = sound:Clone() -- a copy, so that quick sounds do not cut each other off
+	copy.PlaybackSpeed = sound.PlaybackSpeed * speed
+	copy.SoundGroup = effects()
+	copy.Parent = SoundService
+	copy:Play()
+	task.delay(1.2, function()
+		voices -= 1
+	end)
+	task.delay(4, copy.Destroy, copy)
+end
+function Scene.Sound(name, speed)
+	if Scene.Settings.Sound == false then
+		return
+	end
+	speed = (speed or 1) * (if VARY[name] then 0.94 + math.random() * 0.12 else 1)
+	for _, each in (OwnSounds[name] or 0) == 0 and MIX[name] or { { name, 0, 1 } } do
 		if each[2] == 0 then
 			playOne(each[1], each[3] * speed)
 		else
@@ -1538,6 +1570,7 @@ function Scene.After(fn, ...) -- rewards and windows wait until the film of a fi
 	end)
 end
 Scene.Dark = 0 -- 1 = the cave is almost black (only for a moment, when a boss is finished)
+Scene.OnCave = function(_theme, _color) end -- set by Main: the shining floor
 function Scene.Sky()
 	local now = Workspace:GetServerTimeNow()
 	local theme = THEMES[Scene.Theme or ""]
@@ -1549,8 +1582,10 @@ function Scene.Sky()
 		Lighting.FogColor, Lighting.FogEnd = BLACK:Lerp(theme.Fog, light):Lerp(C(120, 44, 14), Scene.Dark * 0.5), theme.Far
 		rainfall(nil)
 		skySigns(nil)
+		Scene.OnCave(Scene.Theme, theme.Fog)
 		return
 	end
+	Scene.OnCave(nil)
 	-- 270 s day, 30 s evening (warm light, never really dark), same clock as the server's egg timers
 	local cycle = Balance.DaySeconds + Balance.NightSeconds
 	local p = now % cycle

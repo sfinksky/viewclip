@@ -39,6 +39,20 @@ end
 
 -------------------------------------------------------------- one animation: runs every frame, always ends, always gives the camera back
 local film = nil -- the one that holds the camera
+-- Roblox goes on looking in the direction the camera has now. So turn it first:
+-- behind the player, a little from above, never from the floor up.
+local function giveBack(me)
+	local camera, root = Workspace.CurrentCamera, body()
+	local look = me.Face or me.Home.LookVector
+	local flat = V(look.X, 0, look.Z)
+	if root and flat.Magnitude > 0.05 then
+		local eye = root.Position + V(0, 1.5, 0)
+		camera.CFrame = CFrame.lookAt(eye - (flat.Unit + V(0, -0.34, 0)).Unit * 14, eye)
+	else
+		camera.CFrame = me.Home
+	end
+	camera.CameraType = Enum.CameraType.Custom
+end
 local function run(seconds, step, done)
 	local me = { Things = {}, Start = os.clock(), Over = false }
 	local theme, loop = Scene.Theme, nil
@@ -49,7 +63,10 @@ local function run(seconds, step, done)
 	function me.Look(view, quick)
 		local camera = Workspace.CurrentCamera
 		if film ~= me then
+			me.Home = camera.CFrame -- how the player looked before; it comes back at the end
 			if film then
+				me.Home = film.Home
+				film.Next = true
 				film.Stop()
 			end
 			film = me
@@ -69,7 +86,9 @@ local function run(seconds, step, done)
 		loop:Disconnect()
 		if film == me then
 			film = nil
-			Workspace.CurrentCamera.CameraType = Enum.CameraType.Custom
+			if not me.Next then
+				giveBack(me)
+			end
 		end
 		for _, each in me.Things do
 			if typeof(each) == "table" and each.Model then
@@ -548,7 +567,7 @@ function Show.Buy(egg)
 			this.Look(view * CFrame.new(0, 0, -math.clamp(t - 0.95, 0, 1) * 3.5), 0.3)
 		elseif film == this then -- the camera is free again while the egg flies to the player
 			film = nil
-			Workspace.CurrentCamera.CameraType = Enum.CameraType.Custom
+			giveBack(this)
 		end
 		if t < 0.25 then
 			pose(visual, CFrame.new(hand) * CFrame.Angles(0, 0, math.sin(t * 40) * 0.2), 0.6)
@@ -733,6 +752,8 @@ function Show.Boss(data)
 	data.Face = CFrame.lookAt(at, at + away)
 	local color = C(255, 84, 84)
 	run(1.7, function(t, this)
+		local here = body()
+		this.Face = if here then at - here.Position else -away -- afterwards you look at the boss
 		if not data.Root.Parent then
 			this.Stop()
 			return
@@ -877,7 +898,6 @@ function Show.Finale(data, last)
 		end
 		if once(this, "Hit", t, FALL) then
 			Scene.Sound("Slam", 0.8)
-			Scene.Sound("Slam", 1.3)
 			Fx.Shake(2.6)
 			Anime.Smear(20)
 			Anime.Impact(color)

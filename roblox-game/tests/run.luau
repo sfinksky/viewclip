@@ -1054,7 +1054,7 @@ section("client: every menu and effect", function()
 		task.wait()
 	end
 	frames(20)
-	check("hub music fades in", audio.Music_Hub.TestPlaying and math.abs(audio.Music_Hub.Volume - 0.3) < 0.001 and not audio.Music_Boss.TestPlaying, audio.Music_Hub.Volume)
+	check("hub music fades in", audio.Music_Hub.TestPlaying and math.abs(audio.Music_Hub.Volume - 0.2) < 0.001 and not audio.Music_Boss.TestPlaying, audio.Music_Hub.Volume)
 	check("music can be switched off", H.Call(env, player, "SetSetting", "Music", false) == true)
 	H.Tick(env, 0.5)
 	frames(20)
@@ -1062,7 +1062,7 @@ section("client: every menu and effect", function()
 	H.Call(env, player, "SetSetting", "Music", true)
 	H.Tick(env, 0.5)
 	frames(20)
-	check("music is back", audio.Music_Hub.TestPlaying and audio.Music_Hub.Volume > 0.29)
+	check("music is back", audio.Music_Hub.TestPlaying and audio.Music_Hub.Volume > 0.19)
 	shoot("hud")
 	local function rows()
 		local n = 0
@@ -1072,10 +1072,27 @@ section("client: every menu and effect", function()
 		return n
 	end
 	check("open inventory", press("Inventory") and window.Visible)
-	for _, tab in { "Gems", "Gear", "Pets", "Presets" } do
-		check("inventory " .. tab, press(tab, window) and rows() >= 2, rows())
+	local function tiles()
+		local seen = {}
+		for _, d in window:GetDescendants() do
+			if d.Name == "Tile" then
+				for _, kind in { "gear", "gem", "pet", "egg", "outfit" } do
+					seen[kind] = (seen[kind] or 0) + (if string.sub(d:GetAttribute("Key"), 1, #kind) == kind then 1 else 0)
+				end
+			end
+		end
+		return seen
 	end
-	press("Gear", window)
+	local all = tiles()
+	check("everything in one window", (all.gear or 0) >= 3 and (all.gem or 0) >= 3 and (all.pet or 0) >= 1 and (all.outfit or 0) >= 1, `{all.gear} {all.gem} {all.pet} {all.egg} {all.outfit}`)
+	for _, d in window:GetDescendants() do -- tap another picture: its own text and buttons
+		if d.Name == "Tile" and string.find(d:GetAttribute("Key"), "^pet") then
+			d.Activated:Fire()
+			break
+		end
+	end
+	check("tap a pet in the inventory", press("More", window) and window.Visible)
+	press("Inventory")
 	shoot("inventory")
 	check("robux shop only announces", press("Shop") and press("Robux", window) and #(window:GetDescendants()) > 200)
 	local cards = 0
@@ -1339,7 +1356,35 @@ section("client: every menu and effect", function()
 		local boss = { Root = golem, Radius = 4 }
 		play("boss", 2.2, function() Show.Boss(boss) end, onStage)
 		check("boss falls and looks at the player", boss.Fall and boss.Face.LookVector:Dot((player.Character.HumanoidRootPart.CFrame.Position - golem.CFrame.Position).Unit) > 0.9)
+		-- the camera looked up from the floor: afterwards it is behind the player again and looks a little down, at the boss
+		camera.CFrame = CFrame.lookAt(Vector3.new(0, 1, 0), Vector3.new(0, 30, -5))
+		play("boss again", 2.2, function() Show.Boss(boss) end, onStage)
+		do
+			local me, look = player.Character.HumanoidRootPart.CFrame.Position, camera.CFrame.LookVector
+			local flat = (golem.CFrame.Position - me) * Vector3.new(1, 0, 1)
+			check("camera is free and good after the boss film", camera.CFrame.Position.Y > me.Y + 3 and look.Y < -0.2 and look.Y > -0.5 and look:Dot(flat.Unit) > 0.85, `{camera.CFrame.Position} {look}`)
+		end
 		golem:Destroy()
+		do -- the shining dungeon floor
+			local Mirror = env.require(env.game:GetService("StarterPlayer").StarterPlayerScripts.LevelUp.Mirror)
+			local World = env.require(env.game:GetService("ServerScriptService").Services.World)
+			local flipped = Mirror.Flip(CFrame.new(1, 5, 2) * CFrame.Angles(0.4, 0.7, 0.2), 1)
+			local up, was = flipped.UpVector, (CFrame.new(1, 5, 2) * CFrame.Angles(0.4, 0.7, 0.2)).UpVector
+			check("mirrored place", math.abs(flipped.Position.Y + 3) < 0.001 and (up * Vector3.new(1, -1, 1) - was).Magnitude < 0.001 and math.abs(flipped.RightVector:Cross(up).Z + flipped.LookVector.Z) < 0.001, `{flipped.Position} {up} {was}`)
+			local stand = player.Character.HumanoidRootPart
+			local before = stand.CFrame
+			for _, theme in { "Mine", "Crypt", "Ice", "Fire", "Celestial", "Void", "World" } do
+				local arena = World.BuildArena(theme, 7)
+				arena.Parent = env.game:GetService("Workspace").ActiveDungeons
+				stand.CFrame = CFrame.new(World.ArenaOrigin(7) + Vector3.new(0, 4, 20))
+				Mirror.Update(theme, Color3.new(1, 1, 1))
+				check("shining floor " .. theme, if theme == "World" then Mirror.Count() == 0 else Mirror.Count() > 60 and Mirror.Count() <= 260 and arena.Floor.Transparency > 0.3, Mirror.Count())
+				Mirror.Update(nil)
+				check("floor is normal again " .. theme, Mirror.Count() == 0 and arena.Floor.Transparency == 0)
+				arena:Destroy()
+			end
+			stand.CFrame = before
+		end
 		-- every rarity has its own hatching; every attack has its picture; nothing stays behind
 		local Juice, Anime = env.require(env.game:GetService("StarterPlayer").StarterPlayerScripts.LevelUp.Juice), env.require(env.game:GetService("StarterPlayer").StarterPlayerScripts.LevelUp.Anime)
 		local EggList, GemList = env.require(Config.Eggs).List, env.require(Config.Gems).List

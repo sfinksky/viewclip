@@ -35,6 +35,9 @@ local function attach(template: BasePart, limb: BasePart, c0: CFrame, size: Vect
 	part.CanTouch = false
 	part.CanQuery = false
 	part.Massless = true
+	if part.Material ~= Enum.Material.Neon then
+		part.Reflectance = 0.1 -- a layer of clear varnish on weapons and armor
+	end
 	part.CFrame = limb.CFrame * c0
 	local weld = Instance.new("Weld")
 	weld.Part0 = limb

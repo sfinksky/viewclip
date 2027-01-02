@@ -154,6 +154,7 @@ local blur, blurNow = Instance.new("BlurEffect"), 0
 local bloom = Lighting:FindFirstChild("Glow") or Instance.new("BloomEffect") -- the village already has one; it only gets stronger
 bloom.Name, bloom.Parent = "Glow", Lighting
 local GLOW = 0.45
+Anime.Cave = 0 -- lights glow more in a dungeon
 blur.Name, blur.Size, blur.Parent = "AnimeBlur", 0, Lighting
 function Anime.Smear(size)
 	if not Anime.Calm() then
@@ -844,7 +845,7 @@ RunService.RenderStepped:Connect(function()
 	end
 	blurNow *= 0.84
 	blur.Size = if blurNow < 0.3 then 0 else blurNow
-	bloom.Intensity += (GLOW + math.min(0.35, #lights * 0.05) - bloom.Intensity) * 0.2
+	bloom.Intensity += (GLOW + Anime.Cave + math.min(0.35, #lights * 0.05) - bloom.Intensity) * 0.2
 	for i = #effects, 1, -1 do
 		local me = effects[i]
 		local t = now - me.Start
