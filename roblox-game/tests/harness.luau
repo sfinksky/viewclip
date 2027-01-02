@@ -58,7 +58,7 @@ local function prop(class, name, default)
 end
 for class, names in {
 	Players = { "PlayerAdded", "PlayerRemoving" }, Player = { "CharacterAdded", "CharacterAppearanceLoaded" }, Humanoid = { "Died" }, RunService = { "Heartbeat", "RenderStepped", "PreSimulation" },
-	RemoteEvent = { "OnClientEvent" }, TextButton = { "Activated" }, TextBox = { "FocusLost" }, MarketplaceService = { "PromptGamePassPurchaseFinished" }, GuiObject = { "InputBegan", "InputEnded" }, UserInputService = { "InputBegan", "InputEnded" }, ProximityPromptService = { "PromptTriggered" },
+	RemoteEvent = { "OnClientEvent" }, TextButton = { "Activated", "MouseButton1Down", "MouseButton1Up" }, TextBox = { "FocusLost" }, MarketplaceService = { "PromptGamePassPurchaseFinished" }, GuiObject = { "InputBegan", "InputEnded", "MouseEnter", "MouseLeave" }, UserInputService = { "InputBegan", "InputEnded" }, ProximityPromptService = { "PromptTriggered" },
 	Instance = { "ChildAdded", "ChildRemoved", "Destroying" },
 } do
 	for _, name in names do
@@ -148,7 +148,13 @@ method("Workspace", "BulkMoveTo", function(_, parts, frames)
 		p.CFrame = frames[i]
 	end
 end)
-method("Sound", "Play", function() end)
+prop("Sound", "TestPlaying", false)
+method("Sound", "Play", function(self)
+	self.TestPlaying = true
+end)
+method("Sound", "Stop", function(self)
+	self.TestPlaying = false
+end)
 method("TweenService", "Create", function()
 	return { Play = function() end }
 end)

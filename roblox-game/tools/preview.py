@@ -3,7 +3,7 @@ import bpy, json, sys, math, os
 from mathutils import Matrix, Vector
 data = json.load(open(sys.argv[1])); out = sys.argv[2]
 V = lambda x, y, z: Vector((x, -z, y))      # Roblox (Y up) -> Blender (Z up)
-CAMS = {'Hub': [('hub_overview', (0, 120, 215), (0, 0, 5), 50), ('hub_spawn', (0, 15, 92), (0, 9, 0), 70), ('hub_farm', (-62, 30, 30), (-118, 0, -20), 60)],
+CAMS = {'Shops': [('shop_smith', (-3, 13, 30), (0, 12, -18), 56), ('shop_egg', (-4, 13, 11), (-52, 12, 14), 56), ('shop_gem', (4, 13, 11), (52, 12, 14), 56)], 'Hub': [('hub_overview', (0, 120, 215), (0, 0, 5), 50), ('hub_spawn', (0, 15, 92), (0, 9, 0), 70), ('hub_farm', (-62, 30, 30), (-118, 0, -20), 60)],
 **{k: [('arena_' + k.lower(), (0, 26 if k != 'World' else 34, 3050 if k != 'World' else 3062), (0, 4, 2988), 58)] for k in ('Mine', 'Crypt', 'Ice', 'Fire', 'Celestial', 'Void', 'World')}}
 for name, parts in data.items():
     if len(sys.argv) > 3 and name not in sys.argv[3].split(','): continue

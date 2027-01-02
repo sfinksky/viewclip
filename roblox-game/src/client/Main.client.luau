@@ -20,6 +20,7 @@ local Dungeons = require(Shared.Config.Dungeons)
 local Formulas = require(Shared.Util.Formulas)
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local Scene = require(script.Parent:WaitForChild("Scene"))
+local Icon = require(script.Parent:WaitForChild("Icon"))
 local Extra = require(script.Parent:WaitForChild("Extra"))
 local Weather = require(Shared.Config.Weather)
 local Quests = require(Shared.Config.Quests)
@@ -49,6 +50,8 @@ local function request(action, ...)
 		if ok then
 			if action == "Craft" or action == "Upgrade" or action == "Equip" then
 				Scene.Sound("Craft")
+			elseif action == "ClaimEgg" then
+				Scene.Sound("Hatch")
 			elseif action == "SellGem" or action == "CollectGold" or action == "ClaimQuest" then
 				Scene.Sound("Coin")
 			end
@@ -58,22 +61,25 @@ end
 
 -------------------------------------------------------------- HUD
 local root = Ui.Root
-local info = Ui.Frame({ Parent = root, Position = O(12, 10), Size = O(222, 74), BackgroundColor3 = Ui.DarkWood, BackgroundTransparency = 0.1 }, { Ui.Corner(12), Ui.Stroke() })
+local info = Ui.Frame({ Parent = root, Position = O(12, 10), Size = O(222, 74), BackgroundColor3 = Ui.Wood }, { Ui.Corner(14), Ui.Stroke(), Ui.Shine() })
 local rankLabel = Ui.Text({ Parent = info, Position = O(12, 6), Size = O(198, 28), TextSize = 20, TextXAlignment = Enum.TextXAlignment.Left, Outline = true })
-local _, xpFill, xpLabel = Ui.Bar({ Parent = info, Position = O(12, 40), Size = O(198, 22) }, C(96, 170, 255))
-local goldLabel = Ui.Text({ Parent = root, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 10), Size = O(210, 46), TextSize = 23, TextColor3 = C(255, 222, 110), BackgroundTransparency = 0.1, BackgroundColor3 = Ui.DarkWood })
-Ui.Corner(12).Parent = goldLabel
-Ui.Stroke().Parent = goldLabel
+local _, xpFill, xpLabel = Ui.Bar({ Parent = info, Position = O(12, 40), Size = O(198, 22) }, C(60, 190, 255))
+local goldBox = Ui.Frame({ Name = "Gold", Parent = root, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 10), Size = O(192, 46), BackgroundColor3 = Ui.DarkWood }, { Ui.Corner(23), Ui.Stroke(), Ui.Shine() })
+local coin = Ui.Frame({ Name = "Coin", Parent = goldBox, Position = O(-6, -4), Size = O(54, 54), BackgroundColor3 = C(255, 190, 30) }, { Ui.Corner(27), Ui.Stroke(), Ui.Shine() })
+Ui.Text({ Parent = coin, Position = O(8, 8), Size = O(38, 38), BackgroundTransparency = 0, BackgroundColor3 = C(255, 222, 90), Text = "$", TextSize = 28, Outline = true }, nil)
+coin:FindFirstChildOfClass("TextLabel").Name = "Sign"
+Ui.Corner(19).Parent = coin.Sign
+local goldLabel = Ui.Text({ Parent = goldBox, Position = O(52, 0), Size = UDim2.new(1, -62, 1, 0), TextSize = 23, TextColor3 = C(255, 226, 74), Outline = true })
 local rateLabel = Ui.Text({ Parent = root, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 58), Size = O(210, 22), TextSize = 15, TextColor3 = C(255, 240, 190), Outline = true })
-local _, hpFill, hpLabel = Ui.Bar({ Parent = root, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -14), Size = O(340, 28) }, C(216, 62, 58))
+local _, hpFill, hpLabel = Ui.Bar({ Parent = root, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -14), Size = O(340, 30) }, C(255, 62, 74))
 
-local waveBox = Ui.Frame({ Parent = root, Visible = false, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 10), Size = O(340, 62), BackgroundTransparency = 0.1 }, { Ui.Corner(12), Ui.Stroke() })
+local waveBox = Ui.Frame({ Parent = root, Visible = false, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 10), Size = O(340, 62) }, { Ui.Corner(14), Ui.Stroke(), Ui.Shine() })
 local waveTitle = Ui.Text({ Parent = waveBox, Position = O(8, 4), Size = O(324, 30), TextSize = 23, Outline = true })
-local waveSub = Ui.Text({ Parent = waveBox, Position = O(8, 34), Size = O(324, 22), TextSize = 16, TextColor3 = C(255, 226, 150) })
+local waveSub = Ui.Text({ Parent = waveBox, Position = O(8, 34), Size = O(324, 22), TextSize = 16, TextColor3 = C(255, 226, 120), Outline = true })
 
-local quest = Ui.Frame({ Parent = root, Visible = false, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 88), Size = O(270, 106), BackgroundColor3 = Ui.Paper }, { Ui.Corner(12), Ui.Stroke() })
+local quest = Ui.Frame({ Parent = root, Visible = false, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 88), Size = O(270, 106), BackgroundColor3 = C(255, 250, 222) }, { Ui.Corner(14), Ui.Stroke(), Ui.Shine(0.9) })
 local questTitle = Ui.Text({ Parent = quest, Position = O(12, 6), Size = O(246, 26), TextSize = 17, TextColor3 = Ui.Ink, TextXAlignment = Enum.TextXAlignment.Left })
-local questHint = Ui.Text({ Parent = quest, Position = O(12, 32), Size = O(246, 40), TextSize = 14, Font = Enum.Font.GothamMedium, TextColor3 = C(104, 74, 54), TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top })
+local questHint = Ui.Text({ Parent = quest, Position = O(12, 32), Size = O(246, 40), TextSize = 14, Font = Enum.Font.GothamMedium, TextColor3 = Ui.Muted, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top })
 Ui.Button({ Parent = quest, Position = O(172, 74), Size = O(88, 26), Text = "Skip", TextSize = 14, BackgroundColor3 = Ui.Grey }, function()
 	Ui.Confirm("Skip the tutorial? You can still do everything on your own.", "Skip", function()
 		request("SkipTutorial")
@@ -353,8 +359,12 @@ function Menus.Shop()
 end
 
 local sideButtons = {}
-for i, def in { { "Inventory", Ui.Wood }, { "Skills", Ui.Wood }, { "Pets", Ui.Wood }, { "Shop", Ui.Wood }, { "More", Ui.Wood }, { "My Farm", Ui.Green } } do
-	sideButtons[def[1]] = Ui.Button({ Parent = root, Position = UDim2.new(0, 12, 0, 94 + (i - 1) * 48), Size = O(122, 42), Text = def[1], BackgroundColor3 = def[2] }, function()
+local SIDE = { -- name, colour, picture, armour slot
+	{ "Inventory", C(54, 132, 255), "gem_rare_ruby" }, { "Skills", C(158, 84, 255), "sword_legendary_dragonfire" }, { "Pets", C(72, 208, 62), "pet_puppy" },
+	{ "Shop", C(255, 84, 132), "egg_fox" }, { "More", C(255, 176, 32), "staff_epic_astral_lotus" }, { "My Farm", C(36, 190, 214), "pet_bunny" },
+}
+for i, def in SIDE do
+	sideButtons[def[1]] = Ui.Button({ Parent = root, Position = O(14 + (i - 1) % 2 * 84, 98 + (i - 1) // 2 * 84), Size = O(76, 76), Text = def[1], TextSize = 15, TextYAlignment = Enum.TextYAlignment.Bottom, BackgroundColor3 = def[2] }, function()
 		if not state then
 			return
 		elseif def[1] == "My Farm" then
@@ -367,10 +377,14 @@ for i, def in { { "Inventory", Ui.Wood }, { "Skills", Ui.Wood }, { "Pets", Ui.Wo
 			Ui.Open.Menu = def[1]
 		end
 	end)
+	local picture = Icon.Single(def[3], def[4], { Position = O(10, 1), Size = O(56, 56) })
+	if picture then
+		picture.Parent = sideButtons[def[1]]
+	end
 end
 
 -------------------------------------------------------------- dungeon buttons and result
-local leave = Ui.Button({ Parent = root, Visible = false, Position = UDim2.new(0, 12, 0, 334), Size = O(122, 42), Text = "Leave", BackgroundColor3 = Ui.Red }, function()
+local leave = Ui.Button({ Parent = root, Visible = false, Position = UDim2.new(0, 14, 0, 352), Size = O(160, 42), Text = "Leave", BackgroundColor3 = Ui.Red }, function()
 	Ui.Confirm("Leave now? Gems you already earned stay yours, but there is no completion reward.", "Leave", function()
 		request("LeaveDungeon")
 	end)
@@ -382,7 +396,7 @@ local function showResult(result)
 	end
 	Ui.Close()
 	Scene.Sound(if result.Levels > 0 then "LevelUp" else "Victory")
-	local frame = Ui.Frame({ Parent = root, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = O(480, 360), BackgroundColor3 = Ui.Wood, Active = true, ZIndex = 40 }, { Ui.Corner(18), Ui.Stroke(Ui.Gold, 4) })
+	local frame = Ui.Frame({ Parent = root, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = O(480, 360), BackgroundColor3 = Ui.Wood, Active = true, ZIndex = 40 }, { Ui.Corner(18), Ui.Stroke(Ui.Line, 5), Ui.Shine(0.8) })
 	resultFrame = frame
 	Ui.Text({ Parent = frame, Position = O(10, 12), Size = UDim2.new(1, -20, 0, 44), Text = if result.World then "COLOSSUS DEFEATED!" else "DUNGEON CLEARED!", TextSize = 34, TextColor3 = C(255, 222, 110), Outline = true, ZIndex = 41 })
 	local lines = { if result.World then "Well done, everybody!" else `{result.Name} ({result.Rank} Rank{if result.Hard then ", Hard" else ""})`, `+{comma(result.Gold)} gold    +{comma(result.Xp)} XP{if result.Friend then "  (friend bonus)" else ""}` }
@@ -392,7 +406,7 @@ local function showResult(result)
 	if result.Mutation then
 		table.insert(lines, `Weather task done: {result.Mutation} is ready!`)
 	end
-	Ui.Text({ Parent = frame, Position = O(10, 60), Size = UDim2.new(1, -20, 0, 84), Text = table.concat(lines, "\n"), TextSize = 21, ZIndex = 41 })
+	Ui.Text({ Parent = frame, Position = O(10, 60), Size = UDim2.new(1, -20, 0, 84), Text = table.concat(lines, "\n"), TextSize = 21, Outline = true, ZIndex = 41 })
 	local names = {}
 	for _, id in sortedKeys(result.Gems, function(_, key)
 		return rarityIndex(Gems.ById[key].Rarity)
@@ -439,7 +453,7 @@ local function useSlot(kind)
 	end
 end
 for i, kind in { "Sword", "Staff" } do
-	local slot = Ui.Button({ Parent = root, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, (i - 1.5) * 118, 1, -50), Size = O(110, 46), Text = "", TextSize = 14, BackgroundColor3 = Ui.Wood }, function()
+	local slot = Ui.Button({ Parent = root, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, (i - 1.5) * 118, 1, -54), Size = O(108, 78), Text = "", TextSize = 14, TextYAlignment = Enum.TextYAlignment.Bottom, BackgroundColor3 = Ui.Wood }, function()
 		useSlot(kind)
 	end)
 	hotbar[kind] = { Button = slot, Number = i }
@@ -575,11 +589,12 @@ local function draw()
 	local capped = p.Level >= Balance.LevelCap
 	xpFill.Size = UDim2.fromScale(if capped then 1 else math.clamp(p.Xp / need, 0, 1), 1)
 	xpLabel.Text = if capped then "MAX LEVEL" else `{comma(p.Xp)} / {comma(need)} XP`
-	goldLabel.Text = `{comma(p.Gold)} Gold`
+	goldLabel.Text = comma(p.Gold)
 	local weather, left = Weather.At(serverTime())
 	rateLabel.Text = (if d.Rate > 0 then `Farm: +{d.Rate}/s` else "") .. (if weather then `   {Weather.ById[weather].Name} {math.floor(left / 60)}:{string.format("%02d", left % 60)}` else "")
 	rateLabel.TextScaled = #rateLabel.Text > 26
 	Scene.Settings = p.Settings
+	Scene.PlayMusic(if not run then "Music_Hub" elseif run.World or run.State == "Boss" then "Music_Boss" elseif run.State == "Completed" then nil else "Music_Dungeon")
 	local theme = if run then run.Theme else nil
 	if theme ~= Scene.Theme then
 		Scene.Theme = theme
@@ -613,6 +628,25 @@ local function draw()
 	for kind, slot in hotbar do
 		local key = bestWeapon(kind)
 		slot.Button.Text = `{slot.Number}  {kind}` .. (if key then `\n{gearStat(p.Gear[key])}` else "\n-")
+		local gem = if key then p.Gear[key].Gem else nil
+		if slot.Gem ~= gem then
+			slot.Gem = gem
+			if slot.Picture then
+				slot.Picture:Destroy()
+			end
+			local id, part = Extra.GearIcon(kind, gem or "wooden")
+			slot.Picture = if gem then Icon.Single(id, part, { Position = O(31, 0), Size = O(46, 46) }) else nil
+			if gem and not slot.Picture then -- the wooden start weapon, drawn with four shapes
+				local picture = Ui.New("Frame", { Position = O(31, 0), Size = O(46, 46), BackgroundTransparency = 1, Rotation = 40 })
+				for _, v in { { 19, 0, 8, 30, C(222, 160, 92) }, { 21, 2, 3, 26, C(246, 196, 128) }, { 12, 29, 22, 5, C(150, 90, 48) }, { 20, 34, 6, 12, C(122, 72, 42) } } do
+					Ui.Frame({ Parent = picture, Position = O(v[1], v[2]), Size = O(v[3], v[4]), BackgroundColor3 = v[5] }, { Ui.Corner(3) })
+				end
+				slot.Picture = picture
+			end
+			if slot.Picture then
+				slot.Picture.Parent = slot.Button
+			end
+		end
 		slot.Button.BackgroundColor3 = if key and p.Equipped.Weapon == key then Ui.Green elseif key then Ui.Wood else Ui.Grey
 	end
 	local step = Text.Tutorial[p.Tutorial.Step]

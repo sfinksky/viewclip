@@ -14,8 +14,8 @@ World.ArenaCenter = Vector3.new(0, 0, 3000)
 World.ArenaSpacing = 400
 
 local M, C = Enum.Material, Color3.fromRGB
-local WOOD, DARKWOOD, STONE, LIGHTSTONE = C(134, 88, 52), C(92, 58, 36), C(130, 128, 140), C(176, 172, 176)
-local GRASS, GOLD, PARCH = C(112, 176, 84), C(235, 180, 66), C(244, 226, 188)
+local WOOD, DARKWOOD, STONE, LIGHTSTONE = C(196, 124, 62), C(122, 72, 42), C(146, 150, 178), C(250, 228, 172)
+local GRASS, GOLD, PARCH = C(98, 208, 70), C(255, 198, 50), C(255, 240, 200)
 
 local function part(parent, name, size, cf, color, material, extra)
 	local p = Instance.new("Part")
@@ -90,6 +90,10 @@ local function board(parent, name, text, color, offset, width, height)
 	label.FontFace = Font.fromEnum(Enum.Font.FredokaOne)
 	label.TextColor3 = color
 	label.TextStrokeTransparency = 0
+	local outline = Instance.new("UIStroke")
+	outline.Thickness = 2.5
+	outline.Color = C(20, 15, 34)
+	outline.Parent = label
 	label.TextStrokeColor3 = C(30, 20, 20)
 	label.Parent = gui
 	gui.Parent = parent
@@ -112,16 +116,23 @@ local function crystal(parent, cf, height, color, neon)
 	part(parent, "Crystal", Vector3.new(height * 0.24, height * 0.6, height * 0.24), cf * CFrame.new(height * 0.26, height * 0.27, 0) * CFrame.Angles(0, 0.5, math.rad(-24)), color, M.SmoothPlastic, deco())
 	part(parent, "Crystal", Vector3.new(height * 0.2, height * 0.5, height * 0.2), cf * CFrame.new(-height * 0.24, height * 0.22, 0) * CFrame.Angles(0, 0.3, math.rad(28)), color, M.SmoothPlastic, deco())
 end
-local function tree(parent, cf, scale)
+local LEAVES = { { C(74, 200, 70), C(110, 224, 84) }, { C(58, 184, 92), C(92, 212, 112) }, { C(255, 138, 190), C(255, 174, 212) }, { C(255, 166, 54), C(255, 196, 84) } }
+local function ball(parent, name, size, cf, color, material, extra)
+	extra = deco(extra)
+	extra.Shape = Enum.PartType.Ball
+	return part(parent, name, Vector3.new(size, size, size), cf, color, material, extra)
+end
+local function tree(parent, cf, scale, kind)
 	local t = model(parent, "Tree")
-	part(t, "Trunk", Vector3.new(1.6, 7, 1.6) * scale, cf * CFrame.new(0, 3.5 * scale, 0), DARKWOOD, M.Wood)
-	for i, v in { { 0, 9, 0, 8 }, { 2.6, 8, 1, 5.5 }, { -2.4, 8.4, -1, 5.5 }, { 0, 12.4, 0, 5 } } do
-		part(t, "Leaves", Vector3.new(v[4], v[4] * 0.8, v[4]) * scale, cf * CFrame.new(v[1] * scale, v[2] * scale, v[3] * scale) * CFrame.Angles(0, i, 0.1), if i % 2 == 0 then C(96, 168, 72) else C(78, 148, 66), M.Grass, deco({ CastShadow = true }))
+	local colors = LEAVES[kind or 1]
+	disc(t, "Trunk", 1.9 * scale, 7 * scale, cf * CFrame.new(0, 3.5 * scale, 0), DARKWOOD, M.SmoothPlastic)
+	for i, v in { { 0, 9, 0, 8.4 }, { 3.2, 7.8, 1, 5.6 }, { -3, 8.2, -1, 5.8 }, { 0.4, 7.6, -3, 5.2 }, { 0, 12.6, 0, 5.6 } } do
+		ball(t, "Leaves", v[4] * scale, cf * CFrame.new(v[1] * scale, v[2] * scale, v[3] * scale), colors[i % 2 + 1], nil, { CastShadow = true })
 	end
 end
 local function lantern(parent, cf, lit)
-	part(parent, "Post", Vector3.new(0.6, 8, 0.6), cf * CFrame.new(0, 4, 0), DARKWOOD, M.Wood)
-	part(parent, "Arm", Vector3.new(2.4, 0.4, 0.4), cf * CFrame.new(0.9, 7.6, 0), DARKWOOD, M.Wood, deco())
+	part(parent, "Post", Vector3.new(0.6, 8, 0.6), cf * CFrame.new(0, 4, 0), DARKWOOD, M.SmoothPlastic)
+	part(parent, "Arm", Vector3.new(2.4, 0.4, 0.4), cf * CFrame.new(0.9, 7.6, 0), DARKWOOD, M.SmoothPlastic, deco())
 	local lamp = part(parent, "Lamp", Vector3.new(1.1, 1.4, 1.1), cf * CFrame.new(1.8, 6.5, 0), C(255, 206, 110), M.Neon, deco())
 	part(parent, "LampTop", Vector3.new(1.5, 0.3, 1.5), cf * CFrame.new(1.8, 7.3, 0), C(60, 56, 64), M.Metal, deco())
 	if lit then
@@ -131,49 +142,99 @@ end
 -- simple half-timbered house, door towards -Z of cf
 local function house(parent, cf, w, d, h, wall, roof)
 	local m = model(parent, "House")
-	part(m, "Base", Vector3.new(w + 0.8, 1.4, d + 0.8), cf * CFrame.new(0, 0.7, 0), STONE, M.Cobblestone)
+	part(m, "Base", Vector3.new(w + 0.8, 1.4, d + 0.8), cf * CFrame.new(0, 0.7, 0), STONE, M.SmoothPlastic)
 	part(m, "Walls", Vector3.new(w, h, d), cf * CFrame.new(0, 1.4 + h / 2, 0), wall, M.SmoothPlastic)
 	for _, sx in { -1, 1 } do
 		for _, sz in { -1, 1 } do
-			part(m, "Beam", Vector3.new(0.9, h, 0.9), cf * CFrame.new(sx * w / 2, 1.4 + h / 2, sz * d / 2), DARKWOOD, M.Wood, deco({ CastShadow = true }))
+			part(m, "Beam", Vector3.new(0.9, h, 0.9), cf * CFrame.new(sx * w / 2, 1.4 + h / 2, sz * d / 2), DARKWOOD, M.SmoothPlastic, deco({ CastShadow = true }))
 		end
 		-- a roof half: wedge slope faces +Z/-Z, so turn it sideways
-		wedge(m, Vector3.new(d + 3, h * 0.75, w / 2 + 1.4), cf * CFrame.new(sx * (w / 4 + 0.7), 1.4 + h + h * 0.375, 0) * CFrame.Angles(0, math.rad(-90 * sx), 0), roof, M.WoodPlanks)
+		wedge(m, Vector3.new(d + 3, h * 0.75, w / 2 + 1.4), cf * CFrame.new(sx * (w / 4 + 0.7), 1.4 + h + h * 0.375, 0) * CFrame.Angles(0, math.rad(-90 * sx), 0), roof, M.SmoothPlastic)
 	end
-	part(m, "Beam", Vector3.new(w + 0.3, 0.8, d + 0.3), cf * CFrame.new(0, 1.8 + h, 0), DARKWOOD, M.Wood, deco())
-	part(m, "Beam", Vector3.new(w + 0.3, 0.6, d + 0.3), cf * CFrame.new(0, 1.6 + h * 0.5, 0), DARKWOOD, M.Wood, deco())
-	part(m, "Door", Vector3.new(w * 0.24, h * 0.62, 0.5), cf * CFrame.new(0, 1.4 + h * 0.31, -d / 2 - 0.15), DARKWOOD, M.WoodPlanks, deco())
+	part(m, "Beam", Vector3.new(w + 0.3, 0.8, d + 0.3), cf * CFrame.new(0, 1.8 + h, 0), DARKWOOD, M.SmoothPlastic, deco())
+	part(m, "Beam", Vector3.new(w + 0.3, 0.6, d + 0.3), cf * CFrame.new(0, 1.6 + h * 0.5, 0), DARKWOOD, M.SmoothPlastic, deco())
+	part(m, "Door", Vector3.new(w * 0.24, h * 0.62, 0.5), cf * CFrame.new(0, 1.4 + h * 0.31, -d / 2 - 0.15), DARKWOOD, M.SmoothPlastic, deco())
 	for _, sx in { -1, 1 } do
 		part(m, "Window", Vector3.new(w * 0.16, h * 0.28, 0.4), cf * CFrame.new(sx * w * 0.32, 1.4 + h * 0.6, -d / 2 - 0.2), C(255, 226, 150), M.Neon, deco())
 	end
 	return m
 end
 -- open market stall with striped awning; customers stand on the -Z side of cf
+-- a friendly block figure behind the counter
+local function figure(m, cf, shirt, skin, scale)
+	local function p(name, x, y, z, w, h, d, color)
+		return part(m, name, Vector3.new(w, h, d) * scale, cf * CFrame.new(x * scale, y * scale, z * scale), color, nil, deco())
+	end
+	p("Keeper", 0, 1.2, 0, 2, 2.4, 1.1, shirt)
+	p("KeeperHead", 0, 3.1, 0, 1.4, 1.4, 1.4, skin)
+	for _, x in { -1, 1 } do
+		p("KeeperArm", x * 1.45, 1.25, -0.5, 0.85, 0.85, 1.9, skin)
+		p("Eye", x * 0.32, 3.25, -0.72, 0.24, 0.4, 0.08, C(26, 20, 34))
+	end
+	p("Mouth", 0, 2.75, -0.72, 0.6, 0.12, 0.08, C(120, 50, 50))
+	for _, x in { -0.34, 0.34 } do -- smile
+		p("Mouth", x, 2.84, -0.72, 0.13, 0.2, 0.08, C(120, 50, 50))
+	end
+end
+local function outline(m)
+	local h = Instance.new("Highlight") -- dark cartoon line around the whole shop
+	h.FillTransparency = 1
+	h.OutlineColor = C(24, 18, 38)
+	h.DepthMode = Enum.HighlightDepthMode.Occluded
+	h.Parent = m
+end
+-- front is -Z: counter, striped roof with a round edge, big name sign
 local function shop(parent, id, title, action, cf, a, b)
 	local m = model(parent, id)
-	part(m, "Floor", Vector3.new(20, 0.6, 14), cf * CFrame.new(0, 0.5, 0), LIGHTSTONE, M.Cobblestone)
-	part(m, "Back", Vector3.new(19, 10, 0.8), cf * CFrame.new(0, 5.8, 6), C(226, 208, 176), M.SmoothPlastic)
-	for _, x in { -9.3, -3.1, 3.1, 9.3 } do
-		part(m, "Beam", Vector3.new(0.9, 10.4, 1), cf * CFrame.new(x, 6, 5.7), DARKWOOD, M.Wood, deco())
+	part(m, "FloorEdge", Vector3.new(25, 0.5, 19), cf * CFrame.new(0, 0.35, 0), a, M.SmoothPlastic)
+	part(m, "Floor", Vector3.new(23.6, 0.6, 17.6), cf * CFrame.new(0, 0.55, 0), C(255, 236, 196), M.SmoothPlastic)
+	part(m, "Back", Vector3.new(21, 13.5, 0.8), cf * CFrame.new(0, 7.45, 7), a:Lerp(C(255, 255, 255), 0.55), M.SmoothPlastic)
+	for i = -3, 3 do
+		part(m, "BackStripe", Vector3.new(1.3, 13.5, 0.2), cf * CFrame.new(i * 3, 7.45, 6.55), a:Lerp(C(255, 255, 255), 0.36), M.SmoothPlastic, deco())
 	end
-	for _, x in { -9.3, 9.3 } do
-		part(m, "Post", Vector3.new(0.9, 9, 0.9), cf * CFrame.new(x, 5.2, -5.6), DARKWOOD, M.Wood)
+	for _, x in { -10.4, 10.4 } do
+		for _, z in { -6.6, 6.6 } do
+			disc(m, "Post", 1.5, 13, cf * CFrame.new(x, 7.1, z), C(255, 250, 240), M.SmoothPlastic)
+			disc(m, "PostRing", 2, 1, cf * CFrame.new(x, 1.3, z), a, M.SmoothPlastic, deco())
+		end
 	end
-	for i = 0, 7 do
-		part(m, "Awning", Vector3.new(2.7, 0.5, 14.4), cf * CFrame.new(-9.45 + 2.7 * i, 10.5, -0.6) * CFrame.Angles(math.rad(-11), 0, 0), if i % 2 == 0 then a else b, M.Fabric, { CanCollide = false })
-		part(m, "Fringe", Vector3.new(2.7, 1.3, 0.3), cf * CFrame.new(-9.45 + 2.7 * i, 8.6, -7.7), if i % 2 == 0 then a else b, M.Fabric, deco())
+	for i = 0, 8 do
+		local color = if i % 2 == 0 then a else b
+		local x = -11.2 + 2.8 * i
+		part(m, "Awning", Vector3.new(2.8, 0.9, 18.6), cf * CFrame.new(x, 14.6, -0.4) * CFrame.Angles(math.rad(-9), 0, 0), color, M.SmoothPlastic, { CanCollide = false })
+		part(m, "Fringe", Vector3.new(2.8, 1.5, 0.7), cf * CFrame.new(x, 12.5, -9.6), color, M.SmoothPlastic, deco())
+		disc(m, "Fringe", 2.78, 0.56, cf * CFrame.new(x, 11.8, -9.6) * CFrame.Angles(math.rad(90), 0, 0), color, M.SmoothPlastic, deco())
 	end
-	local counter = part(m, "Counter", Vector3.new(15, 3, 2.4), cf * CFrame.new(0, 2.2, -3), WOOD, M.WoodPlanks)
-	part(m, "CounterTop", Vector3.new(15.6, 0.4, 3), cf * CFrame.new(0, 3.9, -3), DARKWOOD, M.Wood)
-	board(counter, "Title", title, C(255, 240, 200), 11.5, 16, 3)
+	local counter = part(m, "Counter", Vector3.new(17, 3, 2.6), cf * CFrame.new(0, 2.3, -3.6), a, M.SmoothPlastic)
+	for i = -2, 2 do
+		part(m, "CounterPanel", Vector3.new(2.5, 2, 0.2), cf * CFrame.new(i * 3.2, 2.2, -4.95), b, M.SmoothPlastic, deco())
+	end
+	part(m, "CounterTop", Vector3.new(18, 0.6, 3.5), cf * CFrame.new(0, 4.05, -3.6), C(255, 206, 110), M.SmoothPlastic)
+	-- big painted name sign on the roof
+	part(m, "SignEdge", Vector3.new(17, 4.8, 0.7), cf * CFrame.new(0, 16, -9.9), C(255, 206, 70), M.SmoothPlastic, deco())
+	local sign = part(m, "Sign", Vector3.new(16, 3.9, 0.7), cf * CFrame.new(0, 16, -10.1), a:Lerp(C(20, 15, 34), 0.25), M.SmoothPlastic, deco())
+	local gui = Instance.new("SurfaceGui")
+	gui.Name = "Title"
+	gui.Face = Enum.NormalId.Front
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 40
+	gui.LightInfluence = 0
+	local label = Instance.new("TextLabel")
+	label.Name = "Label"
+	label.Size = UDim2.fromScale(0.94, 0.86)
+	label.Position = UDim2.fromScale(0.03, 0.07)
+	label.BackgroundTransparency = 1
+	label.Text = title
+	label.TextScaled = true
+	label.FontFace = Font.fromEnum(Enum.Font.FredokaOne)
+	label.TextColor3 = C(255, 255, 255)
+	local line = Instance.new("UIStroke")
+	line.Thickness = 8
+	line.Color = C(20, 15, 34)
+	line.Parent = label
+	label.Parent = gui
+	gui.Parent = sign
 	prompt(counter, action, title, "Shop", id)
-	-- shopkeeper
-	part(m, "Keeper", Vector3.new(2, 2.4, 1.2), cf * CFrame.new(0, 4.4, 1), a, M.SmoothPlastic, deco())
-	part(m, "KeeperHead", Vector3.new(1.5, 1.5, 1.5), cf * CFrame.new(0, 6.4, 1), C(240, 200, 160), M.SmoothPlastic, deco())
-	part(m, "KeeperHat", Vector3.new(2.2, 0.5, 2.2), cf * CFrame.new(0, 7.3, 1), DARKWOOD, M.SmoothPlastic, deco())
-	for _, x in { -0.35, 0.35 } do
-		part(m, "Eye", Vector3.new(0.22, 0.34, 0.1), cf * CFrame.new(x, 6.5, 0.24), C(30, 26, 30), nil, deco())
-	end
 	return m
 end
 local function egg(parent, cf, size, color)
@@ -186,17 +247,17 @@ local function portal(parent, dungeon, cf)
 	local m = model(parent, "Portal_" .. dungeon.Rank)
 	local color = dungeon.Color
 	local stone = if dungeon.Theme == "Celestial" then C(236, 226, 206) elseif dungeon.Theme == "Ice" then C(170, 200, 226) elseif dungeon.Theme == "Void" then C(56, 46, 72) elseif dungeon.Theme == "Fire" then C(86, 72, 74) else STONE
-	part(m, "Step", Vector3.new(18, 1, 9), cf * CFrame.new(0, 0.5, 0.5), stone, M.Slate)
-	part(m, "Step", Vector3.new(15, 0.8, 6.5), cf * CFrame.new(0, 1.4, 0), stone, M.Slate)
+	part(m, "Step", Vector3.new(18, 1, 9), cf * CFrame.new(0, 0.5, 0.5), stone, M.SmoothPlastic)
+	part(m, "Step", Vector3.new(15, 0.8, 6.5), cf * CFrame.new(0, 1.4, 0), stone, M.SmoothPlastic)
 	for _, s in { -1, 1 } do
-		part(m, "Pillar", Vector3.new(2.6, 12, 3.2), cf * CFrame.new(s * 6, 7.6, 0), stone, M.Slate)
-		part(m, "Foot", Vector3.new(3.6, 1.8, 4.2), cf * CFrame.new(s * 6, 2.6, 0), stone, M.Slate)
+		part(m, "Pillar", Vector3.new(2.6, 12, 3.2), cf * CFrame.new(s * 6, 7.6, 0), stone, M.SmoothPlastic)
+		part(m, "Foot", Vector3.new(3.6, 1.8, 4.2), cf * CFrame.new(s * 6, 2.6, 0), stone, M.SmoothPlastic)
 		part(m, "Trim", Vector3.new(2.9, 0.6, 3.5), cf * CFrame.new(s * 6, 11.4, 0), color, M.Neon, deco())
 		crystal(m, cf * CFrame.new(s * 9.4, 0.2, 1.5), 4, color, true)
 	end
 	for i = -3, 3 do -- arch stones
 		local angle = math.rad(i * 26)
-		part(m, "Arch", Vector3.new(3.6, 2.8, 3.4), cf * CFrame.new(math.sin(angle) * 6.1, 12.4 + math.cos(angle) * 5.4, 0) * CFrame.Angles(0, 0, -angle), stone, M.Slate)
+		part(m, "Arch", Vector3.new(3.6, 2.8, 3.4), cf * CFrame.new(math.sin(angle) * 6.1, 12.4 + math.cos(angle) * 5.4, 0) * CFrame.Angles(0, 0, -angle), stone, M.SmoothPlastic)
 	end
 	part(m, "Keystone", Vector3.new(2.4, 2.4, 3.8), cf * CFrame.new(0, 18.1, 0) * CFrame.Angles(0, 0, math.rad(45)), color, M.Neon, deco())
 	local surface = disc(m, "Surface", 11.4, 0.4, cf * CFrame.new(0, 12, 0) * CFrame.Angles(math.rad(90), 0, 0), color, M.Neon, deco({ Transparency = 0.25 }))
@@ -211,16 +272,16 @@ end
 local function plot(parent, index, cf)
 	local m = model(parent, "Plot" .. index)
 	m:SetAttribute("Owner", 0)
-	local base = part(m, "Base", Vector3.new(44, 0.6, 44), cf * CFrame.new(0, 0.3, 0), C(128, 192, 92), M.Grass)
+	local base = part(m, "Base", Vector3.new(44, 0.6, 44), cf * CFrame.new(0, 0.3, 0), C(140, 226, 92), M.SmoothPlastic)
 	m.PrimaryPart = base
-	part(m, "Path", Vector3.new(6, 0.2, 26), cf * CFrame.new(0, 0.7, -9), LIGHTSTONE, M.Cobblestone)
+	part(m, "Path", Vector3.new(6, 0.2, 26), cf * CFrame.new(0, 0.7, -9), LIGHTSTONE, M.SmoothPlastic)
 	local function fence(x, z, length, turned)
 		local f = cf * CFrame.new(x, 0, z) * CFrame.Angles(0, if turned then math.rad(90) else 0, 0)
 		for _, y in { 1.5, 2.7 } do
-			part(m, "Rail", Vector3.new(length, 0.4, 0.3), f * CFrame.new(0, y, 0), WOOD, M.Wood, deco())
+			part(m, "Rail", Vector3.new(length, 0.4, 0.3), f * CFrame.new(0, y, 0), WOOD, M.SmoothPlastic, deco())
 		end
 		for i = 0, math.floor(length / 5.5) do
-			part(m, "FencePost", Vector3.new(0.7, 3.4, 0.7), f * CFrame.new(-length / 2 + i * length / math.floor(length / 5.5), 1.9, 0), DARKWOOD, M.Wood, deco())
+			part(m, "FencePost", Vector3.new(0.7, 3.4, 0.7), f * CFrame.new(-length / 2 + i * length / math.floor(length / 5.5), 1.9, 0), DARKWOOD, M.SmoothPlastic, deco())
 		end
 	end
 	fence(-21.5, 0, 43, true)
@@ -228,22 +289,22 @@ local function plot(parent, index, cf)
 	fence(0, 21.5, 43)
 	fence(-13, -21.5, 17)
 	fence(13, -21.5, 17)
-	house(m, cf * CFrame.new(-12, 0.5, 15), 10, 8, 6, C(240, 224, 194), if index % 2 == 0 then C(176, 76, 64) else C(70, 112, 172))
+	house(m, cf * CFrame.new(-12, 0.5, 15), 10, 8, 6, C(255, 236, 190), if index % 2 == 0 then C(244, 74, 74) else C(54, 140, 255))
 	-- name sign
-	local sign = part(m, "Sign", Vector3.new(8, 3, 0.5), cf * CFrame.new(8.5, 4, -22.2), WOOD, M.WoodPlanks, deco({ CastShadow = true }))
-	part(m, "SignPost", Vector3.new(0.6, 3, 0.6), cf * CFrame.new(8.5, 1.6, -22), DARKWOOD, M.Wood, deco())
+	local sign = part(m, "Sign", Vector3.new(8, 3, 0.5), cf * CFrame.new(8.5, 4, -22.2), WOOD, M.SmoothPlastic, deco({ CastShadow = true }))
+	part(m, "SignPost", Vector3.new(0.6, 3, 0.6), cf * CFrame.new(8.5, 1.6, -22), DARKWOOD, M.SmoothPlastic, deco())
 	board(sign, "Title", `Free Farm {index}`, PARCH, 2.8, 13, 2.4)
 	prompt(sign, "Look at pets", "Farm", "Farm", tostring(index))
 	-- gold collection chest
-	local chest = part(m, "GoldChest", Vector3.new(4, 2.2, 2.8), cf * CFrame.new(12, 1.7, 14), DARKWOOD, M.WoodPlanks)
-	part(m, "ChestLid", Vector3.new(4.2, 0.9, 3), cf * CFrame.new(12, 3.2, 14), WOOD, M.WoodPlanks, deco())
+	local chest = part(m, "GoldChest", Vector3.new(4, 2.2, 2.8), cf * CFrame.new(12, 1.7, 14), DARKWOOD, M.SmoothPlastic)
+	part(m, "ChestLid", Vector3.new(4.2, 0.9, 3), cf * CFrame.new(12, 3.2, 14), WOOD, M.SmoothPlastic, deco())
 	part(m, "ChestGold", Vector3.new(0.9, 1, 0.3), cf * CFrame.new(12, 2.6, 12.5), GOLD, M.Metal, deco())
 	disc(m, "ChestRing", 8, 0.2, cf * CFrame.new(12, 0.7, 14), GOLD, M.Neon, deco({ Transparency = 0.5 }))
 	board(chest, "Gold", "", C(255, 220, 110), 4, 10, 2)
 	prompt(chest, "Collect gold", "Farm", "Collect", tostring(index))
 	-- six pet spots (the sixth stays unused until an optional later slot)
 	for i = 0, 5 do
-		local spot = disc(m, "Spot" .. i + 1, 7, 0.16, cf * CFrame.new(-12 + 12 * (i % 3), 0.66, if i < 3 then -7 else 4), C(150, 208, 110), M.Grass, deco())
+		local spot = disc(m, "Spot" .. i + 1, 7, 0.16, cf * CFrame.new(-12 + 12 * (i % 3), 0.66, if i < 3 then -7 else 4), C(186, 244, 128), M.SmoothPlastic, deco())
 		spot:SetAttribute("Spot", i + 1)
 	end
 end
@@ -251,14 +312,24 @@ end
 function World.BuildHub(): Model
 	local hub = Instance.new("Model")
 	hub.Name = "WorldHub"
-	part(hub, "Ground", Vector3.new(440, 4, 400), CFrame.new(0, -2, 0), GRASS, M.Grass)
-	disc(hub, "PlazaEdge", 158, 0.5, at(0, 0.05, 0), C(150, 142, 138), M.Cobblestone)
-	disc(hub, "Plaza", 150, 0.5, at(0, 0.15, 0), C(196, 186, 172), M.Cobblestone)
-	disc(hub, "PlazaRing", 58, 0.5, at(0, 0.2, 22), C(166, 156, 150), M.Cobblestone)
-	disc(hub, "PlazaCenter", 50, 0.5, at(0, 0.25, 22), C(206, 198, 184), M.Cobblestone)
+	part(hub, "Ground", Vector3.new(440, 4, 400), CFrame.new(0, -2, 0), GRASS, M.SmoothPlastic)
+	for x = -5, 5 do -- bright checker pattern
+		for z = -5, 4 do
+			if (x + z) % 2 == 0 then
+				part(hub, "Tile", Vector3.new(40, 0.1, 40), at(x * 40, 0.02, z * 40 + 20), C(84, 192, 60), M.SmoothPlastic, deco())
+			end
+		end
+	end
+	disc(hub, "PlazaEdge", 160, 0.5, at(0, 0.05, 0), C(255, 176, 66), M.SmoothPlastic)
+	disc(hub, "Plaza", 152, 0.5, at(0, 0.15, 0), C(255, 230, 168), M.SmoothPlastic)
+	for i = 0, 15 do -- rays from the middle to the portals and shops
+		part(hub, "PlazaRay", Vector3.new(5, 0.12, 44), at(0, 0.38, 0, i * 22.5) * CFrame.new(0, 0, 51), C(255, 216, 138), M.SmoothPlastic, deco())
+	end
+	disc(hub, "PlazaRing", 58, 0.5, at(0, 0.24, 22), C(72, 170, 255), M.SmoothPlastic)
+	disc(hub, "PlazaCenter", 51, 0.5, at(0, 0.3, 22), C(196, 232, 255), M.SmoothPlastic)
 
 	-- spawn in front (south), looking at the portals
-	disc(hub, "SpawnStone", 22, 0.8, at(0, 0.5, 62), LIGHTSTONE, M.Slate)
+	disc(hub, "SpawnStone", 22, 0.8, at(0, 0.5, 62), LIGHTSTONE, M.SmoothPlastic)
 	local spawn = Instance.new("SpawnLocation")
 	spawn.Name = "HubSpawn"
 	spawn.Size = Vector3.new(12, 0.4, 12)
@@ -280,23 +351,72 @@ function World.BuildHub(): Model
 
 	local shops = model(hub, "Shops")
 	-- cf:-Z is the customer side: left shop looks right, right shop looks left, smith looks to the spawn
-	local eggShop = shop(shops, "EggShop", "Egg Shop", "Buy eggs", at(-52, 0.2, 14, -90), C(214, 62, 62), C(250, 244, 236))
-	local seller = shop(shops, "GemSeller", "Gem Seller", "Sell gems", at(52, 0.2, 14, 90), C(138, 84, 206), C(236, 226, 250))
-	local smith = shop(shops, "Blacksmith", "Blacksmith", "Craft & upgrade", at(0, 0.2, -18, 180), C(58, 104, 196), C(232, 236, 246))
+	local eggShop = shop(shops, "EggShop", "Egg Shop", "Buy eggs", at(-52, 0.2, 14, -90), C(255, 84, 132), C(255, 250, 244))
+	local seller = shop(shops, "GemSeller", "Gem Seller", "Sell gems", at(52, 0.2, 14, 90), C(158, 84, 255), C(246, 238, 255))
+	local smith = shop(shops, "Blacksmith", "Blacksmith", "Craft & upgrade", at(0, 0.2, -18, 180), C(255, 122, 36), C(66, 62, 88))
 	for i, color in { C(240, 228, 204), C(240, 152, 60), C(236, 230, 240), C(140, 100, 70) } do
-		egg(eggShop, at(-52, 0.2, 14, -90) * CFrame.new(-9 + i * 3.6, 3.9, -3), 1.5, color)
+		egg(eggShop, at(-52, 0.2, 14, -90) * CFrame.new(-9 + i * 3.6, 4.35, -3.6), 1.5, color)
 	end
 	for i, color in { C(53, 178, 74), C(190, 30, 50), C(155, 208, 40), C(66, 155, 255) } do
-		crystal(seller, at(52, 0.2, 14, 90) * CFrame.new(-9 + i * 3.6, 4.1, -3), 1.7, color, false)
+		crystal(seller, at(52, 0.2, 14, 90) * CFrame.new(-9 + i * 3.6, 4.35, -3.6), 1.7, color, false)
 	end
-	do -- forge and anvil
+	figure(eggShop, at(-52, 0.2, 14, -90) * CFrame.new(0, 1.2, 0), C(255, 196, 60), C(255, 214, 176), 1.5)
+	figure(seller, at(52, 0.2, 14, 90) * CFrame.new(0, 1.2, 0), C(40, 200, 190), C(224, 172, 126), 1.5)
+	do -- the blacksmith: furnace with real fire, glowing metal, anvil, tools
 		local cf = at(0, 0.2, -18, 180)
-		part(smith, "Forge", Vector3.new(5, 5, 4), cf * CFrame.new(-6.5, 3.2, 3.4), C(96, 92, 100), M.Cobblestone)
-		local fire = part(smith, "Fire", Vector3.new(3, 1.6, 0.4), cf * CFrame.new(-6.5, 3.4, 1.3), C(255, 130, 40), M.Neon, deco())
-		light(fire, C(255, 140, 60), 14, 1.5)
-		part(smith, "Chimney", Vector3.new(2.6, 9, 2.6), cf * CFrame.new(-6.5, 9.5, 7.6), C(96, 92, 100), M.Cobblestone)
-		part(smith, "AnvilLeg", Vector3.new(1.4, 1.4, 1.2), cf * CFrame.new(6, 1.5, -8), C(58, 58, 68), M.Metal)
-		part(smith, "Anvil", Vector3.new(3.6, 1, 1.5), cf * CFrame.new(6, 2.7, -8), C(72, 72, 84), M.Metal)
+		local brick, dark, hot = C(150, 92, 84), C(66, 62, 88), C(255, 140, 30)
+		local function b(name, x, y, z, w, h, d, color, material, extra)
+			return part(smith, name, Vector3.new(w, h, d), cf * CFrame.new(x, y, z), color, material, extra)
+		end
+		b("Furnace", -15.4, 4.8, 1, 8, 9, 10, brick)
+		for i = 0, 3 do -- bricks of two colours
+			b("Brick", -15.4 + (i % 2 * 2 - 1) * 2, 1.8 + i * 2.1, -4.1, 3.4, 1.6, 0.3, C(176, 112, 98), nil, deco())
+		end
+		b("FurnaceRim", -15.4, 9.6, 1, 9.2, 1, 11.2, dark)
+		b("Chimney", -15.4, 14, 2.4, 5, 8.6, 5, brick)
+		b("ChimneyRim", -15.4, 18.4, 2.4, 6.2, 1.2, 6.2, dark)
+		b("Mouth", -15.4, 3.6, -4.25, 5.4, 5, 0.5, C(40, 26, 34), nil, deco())
+		local glow = b("Fire", -15.4, 2.8, -4.5, 4.4, 3, 0.4, hot, M.Neon, deco())
+		b("FireCore", -15.4, 2.3, -4.75, 2.6, 1.7, 0.3, C(255, 226, 90), M.Neon, deco())
+		light(glow, C(255, 140, 50), 26, 2)
+		local fire = Instance.new("Fire")
+		fire.Size, fire.Heat = 6, 7
+		fire.Parent = glow
+		local smoke = Instance.new("Smoke")
+		smoke.Size, smoke.RiseVelocity, smoke.Opacity = 3, 5, 0.25
+		smoke.Parent = b("SmokePoint", -15.4, 18.8, 2.4, 1, 0.4, 1, dark, nil, deco())
+		-- melted metal runs into a mould
+		b("Gutter", -10.6, 2.9, -4.6, 5, 0.7, 1.9, dark)
+		b("Melt", -10.6, 3.25, -4.6, 4.8, 0.25, 1.2, hot, M.Neon, deco())
+		-- big anvil with a sword that is still hot
+		disc(smith, "Stump", 4, 2, cf * CFrame.new(15.4, 1.2, -6.4), WOOD, M.SmoothPlastic)
+		b("AnvilFoot", 15.4, 2.6, -6.4, 3.2, 0.8, 2.2, dark)
+		b("AnvilNeck", 15.4, 3.4, -6.4, 1.8, 1, 1.5, dark)
+		b("Anvil", 15.4, 4.5, -6.4, 5.2, 1.4, 2.4, C(98, 96, 128))
+		b("AnvilHorn", 18.6, 4.7, -6.4, 1.8, 0.9, 1.4, C(98, 96, 128), nil, deco())
+		b("HotBlade", 14.8, 5.35, -6.4, 4.6, 0.3, 0.8, hot, M.Neon, deco())
+		local sparks = Instance.new("Sparkles")
+		sparks.SparkleColor = C(255, 190, 70)
+		sparks.Parent = b("SparkPoint", 14.6, 5.6, -6.4, 0.6, 0.2, 0.6, hot, M.Neon, deco())
+		-- barrel with water, crate with coal
+		disc(smith, "Barrel", 3.8, 4, cf * CFrame.new(15.6, 2.2, 3.6), WOOD, M.SmoothPlastic)
+		for _, y in { 1, 3.4 } do
+			disc(smith, "BarrelRing", 4.1, 0.5, cf * CFrame.new(15.6, y, 3.6), dark, M.SmoothPlastic, deco())
+		end
+		disc(smith, "BarrelWater", 3.2, 0.2, cf * CFrame.new(15.6, 4.25, 3.6), C(70, 190, 255), M.Neon, deco())
+		-- the smith himself: strong, bearded, leather apron, hammer in the hand
+		local who = cf * CFrame.new(-3.4, 1, 0)
+		figure(smith, who, C(74, 70, 98), C(240, 184, 140), 1.9)
+		local function w(name, x, y, z, sx, sy, sz, color)
+			part(smith, name, Vector3.new(sx, sy, sz), who * CFrame.new(x, y, z), color, nil, deco())
+		end
+		w("Apron", 0, 2.4, -1.15, 2.9, 3.4, 0.3, C(150, 84, 44))
+		w("Beard", 0, 4.75, -1.35, 2.3, 1.3, 0.5, C(206, 84, 30))
+		w("Beard", 0, 3.95, -1.35, 1.4, 0.7, 0.45, C(206, 84, 30))
+		w("Band", 0, 6.9, 0, 2.9, 0.6, 2.9, C(244, 62, 74))
+		w("Hair", 0, 7.4, 0.2, 2.6, 0.6, 2.4, C(206, 84, 30))
+		w("HammerStick", 2.75, 3.6, -3.1, 0.5, 4, 0.5, WOOD)
+		w("HammerHead", 2.75, 5.8, -3.1, 1.6, 1.6, 2.8, C(98, 96, 128))
 	end
 
 	do -- shop goods: the real models
@@ -304,17 +424,37 @@ function World.BuildHub(): Model
 			Models.Build(id, cf, scale).Parent = shopModel
 		end
 		for i, id in { "egg_fox", "egg_ruby_lynx", "egg_phoenix", "egg_null_dragon" } do
-			show(eggShop, id, at(-52, 0.2, 14, -90) * CFrame.new(-7.5 + i * 3, 0.6, 3.4), 1)
+			show(eggShop, id, at(-52, 0.2, 14, -90) * CFrame.new(-10 + i * 4, 0.9, 4.2), 1.3)
 		end
 		for i, id in { "gem_rare_sapphire", "gem_epic_phoenix_heart", "gem_legendary_dragonfire" } do
-			show(seller, id, at(52, 0.2, 14, 90) * CFrame.new(-8 + i * 4, 6.4, 5), 1.5)
+			show(seller, id, at(52, 0.2, 14, 90) * CFrame.new(-10 + i * 5, if i == 2 then 10.2 else 6.8, 5.4), 2.2)
 		end
 		for i, id in { "sword_rare_ruby", "sword_epic_diamond", "sword_legendary_dragonfire", "staff_epic_astral_lotus" } do
-			show(smith, id, at(0, 0.2, -18, 180) * CFrame.new(-2.5 + i * 2.4, 5.4, 5.2), 1)
+			show(smith, id, at(0, 0.2, -18, 180) * CFrame.new(-1.6 + i * 2.5, 6, 6), 1.25)
+		end
+		-- huge turning signs on the roofs (attribute Spin, moved by the client)
+		local function sign(shopModel, id, cf, scale)
+			local m = Models.Build(id, cf, scale)
+			m:SetAttribute("Spin", true)
+			m.Parent = shopModel
+		end
+		sign(eggShop, "egg_fox", at(-54, 17.2, 14, -90), 4)
+		sign(seller, "gem_rare_sapphire", at(54, 22.5, 14, 90), 6)
+		local hammer = model(smith, "HammerSign")
+		hammer:SetAttribute("Spin", true)
+		local top = at(0, 23.4, -20, 180) * CFrame.Angles(0, 0, math.rad(-32))
+		disc(hammer, "Stick", 1.3, 10, top, WOOD, M.SmoothPlastic, deco())
+		disc(hammer, "Grip", 1.7, 2.4, top * CFrame.new(0, -4.2, 0), C(244, 62, 74), M.SmoothPlastic, deco())
+		part(hammer, "Head", Vector3.new(7.4, 3.6, 3.6), top * CFrame.new(0, 4.6, 0), C(124, 124, 160), nil, deco())
+		for _, x in { -3.5, 3.5 } do
+			part(hammer, "HeadEdge", Vector3.new(1.2, 4.3, 4.3), top * CFrame.new(x, 4.6, 0), C(255, 198, 50), nil, deco())
+		end
+		for _, each in { eggShop, seller, smith } do
+			outline(each)
 		end
 		-- statue in the middle of the plaza
-		disc(hub, "StatueBase", 9, 1.4, at(0, 0.9, 22), STONE, M.Slate)
-		disc(hub, "StatueTop", 7, 0.8, at(0, 1.9, 22), LIGHTSTONE, M.Slate)
+		disc(hub, "StatueBase", 9, 1.4, at(0, 0.9, 22), STONE, M.SmoothPlastic)
+		disc(hub, "StatueTop", 7, 0.8, at(0, 1.9, 22), LIGHTSTONE, M.SmoothPlastic)
 		disc(hub, "StatueWater", 15, 0.3, at(0, 0.5, 22), C(120, 200, 235), M.Glass, deco())
 		for i, dungeon in Dungeons.List do -- one crystal for each rank
 			crystal(hub, at(0, 2.2, 22) * CFrame.Angles(0, i * math.pi / 3, 0) * CFrame.new(0, 0, 1.9) * CFrame.Angles(math.rad(16), 0, 0), 3.4, dungeon.Color, true)
@@ -327,7 +467,7 @@ function World.BuildHub(): Model
 		local cf = at(0, 0, 112, 180)
 		local m = model(hub, "WorldBossGate")
 		local cyan = Dungeons.WorldBoss.Color
-		disc(m, "Ring", 30, 0.5, cf * CFrame.new(0, 0.1, 0), C(120, 130, 150), M.Slate)
+		disc(m, "Ring", 30, 0.5, cf * CFrame.new(0, 0.1, 0), C(120, 130, 150), M.SmoothPlastic)
 		for i = -2, 2 do
 			if i ~= 0 then
 				crystal(m, cf * CFrame.new(i * 5.4, 0, -2 + math.abs(i) * 1.6) * CFrame.Angles(0, 0, math.rad(-i * 7)), 16 - math.abs(i) * 3, if i % 2 == 0 then C(150, 120, 240) else cyan, true)
@@ -338,7 +478,7 @@ function World.BuildHub(): Model
 		local pad = part(m, "Pad", Vector3.new(8, 0.3, 4), cf * CFrame.new(0, 0.5, 4), cyan, M.Neon, deco({ Transparency = 0.4 }))
 		board(pad, "Title", "WORLD BOSS - Crystal Colossus\nAll levels together, up to 8 players", cyan, 15, 20, 4.4)
 		prompt(pad, "Join", "World Boss", "World", "")
-		part(hub, "WorldPath", Vector3.new(8, 0.3, 26), at(0, 0.05, 88), LIGHTSTONE, M.Cobblestone)
+		part(hub, "WorldPath", Vector3.new(8, 0.3, 26), at(0, 0.05, 88), LIGHTSTONE, M.SmoothPlastic)
 	end
 
 	local plots = model(hub, "FarmPlots")
@@ -347,28 +487,28 @@ function World.BuildHub(): Model
 		local z = -84 + 50 * ((i - 1) % 4)
 		-- entrance (-Z of the plot) points to the plaza
 		plot(plots, i, at(if left then -118 else 118, 0, z + 8, if left then -90 else 90))
-		part(hub, "FarmPath", Vector3.new(24, 0.3, 6), at(if left then -86 else 86, 0.05, z + 8), LIGHTSTONE, M.Cobblestone)
+		part(hub, "FarmPath", Vector3.new(24, 0.3, 6), at(if left then -86 else 86, 0.05, z + 8), LIGHTSTONE, M.SmoothPlastic)
 	end
 	for _, x in { -84, 84 } do
-		part(hub, "FarmPath", Vector3.new(7, 0.3, 170), at(x, 0.04, -1), LIGHTSTONE, M.Cobblestone)
+		part(hub, "FarmPath", Vector3.new(7, 0.3, 170), at(x, 0.04, -1), LIGHTSTONE, M.SmoothPlastic)
 	end
 
 	-- training area and reserved places (announced for later updates)
 	local side = model(hub, "TrainingArea")
 	part(side, "Floor", Vector3.new(24, 0.5, 20), at(-42, 0.2, 84), C(206, 176, 124), M.Sand)
 	for i = -1, 1 do
-		part(side, "Dummy", Vector3.new(0.8, 6, 0.8), at(-42 + i * 7, 3.2, 88), DARKWOOD, M.Wood)
-		part(side, "Dummy", Vector3.new(2.4, 3, 1.6), at(-42 + i * 7, 4.4, 88), C(222, 188, 120), M.Fabric)
-		part(side, "Dummy", Vector3.new(1.7, 1.7, 1.7), at(-42 + i * 7, 6.9, 88), C(222, 188, 120), M.Fabric)
-		part(side, "Dummy", Vector3.new(5, 0.6, 0.6), at(-42 + i * 7, 5.1, 88), DARKWOOD, M.Wood)
+		part(side, "Dummy", Vector3.new(0.8, 6, 0.8), at(-42 + i * 7, 3.2, 88), DARKWOOD, M.SmoothPlastic)
+		part(side, "Dummy", Vector3.new(2.4, 3, 1.6), at(-42 + i * 7, 4.4, 88), C(222, 188, 120), M.SmoothPlastic)
+		part(side, "Dummy", Vector3.new(1.7, 1.7, 1.7), at(-42 + i * 7, 6.9, 88), C(222, 188, 120), M.SmoothPlastic)
+		part(side, "Dummy", Vector3.new(5, 0.6, 0.6), at(-42 + i * 7, 5.1, 88), DARKWOOD, M.SmoothPlastic)
 	end
-	local trainingSign = part(side, "SignPost", Vector3.new(0.8, 5, 0.8), at(-29, 2.5, 76), DARKWOOD, M.Wood)
+	local trainingSign = part(side, "SignPost", Vector3.new(0.8, 5, 0.8), at(-29, 2.5, 76), DARKWOOD, M.SmoothPlastic)
 	board(trainingSign, "Title", "Training Area\nTest your damage", PARCH, 4, 11, 3)
 	local dummy = part(side, "Target", Vector3.new(3, 5, 3), at(-42, 4.5, 88), WOOD, nil, deco({ Transparency = 1 }))
 	dummy:SetAttribute("Training", true)
-	local quest = part(hub, "QuestBoard", Vector3.new(9, 6, 0.6), at(42, 5, 82, 24), WOOD, M.WoodPlanks)
+	local quest = part(hub, "QuestBoard", Vector3.new(9, 6, 0.6), at(42, 5, 82, 24), WOOD, M.SmoothPlastic)
 	for _, x in { -4, 4 } do
-		part(hub, "QuestPost", Vector3.new(0.8, 8, 0.8), at(42, 4, 82, 24) * CFrame.new(x, 0, 0.3), DARKWOOD, M.Wood)
+		part(hub, "QuestPost", Vector3.new(0.8, 8, 0.8), at(42, 4, 82, 24) * CFrame.new(x, 0, 0.3), DARKWOOD, M.SmoothPlastic)
 	end
 	for i, v in { { -2.6, 1 }, { 0.2, 1.2 }, { 2.8, 0.7 }, { -1.4, -1.3 }, { 1.6, -1.2 } } do
 		part(hub, "Note", Vector3.new(1.9, 2, 0.1), at(42, 5, 82, 24) * CFrame.new(v[1], v[2], -0.36) * CFrame.Angles(0, 0, i % 2 * 0.1), PARCH, nil, deco())
@@ -379,10 +519,10 @@ function World.BuildHub(): Model
 	-- scenery
 	local decoModel = model(hub, "Scenery")
 	for i, v in { { -60, -112, 0 }, { -24, -122, 0 }, { 22, -122, 0 }, { 60, -112, 0 } } do
-		house(decoModel, at(v[1], 0, v[2], 180), 20, 15, 12, if i % 2 == 0 then C(238, 218, 184) else C(226, 206, 180), ({ C(178, 82, 64), C(74, 108, 160), C(120, 84, 150), C(178, 110, 58) })[i])
+		house(decoModel, at(v[1], 0, v[2], 180), 20, 15, 12, if i % 2 == 0 then C(255, 236, 190) else C(255, 222, 170), ({ C(244, 74, 74), C(54, 140, 255), C(168, 88, 255), C(255, 146, 40) })[i])
 	end
 	for i, v in { { -172, -120 }, { -168, -60 }, { -174, 0 }, { -168, 60 }, { -172, 120 }, { 172, -120 }, { 168, -60 }, { 174, 0 }, { 168, 60 }, { 172, 120 }, { -120, 128 }, { -76, 120 }, { -34, 124 }, { 36, 126 }, { 74, 118 }, { 120, 130 }, { -100, -126 }, { 100, -126 }, { -42, -100 }, { 42, -100 }, { 0, -104 }, { -66, 98 }, { 66, 98 } } do
-		tree(decoModel, at(v[1], 0, v[2], i * 47), 0.9 + (i * 7 % 5) * 0.12)
+		tree(decoModel, at(v[1], 0, v[2], i * 47), 0.9 + (i * 7 % 5) * 0.12, ({ 1, 2, 1, 3, 2, 4 })[i % 6 + 1])
 	end
 	for i = 0, 9 do
 		local angle = math.rad(i * 36 + 18)
@@ -400,7 +540,7 @@ function World.BuildHub(): Model
 		end
 	end
 	for _, v in { { 0, -199, 440, 3 }, { 0, 199, 440, 3 }, { -219, 0, 3, 400 }, { 219, 0, 3, 400 } } do -- low wall + invisible barrier
-		part(hub, "Wall", Vector3.new(v[3], 7, v[4]), at(v[1], 3.5, v[2]), STONE, M.Cobblestone)
+		part(hub, "Wall", Vector3.new(v[3], 7, v[4]), at(v[1], 3.5, v[2]), STONE, M.SmoothPlastic)
 		part(hub, "Barrier", Vector3.new(v[3], 60, v[4]), at(v[1], 34, v[2]), STONE, nil, { Transparency = 1, CanQuery = false })
 	end
 	return hub
@@ -654,56 +794,82 @@ end
 
 -- E: The Forgotten Mine. Round, open, low stone walls; players enter at +Z, boss arch at -Z.
 function THEMES.Mine(m, origin)
-	local R = World.ArenaRadius
-	part(m, "Under", Vector3.new(150, 6, 150), origin * CFrame.new(0, -3.3, 0), C(62, 54, 54), M.Slate)
-	disc(m, "Floor", R * 2 + 6, 0.8, origin, C(122, 110, 100), M.Slate)
-	disc(m, "FloorInner", 40, 0.8, origin * CFrame.new(0, 0.05, 0), C(138, 124, 110), M.Slate)
-	disc(m, "FloorSeal", 14, 0.8, origin * CFrame.new(0, 0.1, 0), C(104, 98, 98), M.Slate)
-	local green = C(64, 222, 110)
-	local n = 28
-	for i = 0, n - 1 do
-		local angle = i / n * math.pi * 2
-		local cf = origin * CFrame.Angles(0, angle, 0) * CFrame.new(0, 0, R + 2.5)
-		local h = 7 + (i * 5 % 4) * 1.2
-		part(m, "Wall", Vector3.new(10.8, h, 4), cf * CFrame.new(0, h / 2, 0), if i % 2 == 0 then C(112, 106, 110) else C(98, 92, 98), M.Slate)
-		part(m, "Cave", Vector3.new(14, 22 + i % 3 * 5, 8), cf * CFrame.new(0, 9, 11) * CFrame.Angles(0.06, 0, 0), C(70, 62, 66), M.Slate, { CanCollide = false })
-		part(m, "Barrier", Vector3.new(11, 50, 1), cf * CFrame.new(0, 25, -1.8), STONE, nil, { Transparency = 1, CanQuery = false })
-		if i % 4 == 2 then
-			for _, x in { -3.8, 3.8 } do
-				part(m, "Beam", Vector3.new(1.2, 13, 1.2), cf * CFrame.new(x, 6.5, -2.6), WOOD, M.Wood, deco({ CastShadow = true }))
+	local green, orange = C(50, 240, 110), C(232, 158, 88)
+	part(m, "Under", Vector3.new(150, 6, 150), origin * CFrame.new(0, -3.3, 0), C(150, 92, 66), M.SmoothPlastic)
+	local function gem(cf, size, color) -- a bunch of crystals
+		crystal(m, cf, size, color, true)
+		crystal(m, cf * CFrame.new(size * 0.45, 0, 0.6) * CFrame.Angles(0, 1, 0), size * 0.55, color:Lerp(C(255, 255, 255), 0.25), true)
+		crystal(m, cf * CFrame.new(-size * 0.42, 0, 0.4) * CFrame.Angles(0, 2, 0), size * 0.62, color, true)
+	end
+	local function mushroom(cf, size, color)
+		disc(m, "Stem", size * 0.34, size, cf * CFrame.new(0, size / 2, 0), C(255, 244, 222), nil, deco())
+		disc(m, "Cap", size * 1.25, size * 0.34, cf * CFrame.new(0, size * 1.05, 0), color, M.Neon, deco())
+		disc(m, "Cap", size * 0.8, size * 0.3, cf * CFrame.new(0, size * 1.3, 0), color, M.Neon, deco())
+	end
+	local function barrel(cf, color)
+		disc(m, "Barrel", 2.8, 3.6, cf * CFrame.new(0, 1.9, 0), color)
+		for _, y in { 0.9, 2.9 } do
+			disc(m, "BarrelRing", 3, 0.4, cf * CFrame.new(0, y, 0), C(66, 62, 88), nil, deco())
+		end
+	end
+	local R = shell(m, origin, {
+		Floor = C(236, 184, 124), Inner = C(250, 208, 148), Seal = C(92, 214, 128), FloorMaterial = M.SmoothPlastic, SealMaterial = M.SmoothPlastic, WallMaterial = M.SmoothPlastic, ArchMaterial = M.SmoothPlastic,
+		Wall = C(214, 138, 84), Wall2 = C(196, 120, 72), Uneven = 1.4, Arch = C(206, 128, 66), Arch2 = C(150, 88, 48), Glow = green,
+		Segment = function(i, cf)
+			-- the cave behind: two layers of big rounded rocks
+			part(m, "Cave", Vector3.new(14, 22 + i % 3 * 5, 8), cf * CFrame.new(0, 9, 11) * CFrame.Angles(0.06, 0, 0), if i % 2 == 0 then C(168, 102, 72) else C(154, 92, 68), nil, { CanCollide = false })
+			part(m, "Cave", Vector3.new(16, 40, 6), cf * CFrame.new(0, 16, 20) * CFrame.Angles(0.1, 0, 0), C(128, 76, 66), nil, { CanCollide = false })
+			part(m, "WallTop", Vector3.new(11, 0.9, 4.8), cf * CFrame.new(0, 7.2 + (i * 5 % 4) * 1.4, 0), orange, nil, deco())
+			for k = 1, 2 do -- shiny ore in the wall
+				local ore = if (i + k) % 3 == 0 then C(90, 210, 255) elseif (i + k) % 3 == 1 then GOLD else green
+				part(m, "Ore", Vector3.new(1, 1, 0.6), cf * CFrame.new(k * 5 - 7.5 + i % 3 * 0.7, 2.2 + (i * 3 + k * 2) % 4, -2) * CFrame.Angles(0, 0, 0.8 + i), ore, M.Neon, deco())
 			end
-			part(m, "Beam", Vector3.new(10.6, 1.3, 1.3), cf * CFrame.new(0, 12.6, -2.6), DARKWOOD, M.Wood, deco({ CastShadow = true }))
-			local lamp = part(m, "Lamp", Vector3.new(1.1, 1.5, 1.1), cf * CFrame.new(0, 10.8, -2.8), C(255, 200, 100), M.Neon, deco())
-			light(lamp, C(255, 190, 110), 34, 1.6)
-		elseif i % 4 == 0 then
-			crystal(m, cf * CFrame.new(2, 0.3, -3.4), 5, green, true)
-		end
+			if i % 4 == 2 and i ~= 14 then -- mine entrance with a lantern
+				part(m, "Tunnel", Vector3.new(7.6, 9.6, 0.5), cf * CFrame.new(0, 4.8, -2), C(54, 32, 40), nil, deco())
+				for _, x in { -4.2, 4.2 } do
+					part(m, "Beam", Vector3.new(1.5, 11, 1.5), cf * CFrame.new(x, 5.5, -2.8), WOOD, nil, deco({ CastShadow = true }))
+				end
+				part(m, "Beam", Vector3.new(11.6, 1.7, 1.8), cf * CFrame.new(0, 11.2, -2.8), C(222, 148, 76), nil, deco({ CastShadow = true }))
+				local lamp = part(m, "Lamp", Vector3.new(1.5, 1.9, 1.5), cf * CFrame.new(0, 9.2, -3.4), C(255, 214, 90), M.Neon, deco())
+				part(m, "LampTop", Vector3.new(2, 0.4, 2), cf * CFrame.new(0, 10.3, -3.4), C(66, 62, 88), nil, deco())
+				light(lamp, C(255, 200, 120), 34, 1.6)
+			elseif i % 4 == 0 and i ~= 0 then
+				gem(cf * CFrame.new(1, 0.3, -3.8), 6 + i % 3, if i % 8 == 0 then C(70, 200, 255) else green)
+			elseif i % 4 == 1 then
+				mushroom(cf * CFrame.new(-3, 0.4, -3.4), 2.6, C(255, 96, 170))
+				mushroom(cf * CFrame.new(-0.8, 0.4, -3.9), 1.6, C(90, 220, 255))
+			elseif i % 8 == 3 then
+				barrel(cf * CFrame.new(-2, 0.3, -4), WOOD)
+				barrel(cf * CFrame.new(1.2, 0.3, -4.4), C(244, 62, 74))
+			end
+			if i % 2 == 0 then -- stalactites
+				local h = 7 + i % 3 * 3
+				part(m, "Stalactite", Vector3.new(2.6, h, 2.6), cf * CFrame.new(0, 24 - h / 2, 4) * CFrame.Angles(0, 0.8, 0), C(188, 116, 78), nil, deco())
+				part(m, "Stalactite", Vector3.new(1.4, h, 1.4), cf * CFrame.new(0, 21.4 - h / 2, 4) * CFrame.Angles(0, 0.8, 0), C(214, 138, 84), nil, deco())
+			end
+		end,
+	})
+	for i = 0, 11 do -- stepping stones around the middle
+		disc(m, "Stone", 4.4 + i % 3 * 0.8, 0.8, origin * CFrame.Angles(0, i * math.pi / 6, 0) * CFrame.new(0, 0.08, 27 + i % 2 * 4), C(255, 226, 176), nil, deco())
 	end
-	-- entrance arch (+Z) and big stone arch (-Z)
-	for _, side in { { z = R - 1, s = 1 }, { z = -R + 1, s = 1.5 } } do
-		for _, x in { -6, 6 } do
-			part(m, "ArchPillar", Vector3.new(3, 12, 3) * side.s, origin * CFrame.new(x * side.s, 6 * side.s, side.z), C(134, 126, 128), M.Slate)
-		end
-		part(m, "ArchTop", Vector3.new(18, 3, 3.4) * side.s, origin * CFrame.new(0, 13.2 * side.s, side.z), C(146, 138, 138), M.Slate)
-		part(m, "ArchGem", Vector3.new(2, 2, 3.8) * side.s, origin * CFrame.new(0, 13.2 * side.s, side.z) * CFrame.Angles(0, 0, math.rad(45)), green, M.Neon, deco())
-	end
-	-- rails and mine carts on the edge
+	-- rails and mine carts full of gems on the edge
 	for _, s in { -1, 1 } do
 		for i = -5, 5 do
-			part(m, "Sleeper", Vector3.new(5, 0.3, 1), origin * CFrame.Angles(0, s * math.rad(90 + i * 3.4), 0) * CFrame.new(0, 0.5, R - 4), DARKWOOD, M.Wood, deco())
+			local cf = origin * CFrame.Angles(0, s * math.rad(90 + i * 3.4), 0)
+			part(m, "Sleeper", Vector3.new(5, 0.3, 1.1) --[[across]], cf * CFrame.new(0, 0.5, R - 5) * CFrame.Angles(0, math.rad(90), 0), DARKWOOD, nil, deco())
 			for _, x in { -1.5, 1.5 } do
-				part(m, "Rail", Vector3.new(0.35, 0.35, 2.7), origin * CFrame.Angles(0, s * math.rad(90 + i * 3.4), 0) * CFrame.new(0, 0.8, R - 4 + x) * CFrame.Angles(0, math.rad(90), 0), C(128, 122, 126), M.Metal, deco())
+				part(m, "Rail", Vector3.new(2.9, 0.4, 0.4), cf * CFrame.new(0, 0.85, R - 5 + x), C(170, 176, 208), nil, deco())
 			end
 		end
-		local cart = origin * CFrame.Angles(0, s * math.rad(84), 0) * CFrame.new(0, 0, R - 4)
-		part(m, "Cart", Vector3.new(5.4, 2.8, 3.6), cart * CFrame.new(0, 2.8, 0), C(120, 84, 56), M.WoodPlanks)
-		part(m, "CartRim", Vector3.new(5.8, 0.5, 4), cart * CFrame.new(0, 4.2, 0), C(88, 86, 96), M.Metal, deco())
-		for i, x in { -1.5, 0.2, 1.6 } do
-			crystal(m, cart * CFrame.new(x, 4, (i - 2) * 0.6), 1.8, green, true)
+		local cart = origin * CFrame.Angles(0, s * math.rad(84), 0) * CFrame.new(0, 0, R - 5)
+		part(m, "Cart", Vector3.new(6, 3, 4), cart * CFrame.new(0, 3, 0), if s == 1 then C(54, 140, 255) else C(244, 62, 74))
+		part(m, "CartRim", Vector3.new(6.6, 0.7, 4.6), cart * CFrame.new(0, 4.5, 0), C(66, 62, 88), nil, deco())
+		for i, color in { green, GOLD, C(255, 96, 170), C(90, 210, 255) } do
+			crystal(m, cart * CFrame.new(i * 1.3 - 3.2, 4.2, (i % 2 - 0.5) * 1.4) * CFrame.Angles(0, i, 0), 2.4, color, true)
 		end
-		for _, x in { -1.7, 1.7 } do
-			for _, z in { -1.6, 1.6 } do
-				disc(m, "Wheel", 1.5, 0.4, cart * CFrame.new(x, 1.3, z) * CFrame.Angles(math.rad(90), 0, 0), C(70, 68, 76), M.Metal, deco())
+		for _, x in { -1.9, 1.9 } do
+			for _, z in { -1.9, 1.9 } do
+				disc(m, "Wheel", 1.8, 0.5, cart * CFrame.new(x, 1.5, z) * CFrame.Angles(math.rad(90), 0, 0), C(66, 62, 88), nil, deco())
 			end
 		end
 	end

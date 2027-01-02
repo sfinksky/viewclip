@@ -52,6 +52,17 @@ local function build(id, slot)
 	return view
 end
 
+-- a picture that stays, for the buttons on the screen
+function Icon.Single(id, slot, props)
+	local view = build(id, slot)
+	if view then
+		for name, value in props do
+			view[name] = value
+		end
+	end
+	return view
+end
+
 -- Call before the rows are destroyed: pictures go back into the box.
 function Icon.Collect()
 	for _, view in used do

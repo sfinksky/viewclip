@@ -164,7 +164,7 @@ function Extra.Init(ctx)
 	Menus, request, rarityRow, serverTime, getState = ctx.Menus, ctx.Request, ctx.RarityRow, ctx.ServerTime, ctx.State
 	Extra.GearName = ctx.GearName
 
-	box = Ui.Frame({ Name = "Party", Parent = Ui.Root, Visible = false, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 202), Size = O(270, 152), BackgroundColor3 = Ui.DarkWood, BackgroundTransparency = 0.1 }, { Ui.Corner(12), Ui.Stroke() })
+	box = Ui.Frame({ Name = "Party", Parent = Ui.Root, Visible = false, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 202), Size = O(270, 152), BackgroundColor3 = Ui.Wood }, { Ui.Corner(14), Ui.Stroke(), Ui.Shine() })
 	boxTitle = Ui.Text({ Parent = box, Position = O(12, 6), Size = O(246, 24), TextSize = 17, TextXAlignment = Enum.TextXAlignment.Left })
 	boxList = Ui.Text({ Parent = box, Position = O(12, 32), Size = O(246, 66), TextSize = 15, Font = Enum.Font.GothamMedium, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top })
 	startButton = Ui.Button({ Parent = box, Position = O(12, 106), Size = O(146, 38), Text = "Start" }, function()
@@ -427,7 +427,7 @@ function Extra.Init(ctx)
 				end
 				return { Head = "Players on this server. Farm income is counted without paid extras.", Rows = rows }
 			end
-			for _, def in { { "Sound", "Sound", "Hits, clicks and victory sounds" }, { "ReducedEffects", "Fewer effects", "Less rain, snow and sparks - good for slow phones" } } do
+			for _, def in { { "Music", "Music", "Songs in the hub, the dungeons and boss fights" }, { "Sound", "Sound", "Hits, clicks and victory sounds" }, { "ReducedEffects", "Fewer effects", "Less rain, snow and sparks - good for slow phones" } } do
 				local on = p.Settings[def[1]] == true
 				table.insert(rows, { Color = if on then Ui.Green else Ui.Grey, Title = def[2], Sub = def[3], Buttons = { { Text = if on then "On" else "Off", Color = if on then Ui.Green else Ui.Grey, Run = function()
 					request("SetSetting", def[1], not on)

@@ -21,9 +21,18 @@ Steuerung: WASD laufen, Maustaste (gedrückt halten) angreifen, `1` Schwert, `2`
 - **Pets:** Farm bis 5 Plätze, Gold auch offline, Begleiter, Größen (nur Aussehen), 5 Wetter-Mutationen durch Aufgaben, fremde Farmen ansehen
 - **Mehr:** 22 Quests, Titel, Gem- und Pet-Sammlung, Rangliste des Servers, 2 Ausrüstungs-Presets, Übungspuppe, Suche und Filter, Einstellungen, Tutorial wiederholbar, Tag und Nacht, Wetter
 
+## Musik und Töne
+Alle Töne liegen in Studio unter **SoundService > LevelUpAudio** (anklicken, dann im Fenster Properties auf den Play-Knopf). Im Spiel: **More > Settings > Music / Sound**.
+- Musik ist sofort eingestellt: drei Lieder, deren Nummern aus den offiziellen Roblox-Anleitungen stammen (https://create.roblox.com/docs/sound/objects und https://create.roblox.com/docs/tutorials/use-case-tutorials/audio/add-2D-audio). Sie wurden hier **nicht angehört**.
+- In `audio/` liegen **eigene Lieder** für Hub, Dungeon und Boss und sieben eigene Töne, selbst komponiert mit `audio/compose.py`, ohne fremde Samples. Einbauen:
+  1. https://create.roblox.com/dashboard/creations öffnen, **Development Items > Audio**, `music_hub.mp3`, `music_dungeon.mp3` und `music_boss.mp3` hochladen (Hilfe: https://create.roblox.com/docs/audio/assets).
+  2. Die Asset ID kopieren und in Studio bei `Music_Hub`, `Music_Dungeon`, `Music_Boss` in **SoundId** eintragen: `rbxassetid://NUMMER`.
+- Die kurzen Töne sind eingebaute Roblox-Dateien (`src/shared/Config/Sounds.luau`).
+
 ## Aussehen
 Waffen, Rüstungen, Edelsteine, Pets, Eier und Gegner wurden automatisch aus den Blender-Modellen in Roblox-Bausteine umgerechnet (`blender/parts.py`). **Du musst nichts importieren.** Die Form ist etwas einfacher als in Blender.
 Wer die genauen Blender-Meshes will: in Studio **File > Import** (https://create.roblox.com/docs/studio/importer), Scale Unit **Studs**, Dateien aus `import/`, danach den Inhalt von `src/studio/SetupImported.luau` in die Command Bar einfügen. Das Spiel nimmt dann automatisch diese. Studio lädt sie dabei in dein eigenes Roblox-Konto hoch.
+Menüs, Hub, Läden und Mine sind im bunten Cartoon-Stil: dicke Umrisse, glänzende Knöpfe, 3D-Bilder, große drehende Zeichen auf den Dächern.
 Hub, Arenen und der Weltboss sind direkt aus Blöcken gebaut. Der Weltboss ist ein eigener Entwurf, weil der Plan kein Aussehen festlegt.
 
 ## Robux-Shop: ausgeschaltet
@@ -37,6 +46,7 @@ Nicht gebaut: Custom Animations und Pet Skins (dafür fehlen Animationen und Ent
 | `src/shared` | Zahlen, Texte, Formeln, Aussehen |
 | `src/server` | Regeln, Dungeon, Welt, Speichern (hier wird alles entschieden) |
 | `src/client` | Anzeigen, Menüs, Steuerung, Animationen |
+| `audio/` | eigene Musik und Töne |
 | `tools/`, `tests/` | Datei bauen und automatisch prüfen |
 | `blend/`, `import/`, `previews/`, `blender/` | 3D-Modelle, Importdateien, Bilder, Generator |
 
@@ -56,7 +66,7 @@ Objekte: `ReplicatedStorage` (Shared, VisualAssets, Remotes: RequestAction, Game
 - Maximal 8 Spieler: muss beim späteren Veröffentlichen in den Spiel-Einstellungen gesetzt werden
 
 ## Noch offen
-Test in Studio mit echten Spielern, Feinschliff der Testwerte, endgültige Robux-Preise, eigene Musik und Sounds, weltweite Rangliste. Tauschen und Verzauberungen sind laut Plan absichtlich nicht eingebaut.
+Test in Studio mit echten Spielern, Feinschliff der Testwerte, endgültige Robux-Preise, weltweite Rangliste. Tauschen und Verzauberungen sind laut Plan absichtlich nicht eingebaut.
 
 ## Modelle neu erzeugen
 `pip install bpy pillow numpy`, dann im Ordner `blender/`: `python export.py`, `python to_blend.py armor`, `python render.py armor Common`

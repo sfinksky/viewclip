@@ -796,7 +796,7 @@ section("client: every menu and effect", function()
 	H.Tick(env, 1)
 	local gui = pg:FindFirstChild("LevelUpUI")
 	local function press(text, under)
-		local grey, found = Color3.fromRGB(140, 128, 118), nil
+		local grey, found = Color3.fromRGB(148, 152, 172), nil
 		for _, b in (under or gui):GetDescendants() do
 			if b.ClassName == "TextButton" and b.Text == text and (not found or found.BackgroundColor3 == grey) then
 				found = b -- an active button wins over a grey one
@@ -839,13 +839,19 @@ section("client: every menu and effect", function()
 			elseif o.ClassName ~= "Frame" and o.ClassName ~= "ScrollingFrame" then
 				n.t, n.ts, n.tc = if o.Text == "" and o.ClassName == "TextBox" then o.PlaceholderText else o.Text, o.TextSize, { o.TextColor3.R, o.TextColor3.G, o.TextColor3.B }
 				n.left, n.top = o.TextXAlignment.Name == "Left", o.TextYAlignment.Name == "Top"
+				n.low = o.TextYAlignment.Name == "Bottom"
 				n.g = o.FontFace.Family ~= "rbxasset://fonts/families/FredokaOne.json" and not string.find(o.FontFace.Family, "Fredoka")
 			end
 			for _, k in o:GetChildren() do
 				if k.ClassName == "UICorner" then
 					n.corner = { k.CornerRadius.Scale, k.CornerRadius.Offset }
 				elseif k.ClassName == "UIStroke" then
-					n.stroke = { k.Color.R, k.Color.G, k.Color.B, k.Thickness, if k.ApplyStrokeMode.Name == "Border" then 1 else 0 }
+					n[if k.ApplyStrokeMode.Name == "Border" then "stroke" else "ring"] = { k.Color.R, k.Color.G, k.Color.B, k.Thickness, if k.ApplyStrokeMode.Name == "Border" then 1 else 0 }
+				elseif k.ClassName == "UIGradient" then
+					n.grad = {}
+					for _, key in k.Color.Keypoints do
+						table.insert(n.grad, { key.Time, key.Value.R })
+					end
 				elseif k.ClassName == "UIListLayout" then
 					n.list = { k.FillDirection.Name, k.Padding.Offset, k.HorizontalAlignment.Name }
 				else
@@ -857,6 +863,23 @@ section("client: every menu and effect", function()
 		table.insert(shots, { name = name, root = dump(gui.Root) })
 		require("@lune/fs").writeFile(process.args[2], serde.encode("json", shots))
 	end
+	local audio = env.game:GetService("SoundService").LevelUpAudio
+	local function frames(n)
+		for _ = 1, n do
+			env.game:GetService("RunService").RenderStepped:Fire(0.1)
+		end
+		task.wait()
+	end
+	frames(20)
+	check("hub music fades in", audio.Music_Hub.TestPlaying and math.abs(audio.Music_Hub.Volume - 0.3) < 0.001 and not audio.Music_Boss.TestPlaying, audio.Music_Hub.Volume)
+	check("music can be switched off", H.Call(env, player, "SetSetting", "Music", false) == true)
+	H.Tick(env, 0.5)
+	frames(20)
+	check("music is silent", not audio.Music_Hub.TestPlaying and audio.Music_Hub.Volume == 0, audio.Music_Hub.Volume)
+	H.Call(env, player, "SetSetting", "Music", true)
+	H.Tick(env, 0.5)
+	frames(20)
+	check("music is back", audio.Music_Hub.TestPlaying and audio.Music_Hub.Volume > 0.29)
 	shoot("hud")
 	local function rows()
 		local n = 0
@@ -972,6 +995,9 @@ section("client: every menu and effect", function()
 	H.Tick(env, 4)
 	shoot("fight")
 	check("in dungeon", next(D.Runs) ~= nil)
+	H.Tick(env, 0.5)
+	frames(25)
+	check("dungeon music replaces hub music", audio.Music_Dungeon.TestPlaying and not audio.Music_Hub.TestPlaying)
 	local known = {}
 	local function syncArena()
 		for e, info in table.clone(known) do -- changed or removed since the last look

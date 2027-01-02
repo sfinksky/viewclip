@@ -15,6 +15,15 @@ local game = env.game
 local World = env.require(game:GetService("ServerScriptService"):FindFirstChild("Services"):FindFirstChild("World"))
 local hub = World.BuildHub()
 hub.Parent = game:GetService("Workspace")
+-- one Sound object per name, easy to find and change in Studio
+local audio = roblox.Instance.new("Folder")
+audio.Name = "LevelUpAudio"
+for name, def in env.require(game:GetService("ReplicatedStorage").Shared.Config.Sounds) do
+	local sound = roblox.Instance.new("Sound")
+	sound.Name, sound.SoundId, sound.Volume, sound.PlaybackSpeed, sound.Looped = name, def[1], def[2], def[3], def[4] == true
+	sound.Parent = audio
+end
+audio.Parent = game:GetService("SoundService")
 local camera = game:GetService("Workspace"):FindFirstChildOfClass("Camera")
 if not camera then
 	camera = roblox.Instance.new("Camera")

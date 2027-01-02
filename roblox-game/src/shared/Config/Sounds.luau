@@ -1,7 +1,12 @@
 --!strict
--- Only sound files that ship with Roblox itself (rbxasset://). If a file is missing in a
--- Roblox version, the game stays silent for that moment. Replace them with your own later.
+-- name = { sound, volume, speed, repeat }. The build puts them into SoundService.LevelUpAudio,
+-- where you can listen to them in Studio and paste your own number into SoundId.
+-- Music_...: songs from Roblox's own tutorials (create.roblox.com/docs). Our own songs are in audio/.
+-- rbxasset://: files that ship with Roblox. If one is missing, the game stays silent for that moment.
 return {
+	Music_Hub = { "rbxassetid://1841461968", 0.3, 1, true },
+	Music_Dungeon = { "rbxassetid://1838673350", 0.3, 1, true },
+	Music_Boss = { "rbxassetid://1835405646", 0.38, 1, true },
 	Swing = { "rbxasset://sounds/swordslash.wav", 0.35, 1 },
 	Staff = { "rbxasset://sounds/swoosh.wav", 0.4, 1.2 },
 	Hit = { "rbxasset://sounds/hit.wav", 0.35, 1.1 },
@@ -10,6 +15,7 @@ return {
 	Coin = { "rbxasset://sounds/electronicpingshort.wav", 0.35, 1 },
 	Click = { "rbxasset://sounds/clickfast.wav", 0.3, 1 },
 	Craft = { "rbxasset://sounds/unsheath.wav", 0.5, 1 },
+	Hatch = { "rbxasset://sounds/bell.wav", 0.5, 1.5 },
 	Victory = { "rbxasset://sounds/victory.wav", 0.5, 1 },
 	Slam = { "rbxasset://sounds/collide.wav", 0.6, 0.7 },
 	LevelUp = { "rbxasset://sounds/bell.wav", 0.5, 1.2 },

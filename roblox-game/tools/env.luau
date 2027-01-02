@@ -11,6 +11,7 @@ local OPEN, CLOSE = { [")"] = "(", ["]"] = "[" }, { ["("] = true, ["["] = true }
 function Env.Adapt(source)
 	source = string.gsub(source, "%.AbsoluteSize%f[^%w_]", ".TestSize") -- no layout engine here
 	source = string.gsub(source, "%.TouchEnabled%f[^%w_]", ".TestTouch")
+	source = string.gsub(source, "%.IsPlaying%f[^%w_]", ".TestPlaying")
 	local from = 1
 	while true do
 		local a, b = string.find(source, "%.Position%f[^%w_]", from)

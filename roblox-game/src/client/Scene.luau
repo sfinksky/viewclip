@@ -15,7 +15,7 @@ local Weather = require(Shared.Config.Weather)
 local Sounds = require(Shared.Config.Sounds)
 local SoundService = game:GetService("SoundService")
 
-local Scene = { Settings = { ReducedEffects = false, Sound = true }, Theme = nil :: string? }
+local Scene = { Settings = { ReducedEffects = false, Sound = true, Music = true }, Theme = nil :: string? }
 local player = Players.LocalPlayer
 local folder = Instance.new("Folder")
 folder.Name = "ClientVisuals"
@@ -42,24 +42,91 @@ local function label(parent, text, size, offset, color)
 end
 
 -------------------------------------------------------------- sounds
+-- SoundService.LevelUpAudio holds one Sound object per name, so sounds can be changed in Studio by hand.
 local players = {}
-function Scene.Sound(name)
-	local def = Sounds[name]
-	if not def or not Scene.Settings.Sound then
-		return
-	end
+local function soundOf(name)
 	local sound = players[name]
 	if not sound then
-		sound = Instance.new("Sound")
-		sound.Name = name
-		sound.SoundId = def[1]
-		sound.Volume = def[2]
-		sound.PlaybackSpeed = def[3]
-		sound.Parent = SoundService
+		local audio = SoundService:FindFirstChild("LevelUpAudio")
+		sound = audio and audio:FindFirstChild(name)
+		local def = Sounds[name]
+		if not sound and def then
+			sound = Instance.new("Sound")
+			sound.Name = name
+			sound.SoundId = def[1]
+			sound.Volume = def[2]
+			sound.PlaybackSpeed = def[3]
+			sound.Looped = def[4] == true
+			sound.Parent = SoundService
+		end
 		players[name] = sound
 	end
-	sound.TimePosition = 0
-	sound:Play()
+	return sound
+end
+function Scene.Sound(name)
+	local sound = Scene.Settings.Sound and soundOf(name)
+	if sound then
+		sound.TimePosition = 0
+		sound:Play()
+	end
+end
+-- soft change from one song to the next
+local song, loud = nil, {}
+function Scene.PlayMusic(name)
+	song = name
+end
+local function fadeMusic(dt)
+	for _, name in { "Music_Hub", "Music_Dungeon", "Music_Boss" } do
+		local sound = soundOf(name)
+		if sound then
+			loud[name] = loud[name] or { Full = sound.Volume, Now = 0 }
+			local each = loud[name]
+			local goal = if song == name and Scene.Settings.Music ~= false then 1 else 0
+			if goal == 1 and not sound.IsPlaying then
+				sound:Play()
+			elseif goal == 0 and each.Now == 0 and sound.IsPlaying then
+				sound:Stop()
+			end
+			each.Now = if goal == 1 then math.min(1, each.Now + dt / 1.5) else math.max(0, each.Now - dt / 1.2)
+			sound.Volume = each.Full * each.Now
+		end
+	end
+end
+
+-------------------------------------------------------------- big signs over the shops turn slowly
+local spinning = {}
+local function collectSpinning()
+	for _, model in Workspace:WaitForChild("WorldHub"):GetDescendants() do
+		if model:IsA("Model") and model:GetAttribute("Spin") then
+			local center, parts, count = Vector3.zero, {}, 0
+			for _, part in model:GetDescendants() do
+				if part:IsA("BasePart") then
+					table.insert(parts, part)
+					center += part.CFrame.Position
+					count += 1
+				end
+			end
+			if count > 0 then
+				local middle, frames = CFrame.new(center / count), {}
+				for i, part in parts do
+					frames[i] = middle:Inverse() * part.CFrame
+				end
+				table.insert(spinning, { Middle = middle, Parts = parts, Frames = frames })
+			end
+		end
+	end
+end
+local function spin(now)
+	if Scene.Theme or Scene.Settings.ReducedEffects then
+		return
+	end
+	for _, each in spinning do
+		local middle, frames = each.Middle * CFrame.new(0, math.sin(now * 1.6) * 0.5, 0) * CFrame.Angles(0, now * 0.8, 0), {}
+		for i, frame in each.Frames do
+			frames[i] = middle * frame
+		end
+		Workspace:BulkMoveTo(each.Parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
+	end
 end
 
 -------------------------------------------------------------- enemies
@@ -438,6 +505,7 @@ local function watch(container, add, remove)
 	end
 end
 function Scene.Start()
+	collectSpinning()
 	watch(Workspace:WaitForChild("FarmPets"), addPet, removePet)
 	watch(Workspace:WaitForChild("ActiveDungeons"), function(arena)
 		local list = arena:WaitForChild("Enemies", 20)
@@ -462,6 +530,8 @@ function Scene.Start()
 	end, function() end)
 	RunService.RenderStepped:Connect(function(dt)
 		local t = os.clock()
+		fadeMusic(dt)
+		spin(t)
 		for _, data in enemies do
 			animateEnemy(data, t, dt)
 		end
@@ -495,7 +565,7 @@ end
 -------------------------------------------------------------- light, day and night, weather
 -- every dungeon has its own light; the hub follows the clock and the weather
 local THEMES = {
-	Mine = { Clock = 15, Bright = 1.7, Ambient = C(120, 116, 112), Outdoor = C(120, 118, 116), Fog = C(70, 66, 62), Far = 420 },
+	Mine = { Clock = 14, Bright = 2.3, Ambient = C(156, 142, 132), Outdoor = C(156, 146, 138), Fog = C(150, 104, 78), Far = 520 },
 	Crypt = { Clock = 20, Bright = 1.2, Ambient = C(128, 112, 160), Outdoor = C(104, 92, 140), Fog = C(40, 30, 60), Far = 320 },
 	Ice = { Clock = 11, Bright = 2.2, Ambient = C(140, 156, 176), Outdoor = C(140, 160, 186), Fog = C(206, 230, 250), Far = 420 },
 	Fire = { Clock = 19, Bright = 1.3, Ambient = C(168, 118, 100), Outdoor = C(150, 100, 84), Fog = C(90, 40, 24), Far = 380 },

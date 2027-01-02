@@ -1,12 +1,16 @@
 --!nonstrict
--- Small UI kit: wood frame, parchment window, large buttons. Scales for phones.
+-- Small UI kit: bright cartoon look, glossy buttons, thick dark outlines. Scales for phones.
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
+local TweenService = game:GetService("TweenService")
 local Icon = require(script.Parent:WaitForChild("Icon"))
 local Ui = {}
 local C = Color3.fromRGB
-Ui.Wood, Ui.DarkWood, Ui.Gold, Ui.Paper, Ui.Ink = C(110, 70, 44), C(62, 40, 30), C(232, 180, 76), C(246, 230, 196), C(66, 42, 30)
-Ui.Green, Ui.Red, Ui.Blue, Ui.Grey = C(84, 160, 70), C(190, 70, 60), C(66, 112, 184), C(140, 128, 118)
+Ui.Wood, Ui.DarkWood, Ui.Gold, Ui.Paper, Ui.Ink = C(64, 104, 226), C(38, 32, 64), C(255, 200, 48), C(214, 232, 255), C(36, 28, 58)
+Ui.Green, Ui.Red, Ui.Blue, Ui.Grey = C(72, 208, 62), C(244, 62, 74), C(40, 150, 255), C(148, 152, 172)
+Ui.Line, Ui.Muted = C(20, 15, 34), C(82, 78, 112) -- outline of everything, small text on light rows
+-- every window has its own colour
+local THEME = { Inventory = C(54, 132, 255), ["Pets & Farm"] = C(66, 196, 74), Skills = C(158, 84, 255), Shops = C(255, 176, 32), Blacksmith = C(255, 122, 36), ["Gem Seller"] = C(176, 82, 255), ["Egg Shop"] = C(255, 84, 132), More = C(36, 190, 214) }
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "LevelUpUI"
@@ -56,7 +60,18 @@ function Ui.Corner(r)
 	return Ui.New("UICorner", { CornerRadius = UDim.new(0, r or 10) })
 end
 function Ui.Stroke(color, thickness, text)
-	return Ui.New("UIStroke", { Color = color or Ui.Gold, Thickness = thickness or 2, ApplyStrokeMode = if text then Enum.ApplyStrokeMode.Contextual else Enum.ApplyStrokeMode.Border })
+	return Ui.New("UIStroke", { Color = color or Ui.Line, Thickness = thickness or 3, ApplyStrokeMode = if text then Enum.ApplyStrokeMode.Contextual else Enum.ApplyStrokeMode.Border })
+end
+-- glossy light from above; multiplies the colour below, so colours can still change
+function Ui.Shine(low)
+	local v = math.floor((low or 0.76) * 255)
+	local mid = math.floor((255 + v) / 2)
+	return Ui.New("UIGradient", { Rotation = 90, Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, C(255, 255, 255)),
+		ColorSequenceKeypoint.new(0.49, C(mid + 14, mid + 14, mid + 14)),
+		ColorSequenceKeypoint.new(0.51, C(mid, mid, mid)),
+		ColorSequenceKeypoint.new(1, C(v, v, v)),
+	}) })
 end
 function Ui.Frame(props, children)
 	props.BackgroundColor3 = props.BackgroundColor3 or Ui.DarkWood
@@ -70,7 +85,7 @@ function Ui.Text(props)
 	props.TextColor3 = props.TextColor3 or Color3.new(1, 1, 1)
 	props.TextSize = props.TextSize or 18
 	props.TextWrapped = if props.TextWrapped == nil then true else props.TextWrapped
-	return Ui.New("TextLabel", props, if outline then { Ui.Stroke(C(30, 20, 16), 2, true) } else nil)
+	return Ui.New("TextLabel", props, if outline then { Ui.Stroke(Ui.Line, 2.5, true) } else nil)
 end
 Ui.OnClick = function() end -- set by Main: click sound
 function Ui.Button(props, callback)
@@ -80,7 +95,23 @@ function Ui.Button(props, callback)
 	props.BackgroundColor3 = props.BackgroundColor3 or Ui.Green
 	props.TextWrapped = true
 	props.AutoButtonColor = true
-	local button = Ui.New("TextButton", props, { Ui.Corner(10), Ui.Stroke(Ui.DarkWood, 2) })
+	local button = Ui.New("TextButton", props, { Ui.Corner(12), Ui.Stroke(Ui.Line, 3), Ui.Stroke(Ui.Line, 2, true), Ui.Shine() })
+	local zoom = Ui.New("UIScale", { Parent = button })
+	local function to(size)
+		TweenService:Create(zoom, TweenInfo.new(0.12, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = size }):Play()
+	end
+	button.MouseEnter:Connect(function()
+		to(1.05)
+	end)
+	button.MouseLeave:Connect(function()
+		to(1)
+	end)
+	button.MouseButton1Down:Connect(function()
+		to(0.93)
+	end)
+	button.MouseButton1Up:Connect(function()
+		to(1)
+	end)
 	if callback then
 		button.Activated:Connect(function()
 			Ui.OnClick()
@@ -90,10 +121,10 @@ function Ui.Button(props, callback)
 	return button
 end
 function Ui.Bar(props, color)
-	props.BackgroundColor3 = C(40, 28, 26)
-	local fill = Ui.Frame({ Name = "Fill", Size = UDim2.fromScale(1, 1), BackgroundColor3 = color }, { Ui.Corner(8) })
+	props.BackgroundColor3 = C(30, 25, 50)
+	local fill = Ui.Frame({ Name = "Fill", Size = UDim2.fromScale(1, 1), BackgroundColor3 = color }, { Ui.Corner(9), Ui.Shine(0.7) })
 	local label = Ui.Text({ Name = "Label", Size = UDim2.fromScale(1, 1), TextSize = 15, ZIndex = 2, Outline = true })
-	return Ui.New("Frame", props, { Ui.Corner(8), Ui.Stroke(Ui.Gold, 2), fill, label }), fill, label
+	return Ui.New("Frame", props, { Ui.Corner(9), Ui.Stroke(), fill, label }), fill, label
 end
 
 -------------------------------------------------------------- toast messages
@@ -101,9 +132,9 @@ local toasts = Ui.New("Frame", { Name = "Toasts", Parent = root, AnchorPoint = V
 	Ui.New("UIListLayout", { Padding = UDim.new(0, 6), HorizontalAlignment = Enum.HorizontalAlignment.Center }),
 })
 function Ui.Toast(text, bad)
-	local label = Ui.Text({ Parent = toasts, Text = text, Size = UDim2.fromOffset(500, 40), TextSize = 18, BackgroundTransparency = 0.1, BackgroundColor3 = if bad then Ui.Red else Ui.DarkWood, ZIndex = 50 })
-	Ui.Corner(10).Parent = label
-	Ui.Stroke(Ui.Gold, 2).Parent = label
+	local label = Ui.Text({ Parent = toasts, Text = text, Size = UDim2.fromOffset(500, 40), TextSize = 18, BackgroundTransparency = 0, BackgroundColor3 = if bad then Ui.Red else Ui.Green, Outline = true, ZIndex = 50 })
+	Ui.Corner(14).Parent = label
+	Ui.Stroke().Parent = label
 	task.delay(3.5, label.Destroy, label)
 	local all = {}
 	for _, child in toasts:GetChildren() do
@@ -117,11 +148,17 @@ function Ui.Toast(text, bad)
 end
 
 -------------------------------------------------------------- one shared window
-local window = Ui.Frame({ Name = "Window", Parent = root, Visible = false, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, -36), Size = UDim2.fromOffset(720, 470), BackgroundColor3 = Ui.Wood, Active = true, ZIndex = 20 }, { Ui.Corner(16), Ui.Stroke(Ui.Gold, 3) })
-local title = Ui.Text({ Parent = window, Position = UDim2.fromOffset(20, 8), Size = UDim2.new(1, -90, 0, 40), TextSize = 28, TextXAlignment = Enum.TextXAlignment.Left, Outline = true, ZIndex = 11 })
-local close = Ui.Button({ Parent = window, Text = "X", TextSize = 24, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 8), Size = UDim2.fromOffset(46, 40), BackgroundColor3 = Ui.Red, ZIndex = 11 })
+local window = Ui.Frame({ Name = "Window", Parent = root, Visible = false, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, -36), Size = UDim2.fromOffset(720, 470), BackgroundColor3 = Ui.Wood, Active = true, ZIndex = 20 }, { Ui.Corner(20), Ui.Stroke(Ui.Line, 5), Ui.Shine(0.8) })
+local zoom = Ui.New("UIScale", { Parent = window })
+for i = 0, 15 do -- studs along the top, like on a toy brick
+	for j = 0, 1 do
+		Ui.Frame({ Name = "Stud", Parent = window, Position = UDim2.fromOffset(20 + i * 43 + j * 21, 7 + j * 22), Size = UDim2.fromOffset(17, 17), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.86, ZIndex = 11 }, { Ui.New("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+	end
+end
+local title = Ui.Text({ Parent = window, Position = UDim2.fromOffset(20, 5), Size = UDim2.new(1, -90, 0, 44), TextSize = 34, TextXAlignment = Enum.TextXAlignment.Left, Outline = true, ZIndex = 12 })
+local close = Ui.Button({ Parent = window, Text = "X", TextSize = 28, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 12, 0, -12), Size = UDim2.fromOffset(56, 52), BackgroundColor3 = Ui.Red, ZIndex = 14 })
 local tabs = Ui.New("Frame", { Parent = window, Position = UDim2.fromOffset(14, 54), Size = UDim2.new(1, -28, 0, 40), BackgroundTransparency = 1, ZIndex = 11 }, { Ui.New("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6) }) })
-local paper = Ui.Frame({ Parent = window, Position = UDim2.fromOffset(14, 100), Size = UDim2.new(1, -28, 1, -114), BackgroundColor3 = Ui.Paper, ZIndex = 11 }, { Ui.Corner(10) })
+local paper = Ui.Frame({ Parent = window, Position = UDim2.fromOffset(14, 100), Size = UDim2.new(1, -28, 1, -114), BackgroundColor3 = Ui.Paper, ZIndex = 11 }, { Ui.Corner(14), Ui.Stroke() })
 local head = Ui.Text({ Parent = paper, Position = UDim2.fromOffset(12, 4), Size = UDim2.new(1, -24, 0, 30), TextColor3 = Ui.Ink, TextSize = 16, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 12 })
 local list = Ui.New("ScrollingFrame", { Parent = paper, Position = UDim2.fromOffset(8, 36), Size = UDim2.new(1, -16, 1, -42), BackgroundTransparency = 1, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 10, ScrollBarImageColor3 = Ui.Wood, ScrollingDirection = Enum.ScrollingDirection.Y, ZIndex = 12 }, {
 	Ui.New("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }),
@@ -129,7 +166,7 @@ local list = Ui.New("ScrollingFrame", { Parent = paper, Position = UDim2.fromOff
 })
 -- search, rarity and order; shown by lists that ask for it
 local filterBar = Ui.New("Frame", { Name = "FilterBar", Parent = paper, Visible = false, Position = UDim2.fromOffset(10, 34), Size = UDim2.new(1, -20, 0, 34), BackgroundTransparency = 1, ZIndex = 12 })
-local search = Ui.New("TextBox", { Parent = filterBar, Size = UDim2.new(1, -300, 1, 0), Text = "", PlaceholderText = "Search...", ClearTextOnFocus = false, Font = Enum.Font.GothamMedium, TextSize = 16, TextColor3 = Ui.Ink, BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 13 }, { Ui.Corner(8), Ui.Stroke(C(196, 160, 110), 1) })
+local search = Ui.New("TextBox", { Parent = filterBar, Size = UDim2.new(1, -300, 1, 0), Text = "", PlaceholderText = "Search...", ClearTextOnFocus = false, Font = Enum.Font.GothamMedium, TextSize = 16, TextColor3 = Ui.Ink, BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 13 }, { Ui.Corner(10), Ui.Stroke(Ui.Line, 2) })
 local RARITIES = { "All", "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythical", "Secret", "Eternal" }
 local filter = { Rarity = 1, Name = false }
 local rarityButton = Ui.Button({ Parent = filterBar, Position = UDim2.new(1, -292, 0, 0), Size = UDim2.fromOffset(160, 34), TextSize = 15, BackgroundColor3 = Ui.Blue, Text = "Rarity: All", ZIndex = 13 }, function()
@@ -173,13 +210,18 @@ function Ui.Refresh()
 		return
 	end
 	title.Text = open.Title
+	window.BackgroundColor3 = THEME[open.Title] or Ui.Wood
+	if not window.Visible then -- pops open
+		zoom.Scale = 0.8
+		TweenService:Create(zoom, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	end
 	for _, child in tabs:GetChildren() do
 		if child:IsA("TextButton") then
 			child:Destroy()
 		end
 	end
 	for _, name in open.Tabs do
-		Ui.Button({ Parent = tabs, Text = name, TextSize = 16, Size = UDim2.new(1 / #open.Tabs, -6, 1, 0), BackgroundColor3 = if name == open.Tab then Ui.Gold else Ui.DarkWood, TextColor3 = if name == open.Tab then Ui.Ink else Color3.new(1, 1, 1), ZIndex = 12 }, function()
+		Ui.Button({ Parent = tabs, Text = name, TextSize = 16, Size = UDim2.new(1 / #open.Tabs, -6, 1, 0), BackgroundColor3 = if name == open.Tab then Ui.Gold else C(88, 80, 140), ZIndex = 12 }, function()
 			open.Tab = name
 			search.Text = ""
 			filter.Rarity = 1
@@ -210,7 +252,8 @@ function Ui.Refresh()
 	for i, row in view.Rows do
 		local buttons = row.Buttons or {}
 		local width = 10
-		local frame = Ui.Frame({ Parent = list, LayoutOrder = i, Size = UDim2.new(1, 0, 0, 62), BackgroundColor3 = C(255, 244, 218), ZIndex = 12 }, { Ui.Corner(10), Ui.Stroke(C(196, 160, 110), 1) })
+		local tint = if row.Rarity and row.Rarity ~= "Common" and row.Rarity ~= "Secret" then row.RarityColor else C(176, 190, 226)
+		local frame = Ui.Frame({ Parent = list, LayoutOrder = i, Size = UDim2.new(1, -2, 0, 64), BackgroundColor3 = Color3.new(1, 1, 1):Lerp(tint, 0.16), ZIndex = 12 }, { Ui.Corner(12), Ui.Stroke(Ui.Line, 2) })
 		for b = #buttons, 1, -1 do
 			local def = buttons[b]
 			local w = def.Width or 92
@@ -218,18 +261,21 @@ function Ui.Refresh()
 			width += w + 6
 		end
 		local left = 12
-		if row.Icon and Icon.Put(row.Icon, row.IconSlot, frame, UDim2.fromOffset(5, 3), UDim2.fromOffset(56, 56), 13) then
-			left = 66
+		local back = Ui.Frame({ Name = "Back", Parent = frame, Visible = false, Position = UDim2.fromOffset(5, 5), Size = UDim2.fromOffset(54, 54), BackgroundColor3 = if row.Rarity == "Secret" then C(70, 62, 92) else tint, ZIndex = 12 }, { Ui.Corner(10), Ui.Stroke(Ui.Line, 2), Ui.Shine() })
+		if row.Icon and Icon.Put(row.Icon, row.IconSlot, frame, UDim2.fromOffset(5, 5), UDim2.fromOffset(54, 54), 13) then
+			back.Visible = true
+			left = 70
 		elseif row.Color then
-			Ui.Frame({ Parent = frame, Position = UDim2.fromOffset(18, 17), Size = UDim2.fromOffset(28, 28), Rotation = 45, BackgroundColor3 = row.Color, ZIndex = 13 }, { Ui.Corner(5), Ui.Stroke(Ui.Ink, 2) })
+			Ui.Frame({ Parent = frame, Position = UDim2.fromOffset(18, 17), Size = UDim2.fromOffset(28, 28), Rotation = 45, BackgroundColor3 = row.Color, ZIndex = 13 }, { Ui.Corner(6), Ui.Stroke(), Ui.Shine() })
 			left = 66
 		end
 		Ui.Text({ Parent = frame, Position = UDim2.fromOffset(left, 6), Size = UDim2.new(1, -left - width, 0, 26), Text = row.Title, TextScaled = false, TextTruncate = Enum.TextTruncate.AtEnd, TextWrapped = false, TextSize = 19, TextColor3 = Ui.Ink, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 13 })
-		local sub = Ui.Text({ Parent = frame, Position = UDim2.fromOffset(left, 31), Size = UDim2.new(1, -left - width, 0, 26), Text = row.Sub or "", RichText = true, TextSize = 14, Font = Enum.Font.GothamMedium, TextColor3 = C(104, 74, 54), TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 13 })
+		local sub = Ui.Text({ Parent = frame, Position = UDim2.fromOffset(left, 31), Size = UDim2.new(1, -left - width, 0, 26), Text = row.Sub or "", RichText = true, TextSize = 14, Font = Enum.Font.GothamMedium, TextColor3 = Ui.Muted, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 13 })
 		if row.Rarity then -- rarity always as text on its own dark (Secret: light) plate
 			sub.Position = UDim2.fromOffset(left + 88, 33)
 			sub.Size = UDim2.new(1, -left - width - 88, 0, 26)
-			local plate = Ui.Text({ Parent = frame, Position = UDim2.fromOffset(left, 33), Size = UDim2.fromOffset(82, 20), Text = row.Rarity, TextSize = 13, TextColor3 = row.RarityColor, BackgroundTransparency = 0, BackgroundColor3 = if row.Rarity == "Secret" then Color3.new(1, 1, 1) else Ui.DarkWood, ZIndex = 13 })
+			local plate = Ui.Text({ Parent = frame, Position = UDim2.fromOffset(left, 34), Size = UDim2.fromOffset(82, 21), Text = row.Rarity, TextSize = 14, BackgroundTransparency = 0, BackgroundColor3 = if row.Rarity == "Common" then C(160, 166, 186) else row.RarityColor, Outline = true, ZIndex = 13 })
+			Ui.Stroke(if row.Rarity == "Secret" then Color3.new(1, 1, 1) else Ui.Line, 1.5).Parent = plate
 			Ui.Corner(6).Parent = plate
 		end
 	end
@@ -249,8 +295,8 @@ function Ui.Confirm(text, yes, callback)
 	if old then
 		old:Destroy()
 	end
-	local frame = Ui.Frame({ Name = "Confirm", Parent = root, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(460, 210), BackgroundColor3 = Ui.Wood, Active = true, ZIndex = 60 }, { Ui.Corner(16), Ui.Stroke(Ui.Gold, 3) })
-	Ui.Text({ Parent = frame, Position = UDim2.fromOffset(20, 16), Size = UDim2.new(1, -40, 0, 110), Text = text, TextSize = 21, ZIndex = 61 })
+	local frame = Ui.Frame({ Name = "Confirm", Parent = root, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(460, 210), BackgroundColor3 = Ui.Wood, Active = true, ZIndex = 60 }, { Ui.Corner(20), Ui.Stroke(Ui.Line, 5), Ui.Shine(0.8) })
+	Ui.Text({ Outline = true, Parent = frame, Position = UDim2.fromOffset(20, 16), Size = UDim2.new(1, -40, 0, 110), Text = text, TextSize = 21, ZIndex = 61 })
 	Ui.Button({ Parent = frame, Position = UDim2.new(0, 24, 1, -72), Size = UDim2.new(0.5, -36, 0, 52), Text = "Cancel", BackgroundColor3 = Ui.Grey, ZIndex = 61 }, function()
 		frame:Destroy()
 	end)

@@ -43,7 +43,7 @@ function Rules.NewProfile(now: number): Profile
 		Once = {}, -- one-time gifts already given
 		Progress = { HighestRank = "", Clears = {} },
 		Tutorial = { Step = 1, Done = false, Flags = {}, FirstClear = false },
-		Settings = { ReducedEffects = false, Sound = true },
+		Settings = { ReducedEffects = false, Sound = true, Music = true },
 	}
 end
 
@@ -553,7 +553,7 @@ function Rules.SetTitle(p: Profile, title: unknown): (boolean, string?)
 	return true, nil
 end
 function Rules.SetSetting(p: Profile, name: unknown, value: unknown): (boolean, string?)
-	if (name ~= "ReducedEffects" and name ~= "Sound") or type(value) ~= "boolean" then
+	if (name ~= "ReducedEffects" and name ~= "Sound" and name ~= "Music") or type(value) ~= "boolean" then
 		return false, E.Invalid
 	end
 	p.Settings[name :: string] = value

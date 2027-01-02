@@ -3,23 +3,84 @@
   "tree": {
     "$className": "DataModel",
     "ReplicatedStorage": {
-      "Shared": { "$path": "src/shared" },
-      "VisualAssets": { "$className": "Folder" },
+      "Shared": {
+        "$path": "src/shared"
+      },
+      "VisualAssets": {
+        "$className": "Folder"
+      },
       "Remotes": {
         "$className": "Folder",
-        "RequestAction": { "$className": "RemoteFunction" },
-        "GameState": { "$className": "RemoteEvent" },
-        "CombatFeedback": { "$className": "RemoteEvent" },
-        "Notification": { "$className": "RemoteEvent" }
+        "RequestAction": {
+          "$className": "RemoteFunction"
+        },
+        "GameState": {
+          "$className": "RemoteEvent"
+        },
+        "CombatFeedback": {
+          "$className": "RemoteEvent"
+        },
+        "Notification": {
+          "$className": "RemoteEvent"
+        }
       }
     },
-    "ServerScriptService": { "$path": "src/server" },
-    "StarterPlayer": {
-      "$properties": { "CameraMaxZoomDistance": 45 },
-      "StarterPlayerScripts": { "LevelUp": { "$path": "src/client" } }
+    "ServerScriptService": {
+      "$path": "src/server"
     },
-    "Players": { "$properties": { "CharacterAutoLoads": true, "RespawnTime": 3 } },
-    "Lighting": { "$properties": { "Brightness": 2.6, "ClockTime": 13.5, "GlobalShadows": true, "Ambient": [0.55, 0.53, 0.55], "OutdoorAmbient": [0.59, 0.59, 0.61], "Technology": "ShadowMap" } },
-    "Workspace": { "$properties": { "StreamingEnabled": false } }
+    "StarterPlayer": {
+      "$properties": {
+        "CameraMaxZoomDistance": 45
+      },
+      "StarterPlayerScripts": {
+        "LevelUp": {
+          "$path": "src/client"
+        }
+      }
+    },
+    "Players": {
+      "$properties": {
+        "CharacterAutoLoads": true,
+        "RespawnTime": 3
+      }
+    },
+    "Lighting": {
+      "$properties": {
+        "Brightness": 2.6,
+        "ClockTime": 13.5,
+        "GlobalShadows": true,
+        "Ambient": [
+          0.55,
+          0.53,
+          0.55
+        ],
+        "OutdoorAmbient": [
+          0.59,
+          0.59,
+          0.61
+        ],
+        "Technology": "ShadowMap"
+      },
+      "Colors": {
+        "$className": "ColorCorrectionEffect",
+        "$properties": {
+          "Saturation": 0.18,
+          "Contrast": 0.08
+        }
+      },
+      "Glow": {
+        "$className": "BloomEffect",
+        "$properties": {
+          "Intensity": 0.45,
+          "Size": 20,
+          "Threshold": 1.2
+        }
+      }
+    },
+    "Workspace": {
+      "$properties": {
+        "StreamingEnabled": false
+      }
+    }
   }
 }
