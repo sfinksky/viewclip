@@ -16,12 +16,18 @@ local Weather = require(Shared.Config.Weather)
 local Eggs = require(Shared.Config.Eggs)
 local Sounds = require(Shared.Config.Sounds)
 local SoundService = game:GetService("SoundService")
+local Fonts = require(Shared.Config.Fonts)
+local Anime = require(script.Parent:WaitForChild("Anime"))
 
 local Scene = { Settings = { ReducedEffects = false, Sound = true, Music = true }, Theme = nil :: string? }
 local player = Players.LocalPlayer
 local folder = Instance.new("Folder")
 folder.Name = "ClientVisuals"
 folder.Parent = Workspace
+Anime.Folder = folder
+Anime.Calm = function()
+	return Scene.Settings.ReducedEffects == true
+end
 local C = Color3.fromRGB
 
 local function label(parent, text, size, offset, color)
@@ -36,7 +42,7 @@ local function label(parent, text, size, offset, color)
 	t.BackgroundTransparency = 1
 	t.Text = text
 	t.TextScaled = true
-	t.Font = Enum.Font.FredokaOne
+	t.FontFace = Fonts.Big
 	t.TextColor3 = color
 	t.TextStrokeTransparency = 0.1
 	t.Parent = gui
@@ -287,7 +293,7 @@ local function star(position, size, color)
 		ray.BackgroundColor3 = color or C(255, 255, 255)
 		ray.BorderSizePixel = 0
 		ray.Parent = gui
-		TweenService:Create(ray, TweenInfo.new(0.14, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = UDim2.fromScale(if i % 2 == 0 then 0.17 else 0.1, if i % 2 == 0 then 1 else 0.66) }):Play()
+		TweenService:Create(ray, TweenInfo.new(0.14, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = UDim2.fromScale(if i % 2 == 0 then 0.09 else 0.05, if i % 2 == 0 then 1 else 0.7) }):Play()
 		TweenService:Create(ray, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, false, 0.14), { Size = UDim2.fromScale(0, 0.5) }):Play()
 	end
 	task.delay(0.28, anchor.Destroy, anchor)
@@ -380,7 +386,7 @@ local function addEnemy(root)
 	name.BackgroundTransparency = 1
 	name.Text = root:GetAttribute("DisplayName")
 	name.TextScaled = true
-	name.Font = Enum.Font.FredokaOne
+	name.FontFace = Fonts.Big
 	name.TextColor3 = Color3.new(1, 1, 1)
 	name.TextStrokeTransparency = 0.2
 	name.Parent = gui
@@ -449,8 +455,20 @@ local function removeEnemy(root)
 			debris(middle, piece, 12 + math.floor(data.Radius * 4), 18, 0.5 + data.Radius * 0.15)
 			star(middle, 5 + data.Radius * 3, C(255, 236, 120))
 			wave(data.Frame.Position + Vector3.new(0, 0.5 - data.Frame.Position.Y % 1, 0), 8 + data.Radius * 6, C(255, 236, 120))
-			if data.Radius > 2.5 then
-				shakeBy(1)
+			Anime.Needles(middle, 4 + data.Radius * 2.2, piece:Lerp(C(255, 255, 255), 0.3), 12, 0.3)
+			Anime.Smoke(middle - Vector3.new(0, data.Radius * 0.6, 0), 3 + data.Radius * 1.6, piece, 7, 0.6)
+			if data.Radius > 2.5 then -- a boss breaks apart in light
+				shakeBy(1.6)
+				local floor = middle - Vector3.new(0, data.Radius, 0)
+				Anime.Impact(C(255, 226, 120))
+				Anime.Punch(14)
+				for i = 0, 2 do
+					Anime.Ring(CFrame.new(floor + Vector3.new(0, 0.4 + i * 2, 0)), 2, 24 + i * 7, if i == 1 then C(255, 255, 255) else C(255, 200, 70), 0.6, 1.2, i * 0.08)
+				end
+				Anime.Pillar(floor, 3, 60, C(255, 214, 90), 1)
+				for i = 1, 4 do
+					Anime.Cut(middle, 24, C(255, 236, 150), i * 0.8, i * 0.06)
+				end
 			end
 		end
 	end
@@ -472,6 +490,10 @@ local function strike(marker)
 	TweenService:Create(flash, TweenInfo.new(0.35), { Transparency = 1 }):Play()
 	task.delay(0.36, flash.Destroy, flash)
 	local reach = math.min(size.Y, size.Z) * 0.35
+	if not Scene.Settings.ReducedEffects then
+		Anime.Spikes(center, reach * 0.9, math.clamp(reach * 0.55, 2, 6), C(196, 150, 120), 10, 0.7, true)
+		Anime.Ring(CFrame.new(center + Vector3.new(0, 0.3, 0)), 1, reach * 2.2, C(255, 170, 90), 0.4, 0.9)
+	end
 	for _ = 1, 3 do
 		local at = center + Vector3.new(math.random() * 2 - 1, 0.2, math.random() * 2 - 1) * reach
 		burst(at, C(255, 150, 90), 3)
@@ -666,10 +688,41 @@ local function updateCompanions(t, dt)
 end
 
 -------------------------------------------------------------- feedback from the server
+-- Sword: three different hits one after the other, the third is a spin. Staff: magic circle, flying magic, explosion.
+-- The rarer the gem, the bigger the picture; the damage is decided by the server and never changes with it.
 local swings = {}
+local last = nil -- own last attack: { Kind, Step, Power, Color }
+local function gemPower(gem)
+	return if gem then table.find(Balance.RarityOrder, gem.Rarity) or 1 else 0
+end
+local function slashes(who, root, step, power, color)
+	local r = 5.6 + power * 0.3
+	local base = CFrame.new(root.Position + root.CFrame.LookVector * 0.6) * root.CFrame.Rotation
+	local wide, white = 1.9 + power * 0.22, color:Lerp(C(255, 255, 255), 0.5)
+	if step == 1 then -- from the right shoulder down
+		Anime.Slash(base * CFrame.Angles(0.1, 0, 0.75), r, color, 1.9, -1.7, wide, 0.38, 0.05)
+	elseif step == 2 then -- back up again from the left
+		Anime.Slash(base * CFrame.Angles(0.1, 0, -0.6), r, color, -1.9, 1.7, wide, 0.38, 0.05)
+	else -- once around
+		Anime.Slash(base * CFrame.new(0, 0.2, 0), r * 1.15, color, 2.6, -3.4, wide * 1.35, 0.44, 0.04)
+		Anime.Ring(base * CFrame.new(0, -2.5, 0), 1.5, r * 1.5, white, 0.4, 0.6, 0.1)
+	end
+	if power >= 4 then -- a second, smaller cut
+		Anime.Slash(base * CFrame.Angles(0.1, 0, if step == 1 then 0.4 else -0.25), r * 0.72, white, if step == 2 then -1.5 else 1.5, if step == 2 then 1.3 else -1.3, wide * 0.6, 0.26, 0.11)
+	end
+	Anime.Smoke(root.Position - Vector3.new(0, 2.8, 0) - root.CFrame.LookVector, 2.4, C(255, 255, 255), 5, 0.4)
+	if step == 3 and power >= 3 then
+		Anime.Ghost(who.Character, color, 0.28)
+	end
+	if power >= 6 then
+		Anime.Bolt(root.Position + Vector3.new(0, 9, 0), root.Position + root.CFrame.LookVector * r, color, 0.4, 0.22, 0.1)
+	end
+end
 function Scene.Feedback(kind, data)
 	if kind == "Swing" then
-		swings[data.UserId] = { At = os.clock(), Kind = data.Kind }
+		local now, before = os.clock(), swings[data.UserId]
+		local step = if before and before.Kind == data.Kind and now - before.At < 1.7 then before.Step % 3 + 1 else 1
+		swings[data.UserId] = { At = now, Kind = data.Kind, Step = step }
 		local who = Players:GetPlayerByUserId(data.UserId)
 		local hand = who and who.Character and who.Character:FindFirstChild("RightHand")
 		local root = who and who.Character and who.Character:FindFirstChild("HumanoidRootPart")
@@ -679,39 +732,64 @@ function Scene.Feedback(kind, data)
 				root.CFrame = CFrame.lookAt(root.Position, aim)
 			end
 		end
+		local gem = Gems.ById[data.Gem or ""]
+		local power = gemPower(gem)
+		local color = if gem then gem.Color else C(255, 236, 190)
 		if who == player then
-			Scene.Sound(if data.Kind == "Staff" then "Staff" else "Swing")
+			last = { Kind = data.Kind, Step = step, Power = power, Color = color }
+			Scene.Sound(if data.Kind == "Staff" then "Staff" else "Swing", if step == 3 then 0.8 else 1 + step * 0.08)
 		end
+		-- far away fights of other players need no big picture
+		local near = root and (who == player or (root.Position - Workspace.CurrentCamera.CFrame.Position).Magnitude < 90)
+		local full = near and not Scene.Settings.ReducedEffects
 		local worn = who and who.Character and who.Character:FindFirstChild("WeaponVisual")
 		local trail = worn and worn:FindFirstChild("SwingTrail")
-		local gem = Gems.ById[data.Gem or ""]
-		if trail and data.Kind == "Sword" then
-			local special = who.Character:GetAttribute("SwordEffect") == true
-			trail.Lifetime = if special then 0.4 else 0.18
-			trail.Transparency = NumberSequence.new(if special then 0.1 else 0.5, 1)
-			trail.Enabled = true
-			task.delay(0.36, function()
-				trail.Enabled = false
-			end)
-			if special and hand then
-				burst(hand.Position, if gem then gem.Color else C(255, 255, 255), 4)
+		if data.Kind == "Sword" then
+			local special = who and who.Character and who.Character:GetAttribute("SwordEffect") == true
+			if trail then
+				trail.Lifetime = if special then 0.4 else 0.18
+				trail.Transparency = NumberSequence.new(if special then 0.1 else 0.5, 1)
+				trail.Enabled = true
+				task.delay(0.36, function()
+					trail.Enabled = false
+				end)
 			end
-		end
-		if data.Kind == "Staff" and hand and data.Target then
-			local bolt = Instance.new("Part")
-			bolt.Shape = Enum.PartType.Ball
-			bolt.Size = Vector3.one * 1.3
-			bolt.Color = if gem then gem.Color else C(150, 120, 255)
-			bolt.Material = Enum.Material.Neon
-			bolt.Anchored = true
-			bolt.CanCollide = false
-			bolt.CanQuery = false
-			bolt.CFrame = hand.CFrame
-			bolt.Parent = folder
+			if special and hand then
+				burst(hand.Position, color, 4)
+			end
+			if full then
+				slashes(who, root, step, math.min(8, power + (if special then 2 else 0)), color)
+				if step == 3 and who == player then
+					Anime.Punch(-7)
+				end
+			end
+		elseif hand and data.Target then
 			local goal = data.Target.Position + Vector3.new(0, 1.5, 0)
-			local seconds = math.max(0.05, (goal - hand.Position).Magnitude / Balance.ProjectileSpeed)
-			TweenService:Create(bolt, TweenInfo.new(seconds, Enum.EasingStyle.Linear), { Position = goal }):Play()
-			task.delay(seconds, bolt.Destroy, bolt)
+			local from = hand.Position
+			local seconds = math.max(0.05, (goal - from).Magnitude / Balance.ProjectileSpeed)
+			color = if gem then gem.Color else C(150, 120, 255)
+			if full then
+				local function front() -- a circle in the air before the player
+					local look = root.CFrame.LookVector
+					local at = root.Position + look * 2.6 + Vector3.new(0, 0.8, 0)
+					return CFrame.lookAt(at, at + look) * CFrame.Angles(math.pi / 2, 0, 0)
+				end
+				Anime.Circle(front, 1.7 + power * 0.2, color, 0.5)
+				if power >= 4 then
+					Anime.Circle(function()
+						return CFrame.new(root.Position - Vector3.new(0, 2.8, 0))
+					end, 3 + power * 0.35, color, 0.65)
+				end
+				Anime.Charge(function()
+					return root.Position + root.CFrame.LookVector * 2.6 + Vector3.new(0, 0.8, 0)
+				end, 3.5 + power * 0.3, color, 0.3, 8 + power * 2)
+				Anime.Missile(from, goal, color, 1.7 + power * 0.14 + (if step == 3 then 0.4 else 0), seconds, if power >= 5 then 3 elseif power >= 3 then 2 else 1, power >= 5 or step == 3)
+				if who == player and step == 3 then
+					Anime.Punch(8)
+				end
+			else
+				Anime.Missile(from, goal, color, 1.3, seconds, 1, false)
+			end
 		end
 	elseif kind == "Hit" then
 		Scene.Sound("Hit")
@@ -730,6 +808,23 @@ function Scene.Feedback(kind, data)
 		task.delay(0.8, anchor.Destroy, anchor)
 		local at = data.Position + Vector3.new(0, (data.Height or 3) * 0.5, 0)
 		star(at, 6)
+		if last and not Scene.Settings.ReducedEffects then
+			local tone, big = last.Color:Lerp(C(255, 255, 255), 0.25), last.Step == 3
+			if last.Kind == "Sword" then
+				Anime.Cut(at, 9 + last.Power + (if big then 6 else 0), tone, ({ 0.8, -0.7, 0.1 })[last.Step])
+				Anime.Needles(at, (if big then 7 else 4.5) + last.Power * 0.4, tone, if big then 16 else 9, 0.24)
+				if big then
+					Anime.Cut(at, 13 + last.Power, C(255, 255, 255), 1.3, 0.05)
+				end
+			end
+			if big then -- the third hit feels heavy
+				shakeBy(0.55)
+				Anime.Ring(CFrame.new(data.Position + Vector3.new(0, 0.4, 0)), 1, 9 + last.Power, tone, 0.35, 0.7)
+				if last.Power >= 5 and not data.Training then
+					Anime.Element(Balance.RarityOrder[last.Power], data.Position, 0.35)
+				end
+			end
+		end
 		local color, near = C(255, 200, 120), 8
 		for root, enemy in enemies do
 			local far = (root.Position - data.Position).Magnitude
@@ -935,37 +1030,85 @@ function Scene.LevelUp()
 		Scene.Sound("LevelUp")
 		wave(root.Position - Vector3.new(0, 2.6, 0), 26, C(255, 226, 74))
 		star(root.Position, 12, C(255, 226, 74))
+		if not Scene.Settings.ReducedEffects then
+			local floor = root.Position - Vector3.new(0, 2.8, 0)
+			Anime.Impact(C(255, 226, 74), 0.7)
+			Anime.Punch(12)
+			Anime.Pillar(floor, 2.6, 50, C(255, 214, 70), 1)
+			Anime.Tornado(floor, 6, 13, { C(255, 226, 74), C(255, 255, 255), C(255, 160, 50) }, 1.3, 44)
+			Anime.Circle(function()
+				return CFrame.new(floor)
+			end, 7, C(255, 200, 60), 1.3)
+			for i = 0, 2 do
+				Anime.Ring(CFrame.new(floor + Vector3.new(0, 0.3 + i * 2.2, 0)), 1.5, 15 - i * 3, C(255, 226, 74), 0.55, 0.8, i * 0.1)
+			end
+		end
 		for _, color in { C(255, 84, 120), C(72, 208, 62), C(64, 180, 255), C(255, 200, 48) } do
 			debris(root.Position, color, 9, 22, 0.5)
 		end
 	end
 end
 
--- Visible sword / staff swing on top of the normal Roblox animation (only the right shoulder moves).
-local function shoulderOf(character)
-	local arm = character:FindFirstChild("RightUpperArm")
-	local joint = arm and (arm:FindFirstChild("RightShoulder") or arm:FindFirstChildWhichIsA("Motor6D"))
+-- Visible sword / staff attack on top of the normal Roblox animation: shoulders, waist and, for the spin, the whole body.
+local JOINTS = { RightUpperArm = "RightShoulder", LeftUpperArm = "LeftShoulder", UpperTorso = "Waist", LowerTorso = "Root" }
+local function jointOf(character, limb)
+	local part = character:FindFirstChild(limb)
+	local joint = part and (part:FindFirstChild(JOINTS[limb]) or part:FindFirstChildWhichIsA("Motor6D"))
 	if joint and (joint:IsA("Motor6D") or joint:IsA("AnimationConstraint")) then
 		return joint
 	end
 	return nil
 end
+local function between(a, b, k)
+	return a + (b - a) * k
+end
+-- k from 0 to 1: right arm, left arm, waist, body
+function Scene.AttackPose(kind, step, k)
+	local wind = math.min(1, k / 0.22) -- swing back
+	local hit = 1 - (1 - math.clamp((k - 0.22) / 0.3, 0, 1)) ^ 3 -- fast
+	local rest = math.clamp((k - 0.68) / 0.32, 0, 1) -- back to normal
+	local A = CFrame.Angles
+	local right, left, waist, whole
+	if kind == "Staff" then
+		local up = between(wind, 0, hit)
+		right, left = A(between(0.5, 1.6, hit) + up * 1.9, 0, up * 0.3), A(between(0.3, 1.1, hit) + up * 1.2, 0, -up * 0.7 - 0.3)
+		waist, whole = A(up * 0.25 - hit * 0.3, hit * 0.35, 0), CFrame.new()
+	elseif step == 1 then
+		right = A(between(2.7 * wind, 0.5, hit), 0, between(0.7 * wind, -1, hit))
+		left = A(between(0.4, -0.7, hit), 0, -0.5)
+		waist, whole = A(between(0.15, -0.35, hit) * wind, between(-0.7 * wind, 0.7, hit), 0), CFrame.new()
+	elseif step == 2 then
+		right = A(between(0.5 * wind, 2.7, hit), 0, between(-1.1 * wind, 0.7, hit))
+		left = A(between(0.3, 0.8, hit), 0, -0.6)
+		waist, whole = A(between(-0.3, 0.2, hit) * wind, between(0.8 * wind, -0.6, hit), 0), CFrame.new()
+	else
+		right, left = A(1.5 * wind, 0, 1.1 * wind), A(0.9 * wind, 0, -1.2 * wind)
+		waist, whole = A(-0.12 * wind, -0.5 * wind * (1 - hit), 0), CFrame.new(0, math.sin(math.clamp(k / 0.6, 0, 1) * math.pi) * 1.1, 0) * A(0, hit * math.pi * 2, 0)
+	end
+	if rest > 0 then
+		local none = CFrame.new()
+		right, left, waist = right:Lerp(none, rest), left:Lerp(none, rest), waist:Lerp(none, rest)
+	end
+	return right, left, waist, whole
+end
+Scene.AttackSeconds = 0.5
 RunService.PreSimulation:Connect(function()
 	local t = os.clock()
 	for userId, swing in swings do
-		local k = (t - swing.At) / 0.38
+		local k = (t - swing.At) / Scene.AttackSeconds
 		local who = Players:GetPlayerByUserId(userId)
-		if k >= 1 or not who or not who.Character then
+		if not who or not who.Character then
 			swings[userId] = nil
 			continue
+		elseif k >= 1 then -- the entry stays a moment, so that the next hit knows its number
+			swings[userId] = if k < 5 then swing else nil
+			continue
 		end
-		local joint = shoulderOf(who.Character)
-		if joint then
-			if swing.Kind == "Staff" then
-				joint.Transform = CFrame.Angles(math.sin(k * math.pi) * 1.5, 0, 0)
-			else
-				local lift = if k < 0.3 then k / 0.3 else 1 - (k - 0.3) / 0.7
-				joint.Transform = CFrame.Angles(0.4 + lift * 2.3, 0, lift * 0.5 - 0.3)
+		local right, left, waist, whole = Scene.AttackPose(swing.Kind, swing.Step, k)
+		for limb, frame in { RightUpperArm = right, LeftUpperArm = left, UpperTorso = waist, LowerTorso = whole } do
+			local joint = jointOf(who.Character, limb)
+			if joint and (limb ~= "LowerTorso" or swing.Step == 3) then
+				joint.Transform = frame
 			end
 		end
 	end
@@ -1411,6 +1554,12 @@ function Scene.TurnWheel(index, count, seconds, done)
 			if not Scene.Theme then
 				local out = (middle.CFrame * CFrame.new(0, 4, -1.5)).Position
 				star(out, 16, C(255, 226, 74))
+				Anime.Impact(C(255, 226, 74), 0.8)
+				Anime.Punch(-12)
+				Anime.Needles(out, 15, C(255, 226, 74), 22, 0.45)
+				for i = 0, 2 do -- rings that stand up like the wheel
+					Anime.Ring(middle.CFrame * CFrame.new(0, 0, -1) * CFrame.Angles(math.pi / 2, 0, 0), 6, 14 + i * 6, Color3.fromHSV(i / 3, 0.6, 1), 0.6, 1, i * 0.09)
+				end
 				shakeBy(1)
 				for _, color in { C(255, 84, 120), C(72, 208, 62), C(64, 180, 255), C(255, 200, 48) } do
 					debris(out, color, 9, 20, 0.5)
@@ -1418,6 +1567,12 @@ function Scene.TurnWheel(index, count, seconds, done)
 			end
 			done()
 			return
+		end
+		Anime.Focus()
+		Anime.Bars()
+		if t > 0.09 and t < 1 then -- wind while it is fast, then tension
+			Anime.Lines(if t < 0.5 then 0.75 * (1 - t) else math.max(0, t - 0.8) * 2, C(255, 226, 120), 0.5)
+			Anime.Fov(if t < 0.5 then 12 * (1 - t * 2) else 0)
 		end
 		local near = math.clamp((t - 0.55) / 0.4, 0, 1) -- closer and closer to the pointer at the end
 		camera.CFrame = was:Lerp(view * CFrame.new(0, 2.6 * near, -7 * near), math.min(1, t * 8)) * jitter()

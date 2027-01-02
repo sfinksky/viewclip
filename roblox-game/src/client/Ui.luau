@@ -5,8 +5,9 @@ local Workspace = game:GetService("Workspace")
 local TweenService = game:GetService("TweenService")
 local Icon = require(script.Parent:WaitForChild("Icon"))
 local Pictures = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared").Config.Pictures)
+local Fonts = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared").Config.Fonts)
 local drawCards -- below
-local Ui = {}
+local Ui = { Font = Fonts.Big, Body = Fonts.Body, Wild = Fonts.Wild }
 local C = Color3.fromRGB
 Ui.Wood, Ui.DarkWood, Ui.Gold, Ui.Paper, Ui.Ink = C(82, 112, 246), C(36, 32, 66), C(255, 198, 64), C(238, 242, 255), C(40, 36, 76)
 Ui.Green, Ui.Red, Ui.Blue, Ui.Grey = C(62, 198, 96), C(255, 86, 100), C(60, 150, 255), C(164, 170, 194)
@@ -39,6 +40,13 @@ root.Name = "Root"
 root.BackgroundTransparency = 1
 root.Parent = gui
 Ui.Root = root
+-- full screen, behind everything: light and speed lines of the animations (Anime)
+local under = Instance.new("Frame")
+under.Name = "Under"
+under.BackgroundTransparency = 1
+under.ZIndex = 0
+under.Parent = gui
+Ui.Under = under
 local scale = Instance.new("UIScale")
 scale.Parent = root
 local function fit()
@@ -49,6 +57,8 @@ local function fit()
 	local s = math.clamp(math.min(size.X / 1100, size.Y / 620), 0.5, 1.6)
 	scale.Scale = s
 	root.Size = UDim2.fromOffset(size.X / s, size.Y / s)
+	under.Position = UDim2.fromOffset(-60, -60) -- also behind the bar of Roblox at the top
+	under.Size = UDim2.fromOffset(size.X + 120, size.Y + 64)
 end
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 fit()
@@ -85,6 +95,15 @@ function Ui.Shine(low)
 		ColorSequenceKeypoint.new(1, C(v, v, v)),
 	}) })
 end
+-- the same for buttons, with a darker lip at the bottom: looks like a real key
+function Ui.Key()
+	return Ui.New("UIGradient", { Rotation = 90, Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, C(255, 255, 255)),
+		ColorSequenceKeypoint.new(0.84, C(232, 232, 232)),
+		ColorSequenceKeypoint.new(0.86, C(168, 168, 168)),
+		ColorSequenceKeypoint.new(1, C(160, 160, 160)),
+	}) })
+end
 function Ui.Frame(props, children)
 	props.BackgroundColor3 = props.BackgroundColor3 or Ui.DarkWood
 	return Ui.New("Frame", props, children)
@@ -93,21 +112,21 @@ function Ui.Text(props)
 	local outline = props.Outline
 	props.Outline = nil
 	props.BackgroundTransparency = props.BackgroundTransparency or 1
-	props.Font = props.Font or Enum.Font.FredokaOne
+	props.FontFace = props.FontFace or Ui.Font
 	props.TextColor3 = props.TextColor3 or Color3.new(1, 1, 1)
 	props.TextSize = props.TextSize or 18
 	props.TextWrapped = if props.TextWrapped == nil then true else props.TextWrapped
-	return Ui.New("TextLabel", props, if outline then { Ui.Stroke(Ui.Line, 2.5, true) } else nil)
+	return Ui.New("TextLabel", props, if outline then { Ui.Stroke(Ui.Line, if outline == true then 3 else outline, true) } else nil)
 end
 Ui.OnClick = function() end -- set by Main: click sound
 function Ui.Button(props, callback)
-	props.Font = Enum.Font.FredokaOne
+	props.FontFace = Ui.Font
 	props.TextColor3 = props.TextColor3 or Color3.new(1, 1, 1)
 	props.TextSize = props.TextSize or 18
 	props.BackgroundColor3 = props.BackgroundColor3 or Ui.Green
 	props.TextWrapped = true
 	props.AutoButtonColor = true
-	local button = Ui.New("TextButton", props, { Ui.Corner(12), Ui.Stroke(Ui.Line, 3), Ui.Stroke(Ui.Line, 2, true), Ui.Shine() })
+	local button = Ui.New("TextButton", props, { Ui.Corner(12), Ui.Stroke(Ui.Line, 3.5), Ui.Stroke(Ui.Line, 2.5, true), Ui.Key() })
 	local zoom = Ui.New("UIScale", { Parent = button })
 	local function to(size)
 		TweenService:Create(zoom, TweenInfo.new(0.12, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = size }):Play()
@@ -207,14 +226,14 @@ local close = Ui.Button({ Parent = window, Text = "X", TextSize = 28, AnchorPoin
 local tabs = Ui.New("Frame", { Parent = window, Position = UDim2.fromOffset(14, 54), Size = UDim2.new(1, -28, 0, 56), BackgroundTransparency = 1, ZIndex = 11 }, { Ui.New("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6) }) })
 local paper = Ui.Frame({ Parent = window, Position = UDim2.fromOffset(14, 116), Size = UDim2.new(1, -28, 1, -130), BackgroundColor3 = Ui.Paper, ZIndex = 11 }, { Ui.Corner(14), Ui.Stroke() })
 local tip = Ui.Frame({ Name = "Tip", Parent = paper, Position = UDim2.fromOffset(8, 6), Size = UDim2.new(1, -16, 0, 32), BackgroundColor3 = C(255, 244, 204), ZIndex = 11 }, { Ui.Corner(10), Ui.Stroke(C(244, 214, 130), 2) })
-local head = Ui.Text({ Parent = tip, Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -24, 1, 0), TextColor3 = Ui.Ink, TextSize = 17, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 12 })
+local head = Ui.Text({ Parent = tip, Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -24, 1, 0), TextColor3 = Ui.Ink, TextSize = 17, FontFace = Ui.Body, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 12 })
 local list = Ui.New("ScrollingFrame", { Parent = paper, Position = UDim2.fromOffset(8, 36), Size = UDim2.new(1, -16, 1, -42), BackgroundTransparency = 1, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 10, ScrollBarImageColor3 = Ui.Wood, ScrollingDirection = Enum.ScrollingDirection.Y, ZIndex = 12 }, {
 	Ui.New("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }),
 	Ui.New("UIPadding", { PaddingRight = UDim.new(0, 14), PaddingLeft = UDim.new(0, 2), PaddingTop = UDim.new(0, 2) }),
 })
 -- search, rarity and order; shown by lists that ask for it
 local filterBar = Ui.New("Frame", { Name = "FilterBar", Parent = paper, Visible = false, Position = UDim2.fromOffset(10, 44), Size = UDim2.new(1, -20, 0, 34), BackgroundTransparency = 1, ZIndex = 12 })
-local search = Ui.New("TextBox", { Parent = filterBar, Size = UDim2.new(1, -300, 1, 0), Text = "", PlaceholderText = "Search...", ClearTextOnFocus = false, Font = Enum.Font.GothamMedium, TextSize = 16, TextColor3 = Ui.Ink, BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 13 }, { Ui.Corner(10), Ui.Stroke(Ui.Line, 2) })
+local search = Ui.New("TextBox", { Parent = filterBar, Size = UDim2.new(1, -300, 1, 0), Text = "", PlaceholderText = "Search...", ClearTextOnFocus = false, FontFace = Ui.Body, TextSize = 16, TextColor3 = Ui.Ink, BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 13 }, { Ui.Corner(10), Ui.Stroke(Ui.Line, 2) })
 local RARITIES = { "All", "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythical", "Secret", "Eternal" }
 local filter = { Rarity = 1, Name = false }
 local rarityButton = Ui.Button({ Parent = filterBar, Position = UDim2.new(1, -292, 0, 0), Size = UDim2.fromOffset(160, 34), TextSize = 15, BackgroundColor3 = Ui.Blue, Text = "Rarity: All", ZIndex = 13 }, function()
@@ -230,7 +249,7 @@ search.FocusLost:Connect(function()
 end)
 -- one line to type something (codes); it stays while the list below is drawn again
 local inputBar = Ui.New("Frame", { Name = "InputBar", Parent = paper, Visible = false, Position = UDim2.fromOffset(10, 46), Size = UDim2.new(1, -20, 0, 52), BackgroundTransparency = 1, ZIndex = 12 })
-local typed = Ui.New("TextBox", { Name = "Typed", Parent = inputBar, Size = UDim2.new(1, -170, 1, 0), Text = "", ClearTextOnFocus = false, Font = Enum.Font.GothamBold, TextSize = 22, TextColor3 = Ui.Ink, BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 13 }, { Ui.Corner(10), Ui.Stroke(Ui.Line, 2) })
+local typed = Ui.New("TextBox", { Name = "Typed", Parent = inputBar, Size = UDim2.new(1, -170, 1, 0), Text = "", ClearTextOnFocus = false, FontFace = Ui.Body, TextSize = 22, TextColor3 = Ui.Ink, BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 13 }, { Ui.Corner(10), Ui.Stroke(Ui.Line, 2) })
 local onInput = nil
 local inputButton = Ui.Button({ Parent = inputBar, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromOffset(158, 52), TextSize = 21, Text = "", ZIndex = 13 }, function()
 	if onInput and typed.Text ~= "" then
@@ -277,30 +296,60 @@ function Ui.Sheet(name, props)
 	props.ImageRectOffset = Vector2.new((cell - 1) % 5 * 204, (cell - 1) // 5 * 204)
 	return Ui.New("ImageLabel", props)
 end
+-- rays behind a picture, like the sun in a comic
+local function sunburst(parent, at, size, strong)
+	local holder = Ui.New("Frame", { Name = "Sun", Parent = parent, AnchorPoint = Vector2.new(0.5, 0.5), Position = at, Size = UDim2.fromOffset(size, size), BackgroundTransparency = 1, ZIndex = 12 })
+	for i = 0, 5 do
+		Ui.New("Frame", { Name = "SunRay", Parent = holder, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(size * 0.15, size * 1.5), Rotation = i * 30, BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 12 }, {
+			Ui.New("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 1 - strong), NumberSequenceKeypoint.new(1, 1) }) }),
+		})
+	end
+	if not Ui.Calm then
+		TweenService:Create(holder, TweenInfo.new(14, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, -1), { Rotation = 360 }):Play()
+	end
+	return holder
+end
 local function drawCard(parent, card, x, w, h, big)
-	local frame = Ui.Frame({ Name = "Card", Parent = parent, Position = UDim2.fromOffset(x, 4), Size = UDim2.fromOffset(w, h), BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 12 }, { Ui.Corner(18), Ui.Stroke(Ui.Line, 4), Ui.New("UIGradient", { Rotation = 90, Color = ColorSequence.new(card.Colors[1], card.Colors[2]) }) })
-	local glow = if big then 124 else 88 -- a light spot behind the picture
-	local at = if big then UDim2.fromOffset(12 + glow / 2, h / 2) else UDim2.new(0.5, 0, 0, 52)
-	Ui.Frame({ Parent = frame, AnchorPoint = Vector2.new(0.5, 0.5), Position = at, Size = UDim2.fromOffset(glow, glow), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.72, ZIndex = 12 }, { Ui.New("UICorner", { CornerRadius = UDim.new(1, 0) }) })
-	Ui.Sheet(card.Picture, { Parent = frame, AnchorPoint = Vector2.new(0.5, 0.5), Position = at, Size = UDim2.fromOffset(glow + 8, glow + 8), ZIndex = 13 })
-	local button = Ui.Button({ Parent = frame, AnchorPoint = if big then Vector2.new(1, 0.5) else Vector2.new(0.5, 1), Position = if big then UDim2.new(1, -16, 0.5, 0) else UDim2.new(0.5, 0, 1, -10), Size = if big then UDim2.fromOffset(150, 62) else UDim2.new(1, -24, 0, 36), Text = card.Button, TextSize = if big then 24 else 19, BackgroundColor3 = if card.Enabled == false then Ui.Grey else Ui.Green, ZIndex = 14 }, card.Run)
+	-- thick dark edge, white line inside it, strong colours
+	local frame = Ui.Frame({ Name = "Card", Parent = parent, Position = UDim2.fromOffset(x, 4), Size = UDim2.fromOffset(w, h), BackgroundColor3 = Color3.new(1, 1, 1), ClipsDescendants = true, ZIndex = 12 }, { Ui.Corner(16), Ui.Stroke(Ui.Line, 4), Ui.New("UIGradient", { Rotation = 90, Color = ColorSequence.new(card.Colors[1], card.Colors[2]) }) })
+	local pictureSize = if big then 150 else 112
+	local at = if big then UDim2.fromOffset(84, h / 2) else UDim2.new(0.5, 0, 0, 66)
+	sunburst(frame, at, if big then 260 else 200, 0.42)
+	Ui.New("Frame", { Name = "Inside", Parent = frame, Position = UDim2.fromOffset(4, 4), Size = UDim2.new(1, -8, 1, -8), BackgroundTransparency = 1, ZIndex = 12 }, { Ui.Corner(13), Ui.Stroke(card.Colors[1]:Lerp(Color3.new(1, 1, 1), 0.55), 3) })
+	local picture = Ui.Sheet(card.Picture, { Parent = frame, AnchorPoint = Vector2.new(0.5, 0.5), Position = at, Size = UDim2.fromOffset(pictureSize, pictureSize), ZIndex = 13 })
+	if picture and not Ui.Calm then
+		picture.Rotation = -4
+		TweenService:Create(picture, TweenInfo.new(1.3, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Rotation = 4 }):Play()
+	end
+	local green = if card.Enabled == false then Ui.Grey else C(70, 214, 84)
+	local button = Ui.Button({ Parent = frame, AnchorPoint = if big then Vector2.new(1, 0.5) else Vector2.new(0.5, 1), Position = if big then UDim2.new(1, -18, 0.5, 0) else UDim2.new(0.5, 0, 1, -12), Size = if big then UDim2.fromOffset(158, 66) else UDim2.new(1, -26, 0, 42), Text = card.Button, TextSize = if big then 27 else 22, BackgroundColor3 = green, ZIndex = 14 }, card.Run)
 	button.Name = "Price"
 	if big then
-		Ui.Text({ Parent = frame, Position = UDim2.fromOffset(152, 10), Size = UDim2.new(1, -330, 0, 36), Text = card.Title, TextSize = 29, TextWrapped = false, TextXAlignment = Enum.TextXAlignment.Left, Outline = true, ZIndex = 13 })
-		Ui.Text({ Parent = frame, Position = UDim2.fromOffset(152, 48), Size = UDim2.new(1, -330, 1, -54), Text = card.Sub, TextSize = 14, Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 13 })
+		Ui.Text({ Parent = frame, Position = UDim2.fromOffset(168, 12), Size = UDim2.new(1, -356, 0, 38), Text = card.Title, TextSize = 30, TextWrapped = false, TextXAlignment = Enum.TextXAlignment.Left, Outline = true, ZIndex = 13 })
+		Ui.Text({ Parent = frame, Position = UDim2.fromOffset(168, 52), Size = UDim2.new(1, -356, 1, -58), Text = card.Sub, TextSize = 15, FontFace = Ui.Body, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, Outline = 1.6, ZIndex = 13 })
 	else
-		Ui.Text({ Parent = frame, Position = UDim2.fromOffset(6, 100), Size = UDim2.new(1, -12, 0, 26), Text = card.Title, TextSize = 20, TextWrapped = false, Outline = true, ZIndex = 13 })
-		Ui.Text({ Parent = frame, Position = UDim2.fromOffset(10, 126), Size = UDim2.new(1, -20, 0, 32), Text = card.Sub, TextSize = 12, Font = Enum.Font.GothamBold, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 13 })
+		Ui.Text({ Parent = frame, Position = UDim2.fromOffset(6, 118), Size = UDim2.new(1, -12, 0, 28), Text = card.Title, TextSize = 22, TextWrapped = false, Outline = true, ZIndex = 14 })
+		Ui.Text({ Parent = frame, Position = UDim2.fromOffset(10, 146), Size = UDim2.new(1, -20, 0, 34), Text = card.Sub, TextSize = 13, FontFace = Ui.Body, TextYAlignment = Enum.TextYAlignment.Top, Outline = 1.6, ZIndex = 13 })
+	end
+	if card.Tag then -- a red ribbon across the corner
+		Ui.Frame({ Name = "Ribbon", Parent = frame, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(30, 30), Size = UDim2.fromOffset(150, 26), Rotation = -45, BackgroundColor3 = card.TagColor or Ui.Red, ZIndex = 15 }, {
+			Ui.Stroke(Ui.Line, 3),
+			Ui.Text({ Size = UDim2.fromScale(1, 1), Text = card.Tag, TextSize = 15, TextWrapped = false, Outline = true, ZIndex = 16 }),
+		})
 	end
 	return frame
 end
 -- cards: { { Header = text }, { Big = card }, { Row = { card, card, card } } }
 function drawCards(cards, pop)
 	for i, each in cards do
-		local h = if each.Header then 36 elseif each.Big then 142 else 214
+		local h = if each.Header then 50 elseif each.Big then 152 else 246
 		local line = Ui.New("Frame", { Name = "Line", Parent = list, LayoutOrder = i, Size = UDim2.new(1, -2, 0, h), BackgroundTransparency = 1, ZIndex = 12 })
 		if each.Header then
-			Ui.Text({ Parent = line, Position = UDim2.fromOffset(6, 2), Size = UDim2.new(1, -12, 1, -2), Text = each.Header, TextSize = 25, TextColor3 = Ui.Gold, TextXAlignment = Enum.TextXAlignment.Left, Outline = true, ZIndex = 13 })
+			for side = -1, 1, 2 do -- a ribbon with two ends behind it
+				Ui.Frame({ Parent = line, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, side * 206, 0.5, 9), Size = UDim2.fromOffset(60, 32), Rotation = side * 4, BackgroundColor3 = C(206, 46, 66), ZIndex = 12 }, { Ui.Corner(4), Ui.Stroke(Ui.Line, 3) })
+			end
+			local ribbon = Ui.Frame({ Parent = line, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(410, 38), BackgroundColor3 = C(255, 84, 92), ZIndex = 13 }, { Ui.Corner(6), Ui.Stroke(Ui.Line, 4), Ui.Shine() })
+			Ui.Text({ Parent = ribbon, Size = UDim2.fromScale(1, 1), Text = each.Header, TextSize = 25, TextWrapped = false, Outline = true, ZIndex = 14 })
 		elseif each.Big then
 			drawCard(line, each.Big, 4, 662, h - 8, true)
 		else
@@ -421,7 +470,7 @@ function Ui.Refresh()
 			left = 74
 		end
 		Ui.Text({ Parent = frame, Position = UDim2.fromOffset(left, 9), Size = UDim2.new(1, -left - width, 0, 28), Text = row.Title, TextScaled = false, TextTruncate = Enum.TextTruncate.AtEnd, TextWrapped = false, TextSize = 22, TextColor3 = Ui.Ink, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 13 })
-		local sub = Ui.Text({ Parent = frame, Position = UDim2.fromOffset(left, 38), Size = UDim2.new(1, -left - width, 0, 32), Text = row.Sub or "", RichText = true, TextSize = 14, Font = Enum.Font.GothamMedium, TextColor3 = Ui.Muted, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 13 })
+		local sub = Ui.Text({ Parent = frame, Position = UDim2.fromOffset(left, 38), Size = UDim2.new(1, -left - width, 0, 32), Text = row.Sub or "", RichText = true, TextSize = 14, FontFace = Ui.Body, TextColor3 = Ui.Muted, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 13 })
 		if row.Rarity then -- rarity always as text on its own dark (Secret: light) plate
 			sub.Position = UDim2.fromOffset(left + 88, 40)
 			sub.Size = UDim2.new(1, -left - width - 88, 0, 32)

@@ -174,7 +174,7 @@ function Extra.StoreView()
 		local top = active >= product.Luck
 		table.insert(cards, { Header = "SERVER LUCK" })
 		table.insert(cards, { Big = {
-			Picture = "Luck", Colors = { C(140, 240, 110), C(28, 160, 90) }, Button = price(product), Enabled = buyable(product),
+			Tag = "FOR ALL", Picture = "Luck", Colors = { C(140, 240, 110), C(28, 160, 90) }, Button = price(product), Enabled = buyable(product),
 			Title = if active > 1 then (if top then `x{active} is on! +15 minutes` else `x{active} is on! Go to x{product.Luck}`) else `Server Luck x{product.Luck}`,
 			Sub = `For everybody here, 15 minutes{if left > 0 then ` ({clock(math.ceil(left))} left)` else ""}. Every dungeon gem is rolled {product.Luck} times and the best one counts.\n{luckNumbers(product.Luck)}`,
 			Run = function()
@@ -186,13 +186,13 @@ function Extra.StoreView()
 			end,
 		} })
 		local restock = Store.Product("Restock")
-		table.insert(cards, { Big = { Picture = "Restock", Colors = { C(130, 206, 255), C(54, 110, 236) }, Button = price(restock), Enabled = buyable(restock), Title = "New eggs now!", Sub = "The sold out eggs get a new chance, only for you. You see all chances before you buy.", Run = Extra.Restock } })
+		table.insert(cards, { Big = { Tag = "ONLY YOU", TagColor = C(158, 84, 255), Picture = "Restock", Colors = { C(130, 206, 255), C(54, 110, 236) }, Button = price(restock), Enabled = buyable(restock), Title = "New eggs now!", Sub = "The sold out eggs get a new chance, only for you. You see all chances before you buy.", Run = Extra.Restock } })
 	end
 	table.insert(cards, { Header = "GAME PASSES - FOREVER" })
 	local row = {}
 	for i, item in Store.List do
 		local have = owned[item.Key]
-		table.insert(row, { Picture = item.Key, Colors = TINT[item.Key], Title = item.Name, Sub = item.Text, Button = if have then "Owned" else price(item), Enabled = buyable(item) and not have, Run = function()
+		table.insert(row, { Tag = if have then "OWNED" elseif item.Key == "StarterPack" then "STARTER" elseif item.Key == "DoubleMoney" then "x2" else nil, TagColor = if have then C(60, 190, 100) else nil, Picture = item.Key, Colors = TINT[item.Key], Title = item.Name, Sub = item.Text, Button = if have then "Owned" else price(item), Enabled = buyable(item) and not have, Run = function()
 			if have then
 				return
 			elseif item.Id > 0 then
@@ -255,7 +255,7 @@ function Extra.Init(ctx)
 
 	box = Ui.Frame({ Name = "Party", Parent = Ui.Root, Visible = false, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 202), Size = O(270, 152), BackgroundColor3 = Ui.Wood }, { Ui.Corner(14), Ui.Stroke(), Ui.Shine() })
 	boxTitle = Ui.Text({ Parent = box, Position = O(12, 6), Size = O(246, 24), TextSize = 17, TextXAlignment = Enum.TextXAlignment.Left })
-	boxList = Ui.Text({ Parent = box, Position = O(12, 32), Size = O(246, 66), TextSize = 15, Font = Enum.Font.GothamMedium, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top })
+	boxList = Ui.Text({ Parent = box, Position = O(12, 32), Size = O(246, 66), TextSize = 15, FontFace = Ui.Body, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top })
 	startButton = Ui.Button({ Parent = box, Position = O(12, 106), Size = O(146, 38), Text = "Start" }, function()
 		request("PartyStart")
 	end)

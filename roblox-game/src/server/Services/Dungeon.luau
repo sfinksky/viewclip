@@ -224,6 +224,7 @@ local function place(run, session, index)
 	Dungeon.Runs[session] = run
 	if humanoid then
 		humanoid.Health = humanoid.MaxHealth
+		World.StandUp(session.Player.Character)
 		session.Player.Character:PivotTo(CFrame.new(run.Origin + Vector3.new((index - 2) * 5, 4, run.Radius - 10)))
 	end
 end

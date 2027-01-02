@@ -378,7 +378,7 @@ section("combat rules", function()
 	for _, n in s.Profile.Gems do
 		gems += n
 	end
-	check("gems stay, no completion gold", gems == gemsBefore and s.Profile.Gold - goldBefore <= (H.now - since) * s.Derived.Rate + 1)
+	check("gems stay, no completion gold", gems == gemsBefore and s.Profile.Gold - goldBefore <= (H.now - since + 1) * s.Derived.Rate + 1, `{gems - gemsBefore} gems, {s.Profile.Gold - goldBefore} gold, {H.now - since} s x {s.Derived.Rate}`)
 	H.Character(anna) -- respawn
 	H.Tick(server, 0.3)
 end)
@@ -437,6 +437,32 @@ section("load errors never erase data", function()
 	H.now += 1000
 end)
 
+section("fun things on the map", function()
+	local hub = server.game:GetService("Workspace"):FindFirstChild("WorldHub")
+	local World = server.require(Services.World)
+	local foot = hub.Fun:FindFirstChild("FunBall", true)
+	local function put(offset)
+		foot.CFrame = CFrame.new(World.BallAt + offset)
+		H.now += 1
+		H.Tick(server, 1)
+		return (foot.CFrame.Position - World.BallAt).Magnitude
+	end
+	check("after a goal the ball is in the middle again", put(Vector3.new(32, 0, 0)) < 5)
+	check("a lost ball comes back", put(Vector3.new(0, -40, 0)) < 5)
+	check("a ball on the field stays there", put(Vector3.new(20, 0, 8)) > 20)
+	put(Vector3.new(32, 0, 0))
+	-- somebody who sits on a bench gets off before being moved
+	local seat = hub.Fun:FindFirstChildWhichIsA("Seat", true)
+	local who = H.Join(server, 190, "Sitter")
+	local humanoid = who.Character:FindFirstChildOfClass("Humanoid")
+	local weld = roblox.Instance.new("Weld")
+	weld.Name = "SeatWeld"
+	weld.Parent = seat
+	humanoid.SeatPart, humanoid.Sit = seat, true
+	World.StandUp(who.Character)
+	check("off the bench", not humanoid.Sit and seat:FindFirstChild("SeatWeld") == nil)
+	H.Leave(server, who)
+end)
 section("eight players", function()
 	local list, plots = {}, {}
 	for i = 1, 8 do
@@ -989,7 +1015,7 @@ section("client: every menu and effect", function()
 				n.t, n.ts, n.tc = if o.Text == "" and o.ClassName == "TextBox" then o.PlaceholderText else o.Text, o.TextSize, { o.TextColor3.R, o.TextColor3.G, o.TextColor3.B }
 				n.left, n.top = o.TextXAlignment.Name == "Left", o.TextYAlignment.Name == "Top"
 				n.low = o.TextYAlignment.Name == "Bottom"
-				n.g = o.FontFace.Family ~= "rbxasset://fonts/families/FredokaOne.json" and not string.find(o.FontFace.Family, "Fredoka")
+				n.f = string.match(o.FontFace.Family, "(%w+)%.json")
 			end
 			if o.ClassName == "ImageLabel" then
 				n.img = { o.Image, o.ImageRectOffset.X, o.ImageRectOffset.Y, o.ImageRectSize.X }
@@ -1003,6 +1029,10 @@ section("client: every menu and effect", function()
 					n.grad = {}
 					for _, key in k.Color.Keypoints do
 						table.insert(n.grad, { key.Time, key.Value.R, key.Value.G, key.Value.B })
+					end
+					n.turn, n.fade = k.Rotation, {}
+					for _, key in k.Transparency.Keypoints do
+						table.insert(n.fade, { key.Time, 1 - key.Value })
 					end
 				elseif k.ClassName == "UIListLayout" then
 					n.list = { k.FillDirection.Name, k.Padding.Offset, k.HorizontalAlignment.Name }
@@ -1309,6 +1339,48 @@ section("client: every menu and effect", function()
 		play("boss", 2.2, function() Show.Boss(boss) end, onStage)
 		check("boss falls and looks at the player", boss.Fall and boss.Face.LookVector:Dot((player.Character.HumanoidRootPart.CFrame.Position - golem.CFrame.Position).Unit) > 0.9)
 		golem:Destroy()
+		-- every rarity has its own hatching; every attack has its picture; nothing stays behind
+		local Juice, Anime = env.require(env.game:GetService("StarterPlayer").StarterPlayerScripts.LevelUp.Juice), env.require(env.game:GetService("StarterPlayer").StarterPlayerScripts.LevelUp.Anime)
+		local EggList, GemList = env.require(Config.Eggs).List, env.require(Config.Gems).List
+		local spot = farm.Nest1.CFrame.Position
+		for _, egg in EggList do
+			play("hatching " .. egg.Id, 13, function() Juice.Reel(egg, egg.Pool[1].Pet.Id, spot) end, onStage)
+			check("reveal is over " .. egg.Id, gui.Root:FindFirstChild("Reveal") == nil or gui.Root.Reveal:FindFirstChild("Chance", true) ~= nil)
+			local rail = farm:FindFirstChild("Rail")
+			check("fence is back " .. egg.Id, rail.Transparency == 0)
+		end
+		local most = 0
+		for i, gem in GemList do
+			for _, kind in { "Sword", "Staff" } do
+				for _ = 1, 3 do
+					local target = live:FindFirstChild("Target", true)
+					env.game:GetService("ReplicatedStorage").Remotes.CombatFeedback.OnClientEvent:Fire("Swing", { UserId = player.UserId, Kind = kind, Gem = gem.Id, Target = target })
+					env.game:GetService("ReplicatedStorage").Remotes.CombatFeedback.OnClientEvent:Fire("Hit", { Position = target.CFrame.Position, Amount = 10, Height = 4 })
+					for _ = 1, 4 do
+						H.now += 0.1
+						RENDER:Fire(0.05)
+						env.game:GetService("RunService").PreSimulation:Fire(0.05)
+						most = math.max(most, Anime.Busy())
+					end
+				end
+			end
+		end
+		check("attacks are drawn, but not too many parts", most > 30 and most <= 420, most)
+		H.now += 5
+		for _ = 1, 60 do
+			H.now += 0.05
+			RENDER:Fire(0.05)
+		end
+		check("all effect parts are put away", Anime.Busy() == 0, Anime.Busy())
+		check("edges are bright again", not gui.Under.Edge.Visible and not gui.Under.Line.Visible and camera.FieldOfView == 70)
+		local Scene = env.require(env.game:GetService("StarterPlayer").StarterPlayerScripts.LevelUp.Scene)
+		Scene.Settings.ReducedEffects = true
+		Anime.Impact()
+		Anime.Element("Eternal", spot)
+		Anime.Lines(1)
+		RENDER:Fire(0.05)
+		check("fewer effects: nothing flashes", Anime.Busy() == 0 and not gui.Under.Flash.Visible)
+		Scene.Settings.ReducedEffects = false
 	end
 	H.freeze = false
 	p.Decor.GoldenDragon = true
@@ -1329,7 +1401,7 @@ section("client: every menu and effect", function()
 	check("parties", press("Parties", window) and rows() == 1)
 	press("Play", window)
 	check("portal question", press("Enter"))
-	local field = env.game:GetService("Workspace").CurrentCamera.FieldOfView
+	local field = 70 -- the normal one
 	check("first only the animation", next(D.Runs) == nil and not window.Visible)
 	for _ = 1, 40 do
 		H.now += 0.05

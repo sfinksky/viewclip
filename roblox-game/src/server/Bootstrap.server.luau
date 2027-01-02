@@ -21,6 +21,7 @@ local Passes = require(Services.Passes)
 local Pets = require(Shared.Config.Pets)
 local World = require(Services.World)
 local Wheel = require(Shared.Config.Wheel)
+local Fonts = require(Shared.Config.Fonts)
 local Store = require(Shared.Config.Store)
 local Leaderboards = require(Services.Leaderboards)
 
@@ -166,6 +167,7 @@ end
 local function teleport(session, cf)
 	local character = session.Player.Character
 	if character and character:FindFirstChild("HumanoidRootPart") then
+		World.StandUp(character)
 		character:PivotTo(cf)
 	end
 end
@@ -206,7 +208,7 @@ local function updateTag(session)
 			label.Position = UDim2.fromScale(0, (i - 1) * 0.25)
 			label.BackgroundTransparency = 1
 			label.TextScaled = true
-			label.Font = Enum.Font.FredokaOne
+			label.FontFace = Fonts.Big
 			label.TextColor3 = Color3.new(1, 1, 1)
 			label.TextStrokeTransparency = 0.2
 			label.Parent = gui
@@ -798,6 +800,32 @@ local function drawBoards()
 	end
 end
 local pushTimer, farmTimer, boardTimer = 0, 0, 8
+-- the football goes back to the middle after a goal or when it is lost
+local nextLook = 0
+local function football()
+	if os.clock() < nextLook then
+		return
+	end
+	nextLook = os.clock() + 0.25
+	local fun = hub:FindFirstChild("Fun")
+	local foot = fun and fun:FindFirstChild("FunBall", true)
+	if not foot then
+		return
+	end
+	local way = foot.Position - World.BallAt
+	local goal = math.abs(way.X) > 30.5 and math.abs(way.X) < 34 and math.abs(way.Z) < 5.2 and way.Y < 5
+	if goal or math.abs(way.X) > 48 or math.abs(way.Z) > 32 or way.Y < -12 then
+		foot.AssemblyLinearVelocity = Vector3.zero
+		foot.CFrame = CFrame.new(World.BallAt + Vector3.new(0, 4, 0))
+		for _, player in if goal then Players:GetPlayers() else {} do
+			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+			if root and (root.Position - World.BallAt).Magnitude < 70 then
+				Remotes.Notification:FireClient(player, "GOOOAL!!!")
+			end
+		end
+	end
+end
+RunService.Heartbeat:Connect(football)
 RunService.Heartbeat:Connect(function(dt)
 	Dungeon.Step(math.min(dt, 0.1))
 	pushTimer += dt

@@ -67,6 +67,8 @@ for class, names in {
 end
 prop("Players", "LocalPlayer")
 prop("Player", "Character")
+prop("Humanoid", "SeatPart")
+prop("Humanoid", "Sit", false)
 prop("Humanoid", "TestMove", roblox.Vector3.new())
 prop("Humanoid", "TestFloor", roblox.Enum.Material.Grass)
 prop("BasePart", "TestVelocity", roblox.Vector3.new())

@@ -10,6 +10,7 @@ local Balance = require(Shared.Config.Balance)
 local Visuals = require(Shared.Visuals)
 local Ui = require(script.Parent:WaitForChild("Ui"))
 local Scene = require(script.Parent:WaitForChild("Scene"))
+local Anime = require(script.Parent:WaitForChild("Anime"))
 
 local Show = {}
 local Fx = Scene.Fx
@@ -57,6 +58,8 @@ local function run(seconds, step, done)
 			camera.CameraType = Enum.CameraType.Scriptable
 		end
 		camera.CFrame = me.Was:Lerp(view, soft((os.clock() - me.LookAt) / (quick or 0.4))) * Fx.Jitter()
+		Anime.Focus() -- a little darker at the sides, so that everybody looks at the middle
+		Anime.Bars()
 	end
 	function me.Stop()
 		if me.Over then
@@ -196,10 +199,10 @@ function Show.Title(text, sub, color, seconds)
 		what.Position = from
 		TweenService:Create(what, TweenInfo.new(0.3, if hard then Enum.EasingStyle.Back else Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, false, wait), { Position = to }):Play()
 	end
-	local band = Ui.Frame({ Name = "Band", Parent = cover, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.new(1, 200, 0, 116), Rotation = -2, BackgroundColor3 = C(20, 14, 46), BackgroundTransparency = 0.25, ZIndex = 61 })
+	local band = Ui.Frame({ Name = "Band", Parent = cover, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.new(1, 200, 0, 116), Rotation = -2, BackgroundColor3 = C(20, 14, 46), BackgroundTransparency = 0.12, ZIndex = 61 })
 	local edge = Ui.Frame({ Name = "Edge", Parent = cover, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.new(1, 200, 0, 8), Rotation = -2, BackgroundColor3 = color, ZIndex = 62 })
-	local big = Ui.Text({ Name = "Big", Parent = cover, AnchorPoint = Vector2.new(0.5, 0.5), Size = O(1000, 76), Text = text, TextSize = 64, TextColor3 = color:Lerp(WHITE, 0.35), Outline = true, ZIndex = 63 })
-	local small = Ui.Text({ Name = "Small", Parent = cover, AnchorPoint = Vector2.new(0.5, 0.5), Size = O(1000, 34), Text = sub, TextSize = 26, Outline = true, ZIndex = 63 })
+	local big = Ui.Text({ Name = "Big", Parent = cover, AnchorPoint = Vector2.new(0.5, 0.5), Size = O(1000, 84), Text = text, TextSize = 72, FontFace = Ui.Wild, TextColor3 = color:Lerp(WHITE, 0.35), Outline = true, ZIndex = 63 })
+	local small = Ui.Text({ Name = "Small", Parent = cover, AnchorPoint = Vector2.new(0.5, 0.5), Size = O(1000, 34), Text = sub, TextSize = 28, Outline = true, ZIndex = 63 })
 	slide(band, UDim2.fromScale(-1, 0.8), UDim2.fromScale(0.5, 0.8), 0)
 	slide(edge, UDim2.new(2, 0, 0.8, 58), UDim2.new(0.5, 0, 0.8, 58), 0)
 	slide(big, UDim2.new(-0.6, 0, 0.8, -14), UDim2.new(0.5, 0, 0.8, -14), 0.08, true)
@@ -214,14 +217,16 @@ local function startTunnel(color)
 	if tunnel then
 		tunnel.Close()
 	end
-	local cover = Ui.New("Frame", { Name = "Tunnel", Parent = root, Size = UDim2.fromScale(1, 1), BackgroundColor3 = color:Lerp(C(10, 6, 34), 0.82), ZIndex = 70 })
+	local cover = Ui.New("Frame", { Name = "Tunnel", Parent = root, Position = O(-40, -120), Size = UDim2.new(1, 80, 1, 160), BackgroundColor3 = color:Lerp(C(10, 6, 34), 0.82), ZIndex = 70 })
 	local me = { Start = os.clock(), LandAt = nil }
 	local rings, rays = {}, {}
+	local hue, strong, bright = color:ToHSV()
+	local other = Color3.fromHSV((hue + 0.12) % 1, math.max(0.5, strong), bright) -- two colours that fit together
 	for i = 1, 9 do
 		local line = Ui.Stroke(color, 10)
 		rings[i] = { Line = line, Frame = Ui.New("Frame", { Name = "Ring", Parent = cover, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), BackgroundTransparency = 1, ZIndex = 71 }, { Ui.New("UICorner", { CornerRadius = UDim.new(if i % 3 == 0 then 1 else 0.3, 0) }), line }) }
 	end
-	for i = 1, 26 do
+	for i = 1, 46 do
 		rays[i] = Ui.Frame({ Name = "Ray", Parent = cover, AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = color:Lerp(WHITE, i % 4 * 0.25), ZIndex = 72 }, { Ui.Corner(6) })
 	end
 	local light = Ui.Frame({ Name = "Light", Parent = cover, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = WHITE, ZIndex = 73 }, { Ui.New("UICorner", { CornerRadius = UDim.new(1, 0) }) })
@@ -253,7 +258,7 @@ local function startTunnel(color)
 			ring.Frame.Rotation = t * 130 + i * 24
 			ring.Frame.Visible = k <= 1
 			ring.Line.Thickness = 3 + p * 30
-			ring.Line.Color = color:Lerp(WHITE, 1 - p)
+			ring.Line.Color = (if i % 2 == 0 then color else other):Lerp(WHITE, 1 - p)
 			ring.Line.Transparency = out(1 - p * 5)
 		end
 		for i, ray in rays do
@@ -261,7 +266,7 @@ local function startTunnel(color)
 			local angle, far = i * 2.4 + t * 0.7, 40 * 24 ^ p
 			ray.Position = UDim2.new(0.5, math.cos(angle) * far, 0.5, math.sin(angle) * far)
 			ray.Rotation = math.deg(angle)
-			ray.Size = O(12 + p * 190, 3 + p * 8)
+			ray.Size = O(20 + p * 420, 2 + p * 9)
 			ray.Visible = k <= 1
 		end
 		local size = if k > 0 then 60 + 2600 * out(k) ^ 2 else 60 + 14 * math.sin(t * 16)
@@ -283,8 +288,20 @@ function Show.Land(name, sub, color)
 	Scene.Sound("Jump")
 	task.delay(math.max(0.01, me.LandAt - os.clock() + 0.4), function()
 		Scene.Sound("Hatch")
-		Fx.Shake(1)
+		Scene.Sound("Slam")
+		Fx.Shake(1.4)
 		Show.Title(name, sub, color, 2)
+		local hero = body() -- lands like a hero
+		if hero then
+			local floor = hero.Position - V(0, 2.8, 0)
+			Anime.Impact(color)
+			Anime.Punch(22)
+			Anime.Needles(floor, 15, color:Lerp(WHITE, 0.4), 18, 0.4, true)
+			Anime.Smoke(floor, 8, WHITE, 12, 0.8)
+			for i = 0, 2 do
+				Anime.Ring(CFrame.new(floor + V(0, 0.3, 0)), 1, 12 + i * 8, if i == 1 then WHITE else color, 0.55, 1, i * 0.08)
+			end
+		end
 	end)
 end
 -- The player lifts off, spins faster and faster into the portal. go() asks the server at the end; it returns false if that failed.
@@ -301,9 +318,14 @@ function Show.Enter(surface, pad, color, go)
 	local gate = CFrame.lookAt(middle, middle + out) * CFrame.Angles(-math.pi / 2, 0, 0)
 	local hole = whirl()
 	local side = out:Cross(V(0, 1, 0))
-	local camera = Workspace.CurrentCamera
-	local wide = camera.FieldOfView
 	Scene.Sound("Jump", 0.8)
+	local floor = CFrame.new(from.Position - V(0, 2.7, 0))
+	Anime.Circle(function()
+		return floor
+	end, 5.5, color, 1.3)
+	Anime.Charge(function()
+		return middle
+	end, 20, color, 1.6, 34)
 	local SECONDS = 1.7
 	local show = run(SECONDS, function(t, this)
 		if me.Parent == nil then
@@ -322,13 +344,24 @@ function Show.Enter(surface, pad, color, go)
 		local far = 19 - 15.5 * pull
 		local eye = middle + out * far + side * (5 * (1 - pull)) + V(0, 2.4 * (1 - pull), 0)
 		this.Look(CFrame.lookAt(eye, middle) * CFrame.Angles(0, 0, pull * 0.7), 0.35)
-		camera.FieldOfView = wide + 32 * pull
-		Fx.Shake(0.25 + pull)
+		Anime.Fov(36 * pull)
+		Anime.Lines(0.25 + pull * 0.75, color, 0.42 - pull * 0.3)
+		Fx.Shake(0.25 + pull * 1.3)
 		if once(this, "Fast", k, 0.45) then
 			Scene.Sound("Jump", 1.3)
+			Scene.Sound("Slam")
+			Anime.Impact(color)
+			Anime.Needles(me.Position, 10, color:Lerp(WHITE, 0.4), 16, 0.35)
+			Anime.Ring(floor, 1, 14, color, 0.5, 1)
+			Anime.Pillar(floor.Position, 1.6, 26, color, 0.5)
+		end
+		if k > 0.3 and t >= (this.NextBolt or 0) then -- lightning holds on to the edge of the portal
+			this.NextBolt = t + 0.11
+			local a = t * 31
+			Anime.Bolt(middle + (side * math.cos(a) + V(0, math.sin(a), 0)) * 6.4 + out * 2, me.Position, color:Lerp(WHITE, 0.2), 0.4, 0.16)
+			Anime.Ghost(player.Character, color, 0.25)
 		end
 	end, function()
-		camera.FieldOfView = wide
 		if Scene.Theme then -- somebody else was faster (party)
 			return
 		end
@@ -347,7 +380,12 @@ end
 
 -------------------------------------------------------------- hatching: the nest opens a portal, the egg is pulled in, the pet comes out
 Show.HatchSeconds = 3.2
-Show.PopSeconds = 1.1
+-- how long the pet jumps out: the rarer, the longer
+function Show.PopSeconds(rarity)
+	return 1.3 + (table.find(Balance.RarityOrder, rarity) or 1) * 0.13
+end
+-- from where the camera looks after every colour change: turn, distance, height, tilt
+local SHOTS = { { 0.85, 14, 10, 0 }, { 0.3, 11, 5, 0.1 }, { 1.5, 12, 3.4, -0.14 }, { 0.9, 9, 13, 0.18 }, { 2, 13, 2.6, -0.2 }, { 0.5, 12, 5, 0.24 }, { 1.7, 16, 15, -0.26 }, { 0.9, 12, 4.4, 0.16 } }
 -- Step(t): egg and portal. Pop(t, petId): the pet jumps out. Close(): camera back.
 function Show.Hatch(egg, spot)
 	local order = Balance.RarityOrder
@@ -356,29 +394,70 @@ function Show.Hatch(egg, spot)
 	local out = if me then V(me.Position.X - spot.X, 0, me.Position.Z - spot.Z) else V(0, 0, 1)
 	out = if out.Magnitude > 0.5 then out.Unit else V(0, 0, 1)
 	local view = CFrame.Angles(0, 0.85, 0):VectorToWorldSpace(out)
-	local stage = { Step = nil, Over = false }
+	local stage = { Step = nil, Over = false, Seen = {} }
 	local hole, shell, pet = whirl(), Visuals.Create(egg.Model, Fx.Folder, 1.7), nil
 	local camera = Workspace.CurrentCamera
 	local was, color, level = camera.CFrame, rarityColor(order[1]), 1
+	local tone = Anime.Colors[egg.Id] or WHITE -- element colour; Secret is violet light in the dark
+	tone = if egg.Id == "Secret" then C(160, 80, 255) else tone
 	camera.CameraType = Enum.CameraType.Scriptable
 	local floor = CFrame.new(spot + V(0, 0.5, 0))
-	local function look(t, near)
-		local eye = spot + view * (14 - near * 4) + V(0, 10 - near * 1.5, 0) -- from the side, so that the player is not in the way
-		camera.CFrame = was:Lerp(CFrame.lookAt(eye, spot + V(0, 2.6, 0)), soft(t / 0.4)) * Fx.Jitter()
+	-- the fence next to the nest is invisible as long as the camera flies around
+	local fence = {}
+	local hub = Workspace:FindFirstChild("WorldHub")
+	for _, plot in if hub then hub.FarmPlots:GetChildren() else {} do
+		local base = plot:FindFirstChild("Base")
+		for _, each in if base and (base.Position - spot).Magnitude < 32 then plot:GetChildren() else {} do
+			if each:IsA("BasePart") and (each.Name == "Rail" or string.sub(each.Name, 1, 5) == "Fence") then
+				fence[each] = each.Transparency
+				each.Transparency = 1
+			end
+		end
 	end
+	local function look(t, near, shot)
+		local def = SHOTS[shot or 1]
+		local way = CFrame.Angles(0, def[1], 0):VectorToWorldSpace(out) -- from the side, so that the player is not in the way
+		local eye = spot + way * (def[2] - near * 3.4) + V(0, def[3] - near * math.min(1.5, def[3] * 0.2), 0)
+		camera.CFrame = was:Lerp(CFrame.lookAt(eye, spot + V(0, 2.6, 0)) * CFrame.Angles(0, 0, def[4]), soft(t / 0.4)) * Fx.Jitter()
+		Anime.Focus()
+		Anime.Bars()
+	end
+	local cutAt = 0
 	function stage.Step(t)
 		local size = 3.4 * back(t / 0.5) + (level - 1) * 0.28
 		local speed = 1 + level * 0.12
+		if once(stage.Seen, "Circle", t, 0.05) then
+			Anime.Circle(function()
+				return floor * CFrame.new(0, 0.3, 0)
+			end, 6.5, WHITE, 1.5)
+			Anime.Smoke(spot, 6, WHITE, 9, 0.7)
+		elseif once(stage.Seen, "Charge", t, 0.35) then
+			Anime.Charge(function()
+				return spot + V(0, 3, 0)
+			end, 10, color, 1.15, 30)
+		end
 		if t < 2.9 then -- the colour climbs up to the rarity of the egg
 			local now = 1 + math.floor(math.clamp((t - 1.5) / 1.3, 0, 0.999) * goal)
 			if now ~= level then
-				level = now
+				level, cutAt = now, t
 				color = rarityColor(order[level])
+				local light = if order[level] == "Secret" then C(160, 80, 255) else color
 				Scene.Sound("Drop", 0.8 + level * 0.12)
+				Scene.Sound("Slam", 0.9 + level * 0.08)
 				Fx.Wave(spot + V(0, 0.6, 0), 12 + level * 3, color)
 				Fx.Debris(spot + V(0, 1, 0), color, 5 + level * 2, 16 + level * 2, 0.45)
-				if level >= 5 then
-					Fx.Shake(0.5 + level * 0.1)
+				Fx.Shake(0.4 + level * 0.14)
+				Anime.Punch(8 + level * 2)
+				Anime.Shout(string.upper(order[level]) .. string.rep("!", math.ceil(level / 2)), light:Lerp(WHITE, 0.25), 60 + level * 7, 0.5)
+				Anime.Ring(floor, 2, 9 + level * 1.5, light, 0.4, 0.9)
+				Anime.Needles(spot + V(0, 1, 0), 7 + level * 1.3, light:Lerp(WHITE, 0.3), 12 + level, 0.3, true)
+				if level >= 4 then
+					local a = level * 2.1
+					local foot = spot + V(math.cos(a) * 5, 0, math.sin(a) * 5)
+					Anime.Bolt(foot + V(3, 24, 0), foot, light, 0.7, 0.3)
+				end
+				if level == goal and goal >= 3 then
+					Anime.Impact(light)
 				end
 			end
 		end
@@ -391,40 +470,76 @@ function Show.Hatch(egg, spot)
 				local high = 4.2 * up * (1 - down)
 				local round = 2 * up * (1 - down) * math.clamp((t - 0.6) / 0.3, 0, 1)
 				pose(shell, CFrame.new(spot + V(math.cos(angle) * round, high, math.sin(angle) * round)) * CFrame.Angles(down * 2, angle * (1 + down * 2), if t < 0.3 then math.sin(t * 50) * 0.25 else down), 1 - down * 0.9)
+				Anime.Lines(down * 0.9, color, 0.5 - down * 0.2)
+				Anime.Fov(-16 * down)
 			else
 				shell.Model:Destroy()
 				shell = nil
 				Scene.Sound("Jump", 1.2)
+				Scene.Sound("Slam", 1.2)
 				Fx.Star(spot + V(0, 1.5, 0), 6, WHITE)
+				Fx.Shake(1)
+				Anime.Impact(WHITE)
+				Anime.Punch(20)
+				Anime.Needles(spot + V(0, 1, 0), 9, WHITE, 16, 0.35, true)
 			end
+		elseif t > 2.8 then -- everything holds its breath
+			Anime.Lines(0.3 + (t - 2.8) * 1.6, tone, 0.34)
+			Fx.Shake((t - 2.8) * 2.4)
 		end
-		look(t, soft((t - 1.2) / 1.6))
+		look(t, soft((t - (if t < 1.5 then 0.4 else cutAt)) / (if t < 1.5 then 1 else 0.5)), if t < 1.5 then 1 else level)
 	end
+	local seconds, big = Show.PopSeconds(egg.Id), 1.35 + goal * 0.09
 	function stage.Pop(t, petId)
+		local floorAt = spot + V(0, 0.2, 0)
 		if not pet then
-			pet = Visuals.Create(petId, Fx.Folder, 1.35)
+			pet = Visuals.Create(petId, Fx.Folder, big)
 			Scene.Sound("Hatch")
-			Fx.Shake(0.4 + goal * 0.15)
+			Scene.Sound("Slam", 0.8)
+			Fx.Shake(0.8 + goal * 0.22)
 			Fx.Star(spot + V(0, 2, 0), 7 + goal, rarityColor(egg.Id):Lerp(WHITE, 0.4))
-			for i = 1, math.ceil(goal / 2) do
-				Fx.Wave(spot + V(0, 0.3 + i * 0.3, 0), 14 + i * 9, rarityColor(egg.Id))
-			end
 			Fx.Debris(spot + V(0, 1, 0), rarityColor(egg.Id), 10 + goal * 4, 24, 0.55)
 			Fx.Debris(spot + V(0, 1, 0), GOLD, 6 + goal * 2, 20, 0.45)
+			Anime.Impact(tone)
+			Anime.Punch(10 + goal * 2)
+			Anime.Element(egg.Id, floorAt, 1, view) -- every rarity has its own: clouds, wind, ice, lightning, fire, meteors, darkness, all colours
+		end
+		if egg.Id == "Secret" or egg.Id == "Mythical" or egg.Id == "Eternal" then
+			Anime.Mood(1 - soft((t - seconds + 0.5) / 0.4), if egg.Id == "Mythical" then C(255, 120, 160) elseif egg.Id == "Secret" then C(120, 70, 220) else C(150, 190, 255))
 		end
 		local k = math.clamp(t / 0.75, 0, 1)
 		local land = spot + view * 4
-		local at = spot:Lerp(land, k) + V(0, math.sin(k * math.pi) * 7 + (1 - k) * 0.5, 0)
-		local flat = if k >= 1 then 1 - 0.2 * math.max(0, 1 - (t - 0.75) / 0.2) else 1 -- soft landing
-		pose(pet, CFrame.lookAt(at, at + view) * CFrame.Angles(-k * math.pi * 2, 0, 0), (0.25 + 0.75 * k) * flat)
+		local at = spot:Lerp(land, k) + V(0, math.sin(k * math.pi) * 8 + (1 - k) * 0.5, 0)
+		local flat = if k >= 1 then 1 - 0.28 * math.max(0, 1 - (t - 0.75) / 0.2) else 1 -- soft landing
+		pose(pet, CFrame.lookAt(at, at + view) * CFrame.Angles(-k * math.pi * 4, 0, 0), (0.25 + 0.75 * k) * flat)
+		if k < 1 then
+			Anime.Lines(0.9 * (1 - k * 0.6), tone, 0.36)
+		elseif once(stage.Seen, "Land", t, 0.75) then
+			Scene.Sound("Slam", 1.1)
+			Fx.Shake(0.5 + goal * 0.15)
+			Anime.Punch(-6 - goal)
+			Anime.Smoke(land - view * 1.5, 4, WHITE, 8, 0.5, 0.1)
+			Anime.Ring(CFrame.new(land + V(0, 0.3, 0)), 1, 7 + goal, tone, 0.45, 0.9)
+			if goal >= 5 then -- wings of light behind the pet
+				Anime.Needles(land - view * 7 + V(0, 3, 0), 12 + goal, tone:Lerp(WHITE, 0.2), 24, seconds - 0.8, false, 0.3)
+			end
+		end
 		hole.Set(floor, (3.4 + goal * 0.28) * (1 - soft((t - 0.5) / 0.5)), rarityColor(egg.Id), t * 2 + 9, 0)
-		look(1, 1)
+		-- low in front of the pet, turning slowly around it
+		local way = CFrame.Angles(0, 0.55 - t * 0.35, 0):VectorToWorldSpace(view)
+		local eye = spot + way * (15.5 + goal * 0.7 - 3 * soft(t / seconds)) + V(0, 2.4 + 2 * (1 - k), 0)
+		camera.CFrame = CFrame.lookAt(eye, spot + view * 3 * k + V(0, 2.9 + goal * 0.16 + math.sin(k * math.pi) * 2.4, 0)) * CFrame.Angles(0, 0, 0.1 * (1 - k)) * Fx.Jitter()
+		Anime.Focus()
+		Anime.Bars()
 	end
 	function stage.Close()
 		if stage.Over then
 			return
 		end
 		stage.Over = true
+		for each, clear in fence do
+			each.Transparency = clear
+		end
 		hole.Model:Destroy()
 		if shell then
 			shell.Model:Destroy()
@@ -455,8 +570,15 @@ function Show.Buy(egg)
 	local sign
 	Scene.ThrowAt = os.clock()
 	local show = run(2.5, function(t, this)
-		if t < 1.95 then
-			this.Look(view, 0.3)
+		if t < 0.5 then -- first close to Otto, then a hard cut
+			this.Look(CFrame.lookAt((cf * CFrame.new(5.5, 4.6, -8)).Position, (cf * CFrame.new(0.6, 4.4, 2)).Position) * CFrame.Angles(0, 0, 0.12), 0.18)
+			Anime.Fov(-14)
+		elseif t < 1.95 then
+			if once(this, "Cut", t, 0.5) then
+				this.LookAt = -9
+				Anime.Punch(18)
+			end
+			this.Look(view * CFrame.new(0, 0, -math.clamp(t - 0.95, 0, 1) * 3.5), 0.3)
 		elseif film == this then -- the camera is free again while the egg flies to the player
 			film = nil
 			Workspace.CurrentCamera.CameraType = Enum.CameraType.Custom
@@ -468,12 +590,24 @@ function Show.Buy(egg)
 			pose(visual, CFrame.new(hand:Lerp(float, k) + V(0, math.sin(k * math.pi) * 3.2, 0)) * CFrame.Angles(k * 13, 0, 0), 0.6 + 0.4 * k)
 			if once(this, "Throw", t, 0.25) then
 				Scene.Sound("Jump", 1.2)
+				Anime.Needles(hand, 5, WHITE, 10, 0.25)
+			end
+			Anime.Lines(0.75, color, 0.4)
+			if t >= (this.NextGhost or 0) then -- rings where the egg flew through
+				this.NextGhost = t + 0.09
+				local now = hand:Lerp(float, k) + V(0, math.sin(k * math.pi) * 3.2, 0)
+				Anime.Ring(CFrame.lookAt(now, float + V(0, 0.01, 0)) * CFrame.Angles(math.pi / 2, 0, 0), 0.6, 2.6, color:Lerp(WHITE, 0.4), 0.3, 0.3)
 			end
 		elseif t < 1.95 then
 			if once(this, "Shine", t, 0.95) then
 				Scene.Sound("Hatch")
 				Fx.Star(float, 7 + rank * 0.5, color:Lerp(WHITE, 0.35))
 				Fx.Burst(float, color, 8 + rank * 2)
+				Anime.Impact(Anime.Colors[egg.Id] or color, 0.5 + rank * 0.06)
+				Anime.Punch(10 + rank)
+				Anime.Needles(float, 8 + rank, color:Lerp(WHITE, 0.3), 14 + rank, 0.4)
+				Anime.Element(egg.Id, (cf * CFrame.new(0, -2, -9)).Position, 0.45 + rank * 0.03)
+				Anime.Shout(string.upper(egg.Id) .. "!", color:Lerp(WHITE, 0.25), 70 + rank * 4, 0.85, 0.8)
 				Fx.Debris(float, color, 6 + rank * 2, 15, 0.45)
 				local anchor = this.Keep(piece(Fx.Folder, Enum.PartType.Block, WHITE))
 				anchor.Transparency, anchor.Size = 1, V(0.2, 0.2, 0.2)
@@ -502,6 +636,8 @@ function Show.Buy(egg)
 		if me.Parent and not Scene.Theme then
 			Scene.Sound("Coin")
 			Fx.Star(me.Position, 6, color:Lerp(WHITE, 0.35))
+			Anime.Needles(me.Position, 6, color:Lerp(WHITE, 0.3), 12, 0.3)
+			Anime.Ring(CFrame.new(me.Position - V(0, 2.6, 0)), 1, 8, color, 0.4)
 		end
 	end)
 	show.Keep(visual)
@@ -535,7 +671,20 @@ function Show.Forge(gem, done)
 	Scene.ForgeAt = os.clock()
 	local hits, last = { 1.1, 1.6, 2.1 }, 0
 	local show = run(3.1, function(t, this)
-		this.Look(view * CFrame.new(0, 0, -math.clamp(t - 0.4, 0, 2) * 1.6), 0.35)
+		-- every hit has its own picture: front, from the left, low from the right
+		local shot = if t < 1.35 then view * CFrame.new(0, 0, -math.clamp(t - 0.4, 0, 2) * 1.6)
+			elseif t < 1.85 then CFrame.lookAt((cf * CFrame.new(-7.5, 7, -7)).Position, spot + V(0, 1, 0)) * CFrame.Angles(0, 0, -0.18)
+			elseif t < 2.5 then CFrame.lookAt((cf * CFrame.new(4.4, 3.6, -6.4)).Position, spot + V(0, 1.4, 0)) * CFrame.Angles(0, 0, 0.2)
+			else view * CFrame.new(0, 0, -1.5)
+		if once(this, "Cut1", t, 1.35) or once(this, "Cut2", t, 1.85) or once(this, "Cut3", t, 2.5) then
+			this.LookAt = -9
+			Anime.Punch(9)
+		end
+		this.Look(shot, 0.35)
+		if t > 1.85 and t < 2.1 then -- the last hit: everything waits
+			Anime.Lines(0.8, gem.Color, 0.3)
+			Anime.Fov(-10)
+		end
 		if stone then
 			local k = math.clamp(t / 0.7, 0, 1)
 			if k < 1 then
@@ -556,6 +705,14 @@ function Show.Forge(gem, done)
 				Fx.Star(spot + V(0, 0.3, 0), 2.6 + i * 0.9, C(255, 236, 150))
 				Fx.Debris(spot, C(255, 190, 60), 8 + i * 5, 15 + i * 3, 0.28)
 				Fx.Debris(spot, gem.Color, 4 + i * 3, 14 + i * 3, 0.3)
+				Anime.Needles(spot, 4 + i * 2.4, if i == 3 then gem.Color:Lerp(WHITE, 0.3) else C(255, 214, 110), 10 + i * 4, 0.28, true)
+				Anime.Ring(CFrame.new(spot), 0.5, 3 + i * 2.4, C(255, 190, 80), 0.35, 0.5)
+				Anime.Cut(spot + V(0, 0.4, 0), 8 + i * 5, C(255, 236, 170), 0.2)
+				Anime.Shout(({ "BAM!", "BAM!!", "CLAAANG!!!" })[i], ({ C(255, 226, 74), C(255, 170, 50), gem.Color:Lerp(WHITE, 0.4) })[i], 60 + i * 16, 0.4, 0.26)
+				if i == 3 then
+					Anime.Impact(gem.Color)
+					Anime.Punch(18)
+				end
 			end
 		end
 		if t >= 0.7 then -- glowing metal gets longer with every hit
@@ -568,6 +725,11 @@ function Show.Forge(gem, done)
 		if t >= 2.35 then
 			if once(this, "Steam", t, 2.35) then
 				Scene.Sound("Jump", 1.6)
+				Anime.Pillar(spot, 0.9, 24, gem.Color, 0.75)
+				Anime.Element(gem.Rarity, (cf * CFrame.new(-0.55, -2.4, -4)).Position, 0.5)
+				Anime.Charge(function()
+					return spot + V(0, 1.6, 0)
+				end, 7, gem.Color, 0.7, 24)
 			end
 			for i, p in steam do
 				local k = math.clamp((t - 2.35 - i % 4 * 0.05) / 0.75, 0, 1)
@@ -610,7 +772,30 @@ function Show.Boss(data)
 		end
 		local far = high * (1.45 - 0.4 * soft((t - 0.45) / 0.9)) + 5
 		local turn = CFrame.Angles(0, 0.35 - t * 0.25, 0):VectorToWorldSpace(away)
-		this.Look(CFrame.lookAt(at + turn * far + V(0, high * 0.3, 0), at + V(0, high * 0.45, 0)), 0.25)
+		if t < 0.95 then
+			this.Look(CFrame.lookAt(at + turn * far + V(0, high * 0.3, 0), at + V(0, high * 0.45 + math.max(0, 0.45 - t) * 30, 0)), 0.18)
+		else -- hard cut: from below into the face, while it roars
+			if once(this, "Cut", t, 0.95) then
+				this.LookAt = -9
+				Anime.Punch(-12)
+				Scene.Sound("Hurt", 0.5)
+				for i = 0, 2 do
+					Anime.Ring(data.Face * CFrame.new(0, high * 0.75, -data.Radius) * CFrame.Angles(math.pi / 2, 0, 0), 1, 9 + high * 0.6, if i == 1 then WHITE else color, 0.5, 0.9, i * 0.12)
+				end
+			end
+			this.Look(CFrame.lookAt(at + turn * (data.Radius + high * 0.72 - (t - 0.95) * 1.5) + V(0, high * 0.22, 0), at + V(0, high * 0.68, 0)) * CFrame.Angles(0, 0, 0.16), 0.2)
+			Anime.Lines(0.85, color, 0.4)
+			Fx.Shake(0.9)
+		end
+		if t < 0.45 then
+			Anime.Lines(0.9, color, 0.3)
+			Anime.Mood(1, color)
+			if once(this, "Warn", t, 0.02) then
+				Anime.Circle(function()
+					return CFrame.new(at + V(0, 0.2, 0))
+				end, data.Radius + 5, color, 0.7)
+			end
+		end
 		if once(this, "Land", t, 0.45) then
 			Scene.Sound("Slam")
 			Fx.Shake(2.2)
@@ -618,6 +803,16 @@ function Show.Boss(data)
 				Fx.Wave(at + V(0, 0.1 * i, 0), (data.Radius + 4) * 2 * (i + 1), if i == 2 then WHITE else C(255, 170, 90))
 			end
 			Fx.Debris(at, C(190, 170, 160), 26, 26, 1)
+			Anime.Impact(color)
+			Anime.Punch(20)
+			Anime.Spikes(at, data.Radius + 4, 6, C(150, 120, 120), 18, 1.2, true, turn)
+			Anime.Needles(at, high * 1.6 + 6, C(255, 200, 120), 20, 0.4, true)
+			Anime.Smoke(at - turn * data.Radius, data.Radius + 4, C(214, 196, 186), 10, 0.6, 0.15)
+			for i = 1, 4 do
+				local a = i * 1.57 + 0.4
+				local foot = at + V(math.cos(a), 0, math.sin(a)) * (data.Radius + 5)
+				Anime.Bolt(foot + V(0, 26, 0), foot, color, 0.7, 0.35, i * 0.07)
+			end
 			Show.Title(string.upper(data.Root:GetAttribute("DisplayName") or "BOSS"), "BOSS FIGHT!", color, 1.5)
 		end
 	end)
@@ -652,6 +847,13 @@ function Show.Luck(factor, by)
 	flat = if flat.Magnitude > 0.1 then flat.Unit else V(0, 0, -1)
 	local middle = me.Position + flat * 30 + V(0, 13, 0)
 	local holder = group()
+	local under = me.Position - V(0, 2.8, 0)
+	Anime.Circle(function()
+		return CFrame.lookAt(middle - flat * -2, middle) * CFrame.Angles(math.pi / 2, 0, 0)
+	end, 11, main, 1.35)
+	Anime.Charge(function()
+		return middle
+	end, 22, main, 1.25, 36)
 	local big, offsets = clover(holder, main)
 	local stem = piece(holder, Enum.PartType.Block, main:Lerp(C(20, 90, 40), 0.5))
 	local rain = {}
@@ -664,6 +866,9 @@ function Show.Luck(factor, by)
 	run(5.2, function(t, this)
 		local all, frames = {}, {}
 		if t < 1.3 then
+			Anime.Focus()
+			Anime.Lines(0.2 + t * 0.55, main, 0.42)
+			Anime.Fov(-t * 9)
 			local size = (4.4 + factor * 0.5) * back(t / 0.5) * (1 + 0.3 * math.clamp((t - 1.1) / 0.2, 0, 1))
 			local cf = CFrame.lookAt(middle, middle - flat) * CFrame.Angles(0, t * t * 5, 0)
 			for i, p in big do
@@ -686,6 +891,14 @@ function Show.Luck(factor, by)
 				end
 				stem:Destroy()
 				Fx.Star(middle, 15, main:Lerp(WHITE, 0.4))
+				Anime.Impact(main)
+				Anime.Punch(20 + factor * 2)
+				Anime.Needles(middle, 20 + factor * 2, main:Lerp(WHITE, 0.3), 26, 0.5)
+				for i = 0, factor - 1 do -- one ring for every step of luck
+					Anime.Ring(CFrame.lookAt(middle, middle - flat) * CFrame.Angles(math.pi / 2, 0, 0), 3, 14 + i * 6, if factor >= 5 then Color3.fromHSV(i / 5, 0.6, 1) else main:Lerp(WHITE, i % 2 * 0.5), 0.6, 1.4, i * 0.08)
+				end
+				Anime.Tornado(under, 8, 15, { main, main:Lerp(WHITE, 0.5), GOLD }, 1.8, 60, true)
+				Anime.Pillar(under, 2.6, 60, main, 1)
 				Fx.Debris(middle, main, 40, 34, 1.1)
 				Fx.Shake(0.8)
 				spread = if me.Parent then me.Position else middle
@@ -743,12 +956,21 @@ function Show.Plus(plus)
 			return
 		end
 		local words = Ui.Text({ Name = "Words", Parent = cover, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.42, 0.66), Size = O(300, 110), Text = if best then `+{plus} MAX!` else `+{plus}`, TextSize = if best then 84 else 74, TextColor3 = if best then GOLD else C(120, 240, 130), Outline = true, ZIndex = 57 })
-		local zoom = Ui.New("UIScale", { Parent = words, Scale = 2.2 })
+		local zoom = Ui.New("UIScale", { Parent = words, Scale = 2.8 })
+		local shine = Ui.Frame({ Name = "Shine", Parent = cover, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.42, 0.62), Size = O(760, 10), Rotation = -24, BackgroundColor3 = WHITE, ZIndex = 56 })
+		TweenService:Create(shine, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = O(1100, 0) }):Play()
+		for i = 1, if best then 3 else 2 do
+			local line = Ui.Stroke(if i % 2 == 0 then WHITE else C(255, 196, 60), 12)
+			local ring = Ui.New("Frame", { Name = "Ring", Parent = cover, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.42, 0.62), Size = O(40, 40), BackgroundTransparency = 1, ZIndex = 55 }, { Ui.New("UICorner", { CornerRadius = UDim.new(1, 0) }), line })
+			TweenService:Create(ring, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, false, i * 0.06), { Size = O(330 + i * 90, 330 + i * 90) }):Play()
+			TweenService:Create(line, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, false, i * 0.06), { Transparency = 1, Thickness = 1 }):Play()
+		end
+		Anime.Impact(if best then GOLD else C(120, 240, 130), 0.6)
 		TweenService:Create(zoom, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
 		for i = 1, if best then 26 else 14 do
 			local spark = Ui.Frame({ Name = "Spark", Parent = cover, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.42, 0.62), Size = O(22, 5), Rotation = i * 47, BackgroundColor3 = if i % 3 == 0 then WHITE else C(255, 196, 60), ZIndex = 55 }, { Ui.Corner(3) })
 			local angle, far = math.rad(i * 47), 90 + i * 31 % 120
-			TweenService:Create(spark, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = UDim2.new(0.42, math.cos(angle) * far, 0.62, math.sin(angle) * far), BackgroundTransparency = 1 }):Play()
+			TweenService:Create(spark, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = UDim2.new(0.42, math.cos(angle) * far * 1.5, 0.62, math.sin(angle) * far * 1.5), Size = O(60, 2), BackgroundTransparency = 1 }):Play()
 		end
 	end)
 	task.delay(0.95, cover.Destroy, cover)

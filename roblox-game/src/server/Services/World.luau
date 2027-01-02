@@ -5,6 +5,7 @@ local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Dungeons = require(Shared.Config.Dungeons)
 local Models = require(Shared.Models)
 local Wheel = require(Shared.Config.Wheel)
+local Fonts = require(Shared.Config.Fonts)
 
 local World = {}
 World.ArenaRadius = 44
@@ -13,6 +14,7 @@ function World.Radius(theme: string): number
 	return if theme == "World" then 58 else World.ArenaRadius
 end
 World.WheelAt = { -30, 52, -110 } -- x, z, turn
+World.BallAt = Vector3.new(-150, 2.2, 158) -- middle of the football field
 World.ArenaCenter = Vector3.new(0, 0, 3000)
 World.ArenaSpacing = 400
 
@@ -79,7 +81,7 @@ local function board(parent, name, text, color, offset, width, height)
 	label.BackgroundTransparency = 1
 	label.Text = text
 	label.TextScaled = true
-	label.FontFace = Font.fromEnum(Enum.Font.FredokaOne)
+	label.FontFace = Fonts.Big
 	label.TextColor3 = color
 	label.TextStrokeTransparency = 0
 	local outline = Instance.new("UIStroke")
@@ -277,7 +279,7 @@ local function shop(parent, id, title, action, cf, a, b)
 	label.BackgroundTransparency = 1
 	label.Text = title
 	label.TextScaled = true
-	label.FontFace = Font.fromEnum(Enum.Font.FredokaOne)
+	label.FontFace = Fonts.Big
 	label.TextColor3 = C(255, 255, 255)
 	local line = Instance.new("UIStroke")
 	line.Thickness = 8
@@ -415,6 +417,18 @@ local function mountains(m)
 	disc(m, "Pond", 42, 0.8, CFrame.new(0, 0.15, -178), C(92, 200, 255), nil, deco())
 	for k = 0, 8 do
 		ball(m, "Foam", 4 + k % 3, CFrame.new(k * 2.9 - 11.6, 0.6, -196 + k % 2 * 2), C(255, 255, 255))
+	end
+end
+-- before somebody is moved far away: get off the bench first
+function World.StandUp(character)
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	local seat = humanoid and humanoid.SeatPart
+	if seat then
+		local weld = seat:FindFirstChild("SeatWeld")
+		if weld then
+			weld:Destroy()
+		end
+		humanoid.Sit = false
 	end
 end
 function World.BuildHub(): Model
@@ -708,7 +722,7 @@ function World.BuildHub(): Model
 				words.Size = UDim2.fromScale(1, line[3])
 				words.Text = line[1]
 				words.TextScaled = true
-				words.FontFace = Font.fromEnum(Enum.Font.FredokaOne)
+				words.FontFace = Fonts.Big
 				words.TextColor3 = C(255, 255, 255)
 				local outline = Instance.new("UIStroke")
 				outline.Thickness = 4
@@ -756,7 +770,7 @@ function World.BuildHub(): Model
 				label.Size = UDim2.fromScale(w, h)
 				label.BackgroundTransparency = 1
 				label.TextScaled = true
-				label.FontFace = Font.fromEnum(Enum.Font.FredokaOne)
+				label.FontFace = Fonts.Big
 				label.TextColor3 = color
 				label.TextXAlignment = if left == nil then Enum.TextXAlignment.Center elseif left then Enum.TextXAlignment.Left else Enum.TextXAlignment.Right
 				label.Parent = parent
@@ -853,6 +867,166 @@ function World.BuildHub(): Model
 		top:SetAttribute("Bounce", true)
 		for k = 0, 5 do
 			disc(bouncers, "Dot", 1.5, 0.2, at(v[1], 2.72, v[2], k * 60) * CFrame.new(0, 0, 4), C(255, 255, 255), nil, deco())
+		end
+	end
+	-- just for fun, behind the farms and around the village
+	do
+		local fun = model(hub, "Fun")
+		local white, black = C(255, 255, 255), C(40, 36, 60)
+		local function seat(parent, size, cf, color)
+			local s = Instance.new("Seat")
+			s.Name, s.Size, s.CFrame, s.Color, s.Anchored = "Seat", size, cf, color, true
+			s.TopSurface = Enum.SurfaceType.Smooth
+			s.Parent = parent
+		end
+		local function sign(cf, text, color)
+			part(fun, "SignPost", Vector3.new(0.6, 4, 0.6), cf * CFrame.new(0, 2, 0), DARKWOOD)
+			board(part(fun, "Sign", Vector3.new(6, 2.4, 0.5), cf * CFrame.new(0, 4.6, 0), WOOD), "Title", text, color, 2.6, 13, 2.2)
+		end
+		do -- football: push the ball into a goal (Bootstrap puts it back into the middle)
+			local cf = at(World.BallAt.X, 0, World.BallAt.Z)
+			local f = model(fun, "Football")
+			part(f, "Field", Vector3.new(62, 0.2, 36), cf * CFrame.new(0, 0.1, 0), C(70, 180, 66))
+			for i = -2, 2, 2 do
+				part(f, "Stripe", Vector3.new(12.4, 0.22, 36), cf * CFrame.new(i * 12.4, 0.11, 0), C(88, 202, 78), nil, deco())
+			end
+			for _, v in { { 0, 17.7, 62, 0.5 }, { 0, -17.7, 62, 0.5 }, { 30.7, 0, 0.5, 36 }, { -30.7, 0, 0.5, 36 }, { 0, 0, 0.5, 36 } } do
+				part(f, "Line", Vector3.new(v[3], 0.24, v[4]), cf * CFrame.new(v[1], 0.14, v[2]), white, nil, deco())
+			end
+			for _, way in { -1, 1 } do
+				local g = cf * CFrame.new(way * 30, 0, 0)
+				local color = if way < 0 then C(255, 84, 100) else C(64, 150, 255)
+				for _, z in { -5.5, 5.5 } do
+					disc(f, "GoalPost", 0.8, 7, g * CFrame.new(0, 3.5, z), color)
+				end
+				part(f, "GoalTop", Vector3.new(0.8, 0.8, 11.8), g * CFrame.new(0, 7, 0), color)
+				part(f, "Net", Vector3.new(0.3, 7, 11), g * CFrame.new(way * 3.4, 3.5, 0), white, nil, { Transparency = 0.6 })
+			end
+			local foot = part(f, "FunBall", Vector3.new(3.6, 3.6, 3.6), CFrame.new(World.BallAt), white, nil, { Shape = Enum.PartType.Ball, Anchored = false, CustomPhysicalProperties = PhysicalProperties.new(0.15, 0.4, 0.75) })
+			for _, v in { Vector3.new(0, 1, 0), Vector3.new(0, -1, 0), Vector3.new(1, 0.3, 0), Vector3.new(-1, -0.3, 0), Vector3.new(0, 0.3, 1), Vector3.new(0, -0.3, -1) } do
+				local spot = part(f, "BallSpot", Vector3.new(1.3, 1.3, 1.3), CFrame.new(World.BallAt + v.Unit * 1.24), black, nil, deco({ Shape = Enum.PartType.Ball, Anchored = false, Massless = true }))
+				local weld = Instance.new("Weld")
+				weld.Part0, weld.Part1 = foot, spot
+				weld.C0 = CFrame.new(v.Unit * 1.24)
+				weld.Parent = spot
+			end
+			sign(cf * CFrame.new(0, 0, -21), "FOOTBALL! Push the ball", C(255, 236, 90))
+		end
+		do -- pond with a giant rubber duck; small ducks swim around it
+			local cf = at(150, 0, 160)
+			disc(fun, "PondEdge", 44, 0.5, cf * CFrame.new(0, 0.1, 0), C(244, 216, 150))
+			disc(fun, "Pond", 39, 0.5, cf * CFrame.new(0, 0.2, 0), C(72, 186, 255), nil)
+			disc(fun, "PondLight", 28, 0.5, cf * CFrame.new(0, 0.24, 0), C(112, 210, 255), nil, deco())
+			local function duck(parent, d, s, color)
+				ball(parent, "Duck", 5 * s, d * CFrame.new(0, 2 * s, 0), color)
+				ball(parent, "Duck", 3.6 * s, d * CFrame.new(0, 2.5 * s, 2 * s), color)
+				ball(parent, "Duck", 3.7 * s, d * CFrame.new(0, 5.2 * s, -1.2 * s), color)
+				part(parent, "Beak", Vector3.new(1.9, 0.6, 1.4) * s, d * CFrame.new(0, 4.9 * s, -3.4 * s), C(255, 140, 40), nil, deco())
+				for _, x in { -1, 1 } do
+					ball(parent, "Eye", 0.7 * s, d * CFrame.new(x * 0.9 * s, 5.8 * s, -2.7 * s), black)
+					ball(parent, "Wing", 2.6 * s, d * CFrame.new(x * 2 * s, 2.3 * s, 0.6 * s), color:Lerp(C(255, 170, 40), 0.3))
+				end
+			end
+			duck(fun, cf * CFrame.Angles(0, math.rad(30), 0), 2, C(255, 218, 60))
+			local swim = model(fun, "Ducks")
+			swim:SetAttribute("Spin", true)
+			for i = 0, 4 do
+				duck(swim, cf * CFrame.Angles(0, i / 5 * math.pi * 2, 0) * CFrame.new(15.5, 0.7, 0), 0.5, ({ white, C(255, 226, 90), C(255, 150, 190), C(130, 220, 120), C(150, 190, 255) })[i + 1])
+			end
+		end
+		do -- camp fire with logs to sit on, a tent, and marshmallows
+			local cf = at(0, 0, 166)
+			disc(fun, "Sand", 30, 0.3, cf * CFrame.new(0, 0.12, 0), C(244, 216, 150))
+			for i = 0, 9 do
+				ball(fun, "Stone", 1.6, cf * CFrame.Angles(0, i * math.pi / 5, 0) * CFrame.new(3, 0.5, 0), STONE)
+			end
+			for i = 0, 3 do
+				part(fun, "Log", Vector3.new(0.8, 4, 0.8), cf * CFrame.Angles(0, i * math.pi / 2, 0) * CFrame.new(0.8, 1.6, 0) * CFrame.Angles(0, 0, 0.5), DARKWOOD, nil, deco())
+			end
+			local flame = part(fun, "Flame", Vector3.new(1.4, 2.2, 1.4), cf * CFrame.new(0, 1.8, 0) * CFrame.Angles(0, 0.8, 0), C(255, 150, 40), M.Neon, deco())
+			local fire = Instance.new("Fire")
+			fire.Size, fire.Heat = 7, 9
+			fire.Parent = flame
+			light(flame, C(255, 160, 70), 30, 1.6)
+			for i = 0, 3 do
+				local l = cf * CFrame.Angles(0, (i + 0.5) * math.pi / 2, 0) * CFrame.new(0, 0, 9)
+				part(fun, "LogSeat", Vector3.new(8, 1.6, 1.6), l * CFrame.new(0, 0.9, 0), WOOD)
+				for _, x in { -2, 2 } do
+					seat(fun, Vector3.new(2.4, 0.3, 1.7), l * CFrame.new(x, 1.8, 0), C(255, 120, 130))
+					disc(fun, "Stick", 0.16, 4, l * CFrame.new(x + 1.2, 2.6, -1.6) * CFrame.Angles(-1, 0, 0), WOOD, nil, deco())
+					ball(fun, "Marshmallow", 0.7, l * CFrame.new(x + 1.2, 3.7, -3.3), C(255, 240, 244))
+				end
+			end
+			local tent = cf * CFrame.new(-22, 0, 4) * CFrame.Angles(0, 0.9, 0)
+			for _, x in { -1, 1 } do
+				part(fun, "Tent", Vector3.new(0.5, 11, 12), tent * CFrame.new(x * 2.9, 4.2, 0) * CFrame.Angles(0, 0, x * 0.6), if x < 0 then C(255, 120, 70) else C(255, 150, 90))
+			end
+			part(fun, "TentFloor", Vector3.new(11, 0.3, 12), tent * CFrame.new(0, 0.2, 0), C(110, 90, 200))
+		end
+		for i, v in { { -60, 72, 168, 8 }, { 84, 88, 150, 9 }, { -150, 80, -130, 10 }, { 140, 96, -150, 9 } } do -- hot-air balloons
+			local m = model(fun, "Balloon")
+			m:SetAttribute("Spin", true)
+			local cf, r = at(v[1], v[2], v[3]), v[4]
+			local a, b = ({ C(255, 84, 100), C(64, 160, 255), C(255, 170, 50), C(176, 96, 255) })[i], C(255, 244, 224)
+			for k = 0, 8 do
+				local y = (k - 4) / 4.6
+				disc(m, "Cloth", 2 * r * math.sqrt(1 - y * y), r * 0.44, cf * CFrame.new(0, y * r * 1.05, 0), if k % 2 == 0 then a else b, nil, deco())
+			end
+			disc(m, "Cloth", r * 0.7, r * 0.3, cf * CFrame.new(0, -r * 1.06, 0), a, nil, deco())
+			part(m, "Basket", Vector3.new(4, 3, 4), cf * CFrame.new(0, -r - 6, 0), WOOD, nil, deco())
+			for _, x in { -1.7, 1.7 } do
+				for _, z in { -1.7, 1.7 } do
+					part(m, "Rope", Vector3.new(0.2, 4.6, 0.2), cf * CFrame.new(x, -r - 2.6, z), DARKWOOD, nil, deco())
+				end
+			end
+		end
+		do -- a banana monument. Nobody knows why.
+			local cf = at(-64, 0, 158)
+			disc(fun, "BananaBase", 8, 1.6, cf * CFrame.new(0, 0.8, 0), LIGHTSTONE)
+			for k = 0, 10 do
+				local a = (k - 5) * 0.2
+				part(fun, "Banana", Vector3.new(2.6, 1.8, 2.6) * (1 - math.abs(k - 5) * 0.085), cf * CFrame.new(4 - math.cos(a) * 6, 8 + math.sin(a) * 6, 0) * CFrame.Angles(0, 0, a), if k == 0 or k == 10 then C(110, 74, 40) else C(255, 220, 50), nil, { CanCollide = false })
+			end
+			for _, z in { -0.5, 0.5 } do
+				ball(fun, "BananaEye", 0.7, cf * CFrame.new(-3.3, 9.3, z), black)
+			end
+			board(part(fun, "BananaPlate", Vector3.new(4, 1, 0.3), cf * CFrame.new(0, 1, -4), GOLD), "Title", "The Banana", C(255, 226, 74), 13.5, 12, 2.2)
+		end
+		do -- ice cream cart
+			local cf = at(62, 0, 156, 20)
+			part(fun, "Cart", Vector3.new(8, 4, 4.4), cf * CFrame.new(0, 3.4, 0), C(255, 170, 206))
+			part(fun, "CartStripe", Vector3.new(8.2, 0.9, 4.6), cf * CFrame.new(0, 3.2, 0), white, nil, deco())
+			for _, x in { -2.6, 2.6 } do
+				disc(fun, "Wheel", 2.8, 0.6, cf * CFrame.new(x, 1.4, -2.4) * CFrame.Angles(math.pi / 2, 0, 0), black, nil, deco())
+				disc(fun, "WheelHub", 1.2, 0.7, cf * CFrame.new(x, 1.4, -2.45) * CFrame.Angles(math.pi / 2, 0, 0), GOLD, nil, deco())
+			end
+			disc(fun, "Pole", 0.4, 7, cf * CFrame.new(0, 8, 0), white)
+			cone(fun, cf * CFrame.new(0, 11, 0), 11, 3, C(92, 200, 255))
+			for i, color in { C(255, 130, 170), C(150, 230, 170), C(140, 90, 60) } do
+				local ice = cf * CFrame.new(-4 + i * 2, 5.4, -0.9)
+				disc(fun, "Cone", 0.9, 1.4, ice * CFrame.new(0, 0.7, 0), C(230, 170, 90), nil, deco())
+				ball(fun, "Scoop", 1.7, ice * CFrame.new(0, 2, 0), color)
+				ball(fun, "Cherry", 0.5, ice * CFrame.new(0, 3, 0), C(230, 40, 60))
+			end
+			for i = 0, 1 do -- picnic blankets next to it
+				local p = cf * CFrame.new(14, 0, i * 12 - 6)
+				for x = 0, 3 do
+					for z = 0, 3 do
+						part(fun, "Blanket", Vector3.new(2, 0.12, 2), p * CFrame.new(x * 2 - 3, 0.1, z * 2 - 3), if (x + z) % 2 == 0 then C(255, 90, 100) else white, nil, deco())
+					end
+				end
+				ball(fun, "Melon", 2.2, p * CFrame.new(-1, 1, 1), if i == 0 then C(70, 180, 80) else C(255, 150, 50))
+				seat(fun, Vector3.new(2.2, 0.3, 2.2), p * CFrame.new(1.6, 0.3, -1.6), C(120, 150, 255))
+			end
+		end
+		for i, v in { { -104, 84 }, { 104, -104 }, { -14, -140 }, { 196, 60 }, { -196, -30 } } do -- garden gnomes hide in five places
+			local cf = at(v[1], 0, v[2], i * 70)
+			local color = ({ C(255, 84, 100), C(64, 160, 255), C(255, 170, 50), C(176, 96, 255), C(70, 200, 100) })[i]
+			disc(fun, "Gnome", 1.8, 1.8, cf * CFrame.new(0, 0.9, 0), color:Lerp(black, 0.3), nil, deco())
+			ball(fun, "GnomeHead", 1.7, cf * CFrame.new(0, 2.2, 0), C(255, 214, 176))
+			ball(fun, "GnomeBeard", 1.3, cf * CFrame.new(0, 1.7, -0.5), white)
+			ball(fun, "GnomeNose", 0.5, cf * CFrame.new(0, 2.2, -0.9), C(255, 150, 130))
+			cone(fun, cf * CFrame.new(0, 2.7, 0), 2, 2.6, color)
 		end
 	end
 	for _, name in { "Portals", "Shops", "Bouncers" } do -- the client waits until all of it has arrived

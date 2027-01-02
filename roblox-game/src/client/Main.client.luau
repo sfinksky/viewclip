@@ -158,7 +158,7 @@ local waveSub = Ui.Text({ Parent = waveBox, Position = O(8, 34), Size = O(324, 2
 
 local quest = Ui.Frame({ Parent = root, Visible = false, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 88), Size = O(300, 128), BackgroundColor3 = C(255, 240, 130) }, { Ui.Corner(14), Ui.Stroke(), Ui.Shine(0.9) })
 local questTitle = Ui.Text({ Parent = quest, Position = O(12, 6), Size = O(276, 30), TextSize = 21, TextColor3 = Ui.Ink, TextXAlignment = Enum.TextXAlignment.Left })
-local questHint = Ui.Text({ Parent = quest, Position = O(12, 38), Size = O(276, 54), TextSize = 17, Font = Enum.Font.GothamMedium, TextColor3 = Ui.Ink, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top })
+local questHint = Ui.Text({ Parent = quest, Position = O(12, 38), Size = O(276, 54), TextSize = 17, FontFace = Ui.Body, TextColor3 = Ui.Ink, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top })
 Ui.Button({ Parent = quest, Position = O(202, 94), Size = O(88, 26), Text = "Skip", TextSize = 14, BackgroundColor3 = Ui.Grey }, function()
 	Ui.Confirm("Skip the tutorial? You can still do everything on your own.", "Skip", function()
 		request("SkipTutorial")
@@ -487,7 +487,7 @@ local function showResult(result)
 		found = `SECRET GEM: {Gems.ById[result.Secret].Name}!\n{found}`
 	end
 	local box = Ui.Frame({ Parent = frame, Position = O(20, 152), Size = UDim2.new(1, -40, 0, 124), BackgroundColor3 = Ui.Paper, ZIndex = 41 }, { Ui.Corner(10) })
-	Ui.Text({ Parent = box, Position = O(10, 6), Size = UDim2.new(1, -20, 1, -12), Text = found, TextSize = 16, TextColor3 = Ui.Ink, ZIndex = 42 })
+	Ui.Text({ Parent = box, Position = O(10, 6), Size = UDim2.new(1, -20, 1, -12), Text = found, TextSize = 16, FontFace = Ui.Body, TextColor3 = Ui.Ink, ZIndex = 42 })
 	local again = Ui.Button({ Parent = frame, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 20, 1, -16), Size = O(212, 54), Text = "Play again", TextSize = 21, BackgroundColor3 = Ui.Blue, ZIndex = 41 }, function()
 		frame:Destroy()
 		resultFrame = nil

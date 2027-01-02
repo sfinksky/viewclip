@@ -9,6 +9,7 @@ local Ui = require(script.Parent:WaitForChild("Ui"))
 local Icon = require(script.Parent:WaitForChild("Icon"))
 local Scene = require(script.Parent:WaitForChild("Scene"))
 local Show = require(script.Parent:WaitForChild("Show"))
+local Anime = require(script.Parent:WaitForChild("Anime"))
 
 local Juice = {}
 local C, O = Color3.fromRGB, UDim2.fromOffset
@@ -118,12 +119,17 @@ function Juice.Combo()
 		return
 	end
 	if not sign then
-		sign = Ui.Text({ Name = "Combo", Parent = root, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.78, 0.5), Size = O(260, 60), TextSize = 40, Rotation = -8, Outline = true, ZIndex = 4 })
+		sign = Ui.Text({ Name = "Combo", Parent = root, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.78, 0.5), Size = O(330, 80), TextSize = 52, FontFace = Ui.Wild, Rotation = -8, Outline = true, ZIndex = 4 })
 	end
 	sign.Text = if combo >= 30 then `{combo}x SUPER!!!` elseif combo >= 15 then `{combo}x WOW!!` else `{combo}x COMBO!`
 	sign.TextColor3 = if combo >= 30 then C(255, 90, 200) elseif combo >= 15 then C(255, 150, 40) else C(255, 226, 74)
 	if not calm() then
-		Juice.Bump(sign, 1.35)
+		Juice.Bump(sign, if combo % 5 == 0 then 2 else 1.45)
+		sign.Rotation = -8 + math.random(-5, 5)
+		if combo == 15 or combo == 30 or combo == 50 then
+			Anime.Lines(0.8, sign.TextColor3, 0.4)
+			Anime.Punch(8)
+		end
 	end
 	task.delay(4.1, function()
 		if os.clock() - lastHit >= 4 and sign.Parent then
@@ -137,66 +143,113 @@ function Juice.Banner(text, sub, color)
 		old:Destroy()
 	end
 	local banner = Ui.New("Frame", { Name = "Banner", Parent = root, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.27), Size = O(600, 120), BackgroundTransparency = 1, ZIndex = 56 })
-	Ui.Text({ Parent = banner, Size = UDim2.new(1, 0, 0, 74), Text = text, TextSize = 62, TextColor3 = color, Outline = true, ZIndex = 57 })
+	Ui.Text({ Parent = banner, Size = UDim2.new(1, 0, 0, 74), Text = text, TextSize = 72, FontFace = Ui.Wild, TextColor3 = color, Outline = true, ZIndex = 57 })
 	Ui.Text({ Parent = banner, Position = O(0, 72), Size = UDim2.new(1, 0, 0, 34), Text = sub, TextSize = 26, Outline = true, ZIndex = 57 })
-	Juice.Bump(banner, if calm() then 1 else 0.2)
+	Juice.Bump(banner, if calm() then 1 else 2)
 	Juice.Confetti(0.5, 0.27, 30)
 	task.delay(2.3, banner.Destroy, banner)
 end
 
 -------------------------------------------------------------- something new: hatched pet or crafted gear. A tap skips it.
-function Juice.Reveal(words, name, rarity, id, slot)
+local WIDTH = { I = 0.36, [" "] = 0.4, M = 0.86, W = 0.9 } -- of a letter, compared to its height
+-- the letters of a word jump in one after the other
+local function letters(parent, text, y, size, color, rainbow, wait)
+	local all = 0
+	for i = 1, #text do
+		all += (WIDTH[string.sub(text, i, i)] or 0.64) * size
+	end
+	local x = -all / 2
+	for i = 1, #text do
+		local w = (WIDTH[string.sub(text, i, i)] or 0.64) * size
+		local letter = Ui.Text({ Name = "Letter", Parent = parent, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, x + w / 2, 1, y), Size = O(size * 1.4, size * 1.3), Text = string.sub(text, i, i), TextWrapped = false, TextSize = size, TextColor3 = if rainbow then Color3.fromHSV((i - 1) / #text, 0.55, 1) else color, ZIndex = 57 })
+		Ui.Stroke(Ui.Line, 4, true).Parent = letter
+		x += w
+		if not calm() then
+			local zoom = Ui.New("UIScale", { Parent = letter, Scale = 0.01 })
+			task.delay(wait + i * 0.045, function()
+				zoom.Scale = 2.4
+				tween(zoom, 0.16, { Scale = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+			end)
+		end
+	end
+end
+-- chance: how likely this pet was inside its egg (0 to 1)
+function Juice.Reveal(words, name, rarity, id, slot, chance)
 	local old = root:FindFirstChild("Reveal")
 	if old then
 		old:Destroy()
 	end
-	local color = if rarity == "Secret" then C(255, 255, 255) else Balance.RarityColor[rarity] or C(255, 255, 255)
-	local cover = Ui.New("TextButton", { Name = "Reveal", Parent = root, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C(20, 14, 46), BackgroundTransparency = 0.45, Text = "", AutoButtonColor = false, ZIndex = 52 })
-	local middle = Ui.New("Frame", { Parent = cover, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.46), Size = O(300, 300), BackgroundTransparency = 1, ZIndex = 53 })
+	local color = if rarity == "Secret" then C(190, 120, 255) else Balance.RarityColor[rarity] or C(255, 255, 255)
+	local level = table.find(Balance.RarityOrder, rarity) or 1
+	local WHITE, seconds = C(255, 255, 255), 2.2 + level * 0.12
+	local cover = Ui.New("TextButton", { Name = "Reveal", Parent = root, Position = O(-40, -120), Size = UDim2.new(1, 80, 1, 160), BackgroundColor3 = color:Lerp(C(16, 10, 40), 0.86), BackgroundTransparency = 0.3, Text = "", AutoButtonColor = false, ZIndex = 52 })
+	local middle = Ui.New("Frame", { Parent = cover, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.46, 56), Size = O(300, 300), BackgroundTransparency = 1, ZIndex = 53 })
 	cover.Activated:Connect(function()
 		cover:Destroy()
 	end)
-	local rays = Ui.New("Frame", { Parent = middle, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = O(300, 300), BackgroundTransparency = 1, Visible = false, ZIndex = 53 })
-	for i = 0, 7 do -- turning sun rays
-		Ui.Frame({ Parent = rays, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = O(30, 560), Rotation = i * 22.5, BackgroundColor3 = color, BackgroundTransparency = 0.62, ZIndex = 53 })
+	-- two layers of sun rays that turn against each other
+	local layers = {}
+	for layer = 1, if level >= 4 then 2 else 1 do
+		local rays = Ui.New("Frame", { Name = "Rays", Parent = middle, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = O(300, 300), BackgroundTransparency = 1, ZIndex = 53 })
+		for i = 0, 7 do
+			Ui.Frame({ Parent = rays, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = O(if layer == 1 then 46 else 20, 1700), Rotation = i * 22.5, BackgroundColor3 = if rarity == "Eternal" then Color3.fromHSV(i / 8, 0.55, 1) elseif layer == 1 then color else color:Lerp(WHITE, 0.5), ZIndex = 53 }, {
+				Ui.New("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.35), NumberSequenceKeypoint.new(1, 1) }) }),
+			})
+		end
+		layers[layer] = rays
 	end
-	local function show()
-		if cover.Parent == nil then
-			return
+	if not calm() then
+		-- white flash, then rings of light; the rarer, the more
+		local flash = Ui.Frame({ Parent = cover, Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, ZIndex = 59 })
+		tween(flash, 0.5, { BackgroundTransparency = 1 })
+		task.delay(0.55, flash.Destroy, flash)
+		for i = 1, math.clamp(level, 2, 6) do
+			local line = Ui.Stroke(color:Lerp(WHITE, i % 2 * 0.5), 22)
+			local ring = Ui.New("Frame", { Parent = middle, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = O(60, 60), BackgroundTransparency = 1, ZIndex = 54 }, { Ui.New("UICorner", { CornerRadius = UDim.new(1, 0) }), line })
+			tween(ring, 0.7, { Size = O(1100, 1100) }, nil, nil, (i - 1) * 0.12)
+			tween(line, 0.7, { Transparency = 1, Thickness = 2 }, nil, nil, (i - 1) * 0.12)
 		end
-		if not calm() then
-			-- white flash, then rings of light; the rarer, the more
-			local flash = Ui.Frame({ Parent = cover, Size = UDim2.fromScale(1, 1), BackgroundColor3 = C(255, 255, 255), ZIndex = 59 })
-			tween(flash, 0.5, { BackgroundTransparency = 1 })
-			task.delay(0.55, flash.Destroy, flash)
-			for i = 1, math.clamp((table.find(Balance.RarityOrder, rarity) or 1), 2, 6) do
-				local line = Ui.Stroke(color:Lerp(C(255, 255, 255), 0.3), 14)
-				local ring = Ui.New("Frame", { Parent = middle, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = O(60, 60), BackgroundTransparency = 1, ZIndex = 54 }, { Ui.New("UICorner", { CornerRadius = UDim.new(1, 0) }), line })
-				tween(ring, 0.8, { Size = O(900, 900) }, nil, nil, (i - 1) * 0.16)
-				tween(line, 0.8, { Transparency = 1, Thickness = 2 }, nil, nil, (i - 1) * 0.16)
-			end
+		for i = 1, 10 + level * 2 do -- long sparks shoot out of the middle
+			local angle = i / (10 + level * 2) * math.pi * 2 + math.random() * 0.2
+			local far = 280 + math.random() * 260
+			local spark = Ui.Frame({ Name = "Spark", Parent = middle, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, math.cos(angle) * 60, 0.5, math.sin(angle) * 60), Size = O(120, 9), Rotation = math.deg(angle), BackgroundColor3 = if i % 2 == 0 then WHITE else color, ZIndex = 54 }, { Ui.Corner(5) })
+			tween(spark, 0.5, { Position = UDim2.new(0.5, math.cos(angle) * far, 0.5, math.sin(angle) * far), Size = O(50, 1), BackgroundTransparency = 1 })
+			task.delay(0.55, spark.Destroy, spark)
 		end
-		rays.Visible = true
-		if not calm() then
-			tween(rays, 12, { Rotation = 360 }, Enum.EasingStyle.Linear)
+		for i, rays in layers do
+			tween(rays, 9 / i, { Rotation = if i == 1 then 360 else -360 }, Enum.EasingStyle.Linear)
 		end
-		local picture = Icon.Single(id, slot, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = O(230, 230), ZIndex = 55 })
-		if picture then
-			picture.Parent = middle
-			Juice.Bump(picture, 0.1)
-			if not calm() then -- turns in, then floats up and down
-				picture.Rotation = -30
-				tween(picture, 0.5, { Rotation = 0 }, Enum.EasingStyle.Back)
-				tween(picture, 0.7, { Position = UDim2.new(0.5, 0, 0.5, -12) }, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, 0.5, -1, true)
-			end
-		end
-		Ui.Text({ Parent = middle, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, -66), Size = O(560, 56), Text = words, TextSize = 46, TextColor3 = C(255, 226, 74), Outline = true, ZIndex = 56 })
-		Ui.Text({ Parent = middle, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 1, 2), Size = O(560, 40), Text = name, TextSize = 34, Outline = true, ZIndex = 56 })
-		Ui.Text({ Parent = middle, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 1, 42), Size = O(560, 30), Text = rarity, TextSize = 24, TextColor3 = color, Outline = true, ZIndex = 56 })
-		Juice.Confetti(0.5, 0.45, 34)
-		task.delay(2.2, cover.Destroy, cover)
+		Anime.Impact(color, 0.7)
 	end
-	show()
+	local picture = Icon.Single(id, slot, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = O(280, 280), ZIndex = 55 })
+	if picture then
+		picture.Parent = middle
+		if not calm() then -- falls towards you, lands, floats up and down
+			Juice.Bump(picture, 2.6)
+			picture.Rotation = -50
+			tween(picture, 0.35, { Rotation = 0 }, Enum.EasingStyle.Back)
+			tween(picture, 0.7, { Position = UDim2.new(0.5, 0, 0.5, -14) }, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, 0.5, -1, true)
+		end
+	end
+	local big = Ui.Text({ Parent = middle, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0, -42), Size = O(760, 70), Text = words, FontFace = Ui.Wild, TextSize = 60, Rotation = -3, TextColor3 = C(255, 226, 74), Outline = true, ZIndex = 56 })
+	if not calm() then
+		Juice.Bump(big, 1.8)
+	end
+	Ui.Text({ Parent = middle, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 1, -2), Size = O(620, 40), Text = name, TextSize = 36, Outline = true, ZIndex = 56 })
+	letters(middle, string.upper(rarity), 62, 40 + level * 2, color, rarity == "Eternal", 0.25)
+	if chance and chance > 0 and chance < 1 then
+		Ui.Text({ Name = "Chance", Parent = middle, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 1, 96), Size = O(560, 26), Text = `{string.format("%.3g", chance * 100)}% in the {rarity} Egg`, TextSize = 19, FontFace = Ui.Body, Outline = true, ZIndex = 56 })
+	end
+	Juice.Confetti(0.5, 0.45, 26 + level * 5)
+	if level >= 5 then
+		task.delay(0.6, function()
+			if cover.Parent then
+				Juice.Confetti(0.2, 0.35, 24)
+				Juice.Confetti(0.8, 0.35, 24)
+			end
+		end)
+	end
+	task.delay(seconds, cover.Destroy, cover)
 end
 
 -------------------------------------------------------------- opening an egg: a portal pulls it in, then a long row of pets runs by and stops at yours
@@ -211,17 +264,19 @@ end
 -- egg: from Config.Eggs, petId: what the server has already decided
 -- spot: where the nest is
 function Juice.Reel(egg, petId, spot)
-	local pool, won = {}, nil
+	local pool, won, chance = {}, nil, 0
 	for _, entry in egg.Pool do
 		table.insert(pool, math.random(1, #pool + 1), entry.Pet)
-		won = if entry.Pet.Id == petId then entry.Pet else won
+		if entry.Pet.Id == petId then
+			won, chance = entry.Pet, entry.Chance
+		end
 	end
 	if not won then
 		return
 	end
 	local function finish()
 		Scene.Sound("Hatch")
-		Juice.Reveal("IT HATCHED!", won.Name, won.Rarity, won.Id)
+		Juice.Reveal("IT HATCHED!", won.Name, won.Rarity, won.Id, nil, chance)
 	end
 	if calm() then
 		finish()
@@ -231,13 +286,14 @@ function Juice.Reel(egg, petId, spot)
 	local back = cover("Reel")
 	back.BackgroundTransparency = 1
 	local stage = if spot then Show.Hatch(egg, spot) else nil
-	local OPEN, POP, ROW = if stage then Show.HatchSeconds else 0, if stage then Show.PopSeconds else 0, 4.2
+	local OPEN, POP, ROW = if stage then Show.HatchSeconds else 0, if stage then Show.PopSeconds(egg.Id) else 0, 3.4
 	local name = Ui.Text({ Parent = back, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, -136), Size = O(600, 60), Text = egg.Name, TextSize = 46, TextColor3 = color, Visible = false, Outline = true, ZIndex = 54 })
 	Ui.Text({ Parent = back, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -18), Size = O(600, 30), Text = "Tap to skip", TextSize = 20, Outline = true, ZIndex = 54 })
 	local case = Ui.Frame({ Name = "Case", Parent = back, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = O(700, 172), BackgroundColor3 = C(74, 56, 150), BackgroundTransparency = 0.25, Visible = false, ClipsDescendants = true, ZIndex = 53 }, { Ui.Corner(20), Ui.Stroke(color, 4) })
+	local caseZoom = Ui.New("UIScale", { Name = "Near", Parent = case })
 	local pointer, pointers = nil, {} -- a red mark above and below the winner
 	for _, side in { -1, 1 } do
-		pointer = Ui.Frame({ Name = "Pointer", Parent = back, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, side * 88), Size = O(30, 30), Rotation = 45, BackgroundColor3 = C(255, 62, 74), Visible = false, ZIndex = 57 }, { Ui.Corner(5), Ui.Stroke(Ui.Line, 3) })
+		pointer = Ui.Frame({ Name = "Pointer", Parent = back, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, side * 96), Size = O(34, 34), Rotation = 45, BackgroundColor3 = C(255, 62, 74), Visible = false, ZIndex = 57 }, { Ui.Corner(5), Ui.Stroke(Ui.Line, 3) })
 		table.insert(pointers, pointer)
 	end
 	-- only a few tiles exist; they come back on the right side when they leave on the left
@@ -254,6 +310,7 @@ function Juice.Reel(egg, petId, spot)
 			picture.Parent = tile
 		end
 		Ui.Text({ Parent = tile, Position = UDim2.new(0, 2, 1, -36), Size = UDim2.new(1, -4, 0, 32), Text = pet.Name, TextSize = 16, Outline = true, ZIndex = 56 })
+		Ui.New("UIScale", { Name = "Zoom", Parent = tile })
 		tiles[i] = tile
 		target = if pet == won then i else target
 	end
@@ -290,6 +347,9 @@ function Juice.Reel(egg, petId, spot)
 				return
 			end
 		end
+		if popping and case.Visible then
+			Anime.Punch(-10)
+		end
 		if popping then -- the row is gone, the pet jumps out of the portal
 			case.Visible, name.Visible, pointers[1].Visible, pointers[2].Visible = false, false, false, false
 			back.BackgroundTransparency = 1
@@ -302,7 +362,7 @@ function Juice.Reel(egg, petId, spot)
 		elseif not case.Visible then
 			case.Visible, name.Visible, pointers[1].Visible, pointers[2].Visible = true, true, true, true
 			back.BackgroundTransparency = 0.55
-			Juice.Bump(case, 0.2)
+			Anime.Impact(color, 0.6)
 			Scene.Sound("Hatch")
 		end
 		local t = (age - OPEN) / ROW -- it ends at 1.12: a short moment to look at the winner
@@ -311,6 +371,16 @@ function Juice.Reel(egg, petId, spot)
 			local x = ((i - 1) * step - at + all / 2) % all - all / 2
 			tile.Position = UDim2.new(0.5, x, 0.5, 0)
 		end
+		local calmDown = math.min(1, t)
+		if calmDown < 1 then -- the faster, the more wind; at the end the picture moves closer
+			Anime.Lines(0.75 * (1 - calmDown) + (if calmDown > 0.75 then (calmDown - 0.75) * 1.4 else 0), color, 0.5)
+			Anime.Focus()
+		end
+		local closer = if calmDown > 0.55 then 1 + 0.16 * Anime.Soft((calmDown - 0.55) / 0.45) else 1
+		for i, tile in tiles do -- the one in the middle is bigger
+			tile.Zoom.Scale = 1 + 0.16 * math.max(0, 1 - math.abs(tile.Position.X.Offset) / step)
+		end
+		caseZoom.Scale = closer
 		local now = math.floor(at / step + 0.5)
 		if now ~= last then
 			last = now
