@@ -136,6 +136,7 @@ local function request(action, ...)
 	end
 end
 Scene.OnBoss = Show.Boss
+Scene.OnFinale = Show.Finale
 
 -------------------------------------------------------------- HUD
 local root = Ui.Root
@@ -861,11 +862,18 @@ local function draw()
 	local capped = p.Level >= Balance.LevelCap
 	xpFill.Size = UDim2.fromScale(if capped then 1 else math.clamp(p.Xp / need, 0, 1), 1)
 	xpLabel.Text = if capped then "MAX LEVEL" else `{comma(p.Xp)} / {comma(need)} XP`
-	Juice.Gold(p.Gold, lastGold ~= nil and p.Gold - lastGold <= d.Rate * 4 + 1)
+	if run and lastGold and p.Gold > lastGold then -- the coins of a finished dungeon fly after the last hit on the boss
+		Scene.After(Juice.Gold, p.Gold, false)
+	else
+		Juice.Gold(p.Gold, lastGold ~= nil and p.Gold - lastGold <= d.Rate * 4 + 1)
+	end
 	lastGold = p.Gold
 	if lastLevel and p.Level > lastLevel then
-		Juice.Banner("LEVEL UP!", `You are level {p.Level} now`, C(255, 226, 74))
-		Scene.LevelUp()
+		local level = p.Level
+		Scene.After(function()
+			Juice.Banner("LEVEL UP!", `You are level {level} now`, C(255, 226, 74))
+			Scene.LevelUp()
+		end)
 	end
 	lastLevel = p.Level
 	Ui.Calm = p.Settings.ReducedEffects == true
@@ -942,8 +950,8 @@ Remotes.Notification.OnClientEvent:Connect(function(message)
 	Ui.Toast(message)
 end)
 Remotes.CombatFeedback.OnClientEvent:Connect(function(kind, data)
-	if kind == "Result" then
-		showResult(data.Result)
+	if kind == "Result" then -- the window waits until the boss has been finished
+		Scene.After(showResult, data.Result)
 	elseif kind == "Farm" then -- gold from the pets, every three seconds
 		if state then
 			state.Profile.Gold = data.Gold

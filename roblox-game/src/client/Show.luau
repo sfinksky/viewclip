@@ -356,7 +356,11 @@ function Show.Enter(surface, pad, color, go)
 		if k > 0.3 and t >= (this.NextBolt or 0) then -- lightning holds on to the edge of the portal
 			this.NextBolt = t + 0.11
 			local a = t * 31
-			Anime.Bolt(middle + (side * math.cos(a) + V(0, math.sin(a), 0)) * 6.4 + out * 2, me.Position, color:Lerp(WHITE, 0.2), 0.4, 0.16)
+			local edge, goal2 = middle + (side * math.cos(a) + V(0, math.sin(a), 0)) * 9 + out * 9, middle
+			local bow = (side * -math.sin(a) + V(0, math.cos(a), 0)) * 5
+			Anime.Stream(function(s) -- light is pulled into the portal
+				return edge:Lerp(goal2, s) + bow * math.sin(s * math.pi)
+			end, 0.45, color:Lerp(WHITE, 0.15), 0.45, 0.6)
 			Anime.Ghost(player.Character, color, 0.25)
 		end
 	end, function()
@@ -423,12 +427,15 @@ function Show.Hatch(egg, spot)
 	end
 	-- One calm movement without cuts: the egg rises, shakes three times, silence, falls into the portal.
 	function stage.Step(t)
+		if once(stage.Seen, "Swirl", t, 0.5) then -- thin ribbons of light wind around the egg
+			Anime.Swirl(spot, 4, 7, if egg.Id == "Eternal" then { C(255, 150, 200), C(120, 255, 240), C(255, 226, 110) } else glow, 3, 1.5, 1.2)
+		end
 		beat("One", t, 0.6)
 		beat("Two", t, 1)
 		beat("Three", t, 1.4)
 		color = WHITE:Lerp(shine(t), soft((t - 0.5) / 1.1))
 		local charged = soft((t - 2.3) / 0.9) -- after the egg fell in
-		hole.Set(floor, (3.6 + charged * 0.9) * back(t / 0.5), color, t * (1 + charged * 0.5), if t > 0.4 then 1 else 0, 6)
+		hole.Set(floor, (3.6 + charged * 0.9) * back(t / 0.5), color, t * (1 + charged * 0.5), 0, 6)
 		if shell then
 			if t < 2.25 then
 				local up, down = soft(t / 0.55), math.clamp((t - 1.9) / 0.35, 0, 1) ^ 2
@@ -740,7 +747,7 @@ function Show.Boss(data)
 				Anime.Punch(-12)
 				Scene.Sound("Hurt", 0.5)
 				for i = 0, 2 do
-					Anime.Ring(data.Face * CFrame.new(0, high * 0.75, -data.Radius) * CFrame.Angles(math.pi / 2, 0, 0), 1, 9 + high * 0.6, if i == 1 then WHITE else color, 0.5, 0.9, i * 0.12)
+					Anime.Ring(data.Face * CFrame.new(0, high * 0.75, -data.Radius) * CFrame.Angles(math.pi / 2, 0, 0), 1, 9 + high * 0.6, if i == 1 then WHITE else color, 0.5, 0.35, i * 0.12)
 				end
 			end
 			this.Look(CFrame.lookAt(at + turn * (data.Radius + high * 0.72 - (t - 0.95) * 1.5) + V(0, high * 0.22, 0), at + V(0, high * 0.68, 0)) * CFrame.Angles(0, 0, 0.16), 0.2)
@@ -765,9 +772,8 @@ function Show.Boss(data)
 			Fx.Debris(at, C(190, 170, 160), 26, 26, 1)
 			Anime.Impact(color)
 			Anime.Punch(20)
-			Anime.Spikes(at, data.Radius + 4, 6, C(150, 120, 120), 18, 1.2, true, turn)
-			Anime.Needles(at, high * 1.6 + 6, C(255, 200, 120), 20, 0.4, true)
-			Anime.Smoke(at - turn * data.Radius, data.Radius + 4, C(214, 196, 186), 10, 0.6, 0.15)
+			Anime.Heavy(at, C(255, 120, 40), 1.2)
+			Anime.Swirl(at, data.Radius + 5, high * 1.2, { C(255, 120, 40), C(255, 70, 50) }, 3, 1.1, 1.1)
 			for i = 1, 4 do
 				local a = i * 1.57 + 0.4
 				local foot = at + V(math.cos(a), 0, math.sin(a)) * (data.Radius + 5)
@@ -776,6 +782,123 @@ function Show.Boss(data)
 			Show.Title(string.upper(data.Root:GetAttribute("DisplayName") or "BOSS"), "BOSS FIGHT!", color, 1.5)
 		end
 	end)
+end
+
+-------------------------------------------------------------- the last hit on a boss: it gets dark, a giant sword made of your gem falls from the sky
+local FALL = 1.12 -- when the sword hits the floor
+-- true = this film takes care of the model of the boss
+function Show.Finale(data, last)
+	local me = body()
+	local floor = V(data.Frame.Position.X, data.Floor, data.Frame.Position.Z)
+	if calm() or not me or (me.Position - floor).Magnitude > 170 then
+		return false
+	end
+	local high = data.Height or data.Radius * 2
+	local color = if last then last.Color else C(255, 214, 90)
+	local away = V(me.Position.X - floor.X, 0, me.Position.Z - floor.Z)
+	away = if away.Magnitude > 1 then away.Unit else V(0, 0, 1)
+	local side = V(away.Z, 0, -away.X)
+	local middle = floor + V(0, high * 0.5, 0)
+	local sword = Visuals.Create("sword_" .. (last and last.Gem or "common_jade"), group(), 1)
+	local low, top = math.huge, -math.huge
+	for _, entry in sword.Entries do
+		low, top = math.min(low, entry.Offset.Position.Y - entry.Part.Size.Y / 2), math.max(top, entry.Offset.Position.Y + entry.Part.Size.Y / 2)
+	end
+	local long = high * 0.9 + 8
+	local scale = long / math.max(1, top - low)
+	local sizes, starts = {}, {}
+	for i, entry in sword.Entries do
+		-- made of light: the whole sword shines in the colour of the gem
+		entry.Part.Material = Enum.Material.Neon
+		entry.Part.Color = entry.Part.Color:Lerp(color, 0.65):Lerp(WHITE, if i % 3 == 0 then 0.35 else 0.08)
+		local a = i * 2.4
+		sizes[i] = entry.Part.Size * scale
+		starts[i] = { V(math.cos(a), math.sin(i * 1.7) * 0.5, math.sin(a)) * (16 + i % 5 * 3), i % 6 * 0.045 }
+	end
+	local pieces = {}
+	for i, entry in data.Visual.Entries do
+		local part = entry.Part
+		local way = part.Position - middle
+		way = if way.Magnitude > 0.3 then way.Unit else V(math.cos(i), 0.5, math.sin(i))
+		pieces[i] = { part.CFrame, part.Size, V(way.X, math.abs(way.Y) + 0.5, way.Z) * (15 + i % 4 * 5), i % 5 - 2, i % 3 + 1 }
+	end
+	Scene.FinaleEnd = os.clock() + 2.25
+	Scene.Sound("Charge", 0.8)
+	local film = run(2.2, function(t, this)
+		-- darkness comes quickly and leaves slowly
+		Scene.Dark = if t < 1.3 then soft(t / 0.22) else 1 - soft((t - 1.3) / 0.8)
+		Scene.Sky()
+		local pull = if t < FALL then high * 0.25 * soft(t / FALL) else -high * 0.5 * Anime.Out((t - FALL) / 0.8)
+		local far = high * 1.1 + 13 - pull
+		local eye = floor + away * far + side * (far * 0.34 - t * 1.4) + V(0, 1.6 + high * 0.1, 0)
+		local goal = if t < FALL then floor + V(0, high * 0.62 + 6.5 * (1 - soft((t - 0.9) / 0.2)), 0) else floor + V(0, high * 0.62, 0)
+		this.Look(CFrame.lookAt(eye, goal) * CFrame.Angles(0, 0, 0.05), 0.16)
+
+		-- the sword: shards fly together, one moment of silence, then it falls
+		local up = high + 2.5 + 2 * soft((t - 0.8) / 0.25) -- it lifts a little before it falls
+		local drop = math.clamp((t - FALL + 0.1) / 0.1, 0, 1) ^ 2
+		local tip = floor + V(0, up * (1 - drop) - 1.5 * drop, 0)
+		local gone = soft((t - 1.8) / 0.35)
+		local base = CFrame.lookAt(tip, tip + away) * CFrame.Angles(0, (1 - soft(t / 0.95)) * 2.4, 0) * CFrame.new(0, top * scale, 0) * CFrame.Angles(math.pi, 0, 0)
+		for i, entry in sword.Entries do
+			local k = soft((t - 0.1 - starts[i][2]) / 0.5)
+			local there = base * CFrame.new(entry.Offset.Position * scale) * entry.Offset.Rotation
+			entry.Part.Size = sizes[i] * math.max(0.02, (0.25 + 0.75 * k) * (1 - gone))
+			entry.Part.Transparency = if t < 0.1 then 1 else 0
+			sword.Frames[i] = (there + starts[i][1] * (1 - k)) * CFrame.Angles((1 - k) * 5, (1 - k) * 3, 0)
+		end
+		Workspace:BulkMoveTo(sword.Parts, sword.Frames, Enum.BulkMoveMode.FireCFrameChanged)
+
+		-- the boss trembles, then it breaks into pieces
+		local after = t - FALL
+		for i, entry in data.Visual.Entries do
+			local p, part = pieces[i], entry.Part
+			if after < 0 then
+				part.CFrame = p[1] + V(math.random() - 0.5, 0, math.random() - 0.5) * 0.35 * t
+			else
+				local small = 1 - soft((after - 0.35) / 0.75)
+				local at = p[1].Position + p[3] * after + V(0, -24 * after * after, 0)
+				part.Size = p[2] * math.max(0.02, small)
+				part.CFrame = CFrame.new(at.X, math.max(floor.Y + 0.3, at.Y), at.Z) * CFrame.Angles(after * p[4] * 2, after * p[5] * 2, 0) * p[1].Rotation
+			end
+		end
+
+		if once(this, "Rise", t, 0.05) then
+			Anime.Smear(8)
+			Anime.Swirl(floor, data.Radius + 7, up + long * 0.7, { color, color:Lerp(WHITE, 0.4) }, 4, 0.95, 1.2)
+			Anime.Circle(function()
+				return CFrame.new(floor + V(0, 0.25, 0))
+			end, data.Radius + 6, color, 1.05)
+			Anime.Rocks(floor, data.Radius + 4, 14, C(120, 96, 90), 1.5)
+			Anime.Pillar(floor, 0.35, 90, color, 1.05)
+		end
+		if t > 0.3 and t < 0.85 then
+			Fx.Shake(0.25)
+		end
+		if once(this, "Hit", t, FALL) then
+			Scene.Sound("Slam", 0.8)
+			Scene.Sound("Slam", 1.3)
+			Fx.Shake(2.6)
+			Anime.Smear(20)
+			Anime.Impact(color)
+			Anime.Punch(22)
+			Anime.Heavy(floor, color, 2.3)
+			Anime.Pillar(floor, data.Radius * 0.9, 95, color, 0.9)
+			Anime.Swirl(floor, data.Radius + 9, 24, { color, WHITE }, 3, 1, 0.9)
+			Anime.Needles(floor + V(0, high * 0.4, 0), high + 12, color:Lerp(WHITE, 0.4), 22, 0.35, true)
+		end
+		if t < FALL then
+			Anime.Lines(0.25 + 0.4 * soft(t / FALL), color, 0.5)
+		elseif after > 0.1 and after < 0.5 then
+			Fx.Shake(0.9 * (1 - after * 2))
+		end
+	end, function()
+		Scene.Dark = 0
+		Scene.Sky()
+	end)
+	film.Keep(sword)
+	film.Keep(data.Visual)
+	return true
 end
 
 -------------------------------------------------------------- Server Luck: a huge clover turns, bursts, and it rains clovers

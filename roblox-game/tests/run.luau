@@ -1350,7 +1350,7 @@ section("client: every menu and effect", function()
 			local rail = farm:FindFirstChild("Rail")
 			check("fence is back " .. egg.Id, rail.Transparency == 0)
 		end
-		local most = 0
+		local most, mostLight = 0, 0
 		for i, gem in GemList do
 			for _, kind in { "Sword", "Staff" } do
 				for _ = 1, 3 do
@@ -1361,12 +1361,34 @@ section("client: every menu and effect", function()
 						H.now += 0.1
 						RENDER:Fire(0.05)
 						env.game:GetService("RunService").PreSimulation:Fire(0.05)
-						most = math.max(most, Anime.Busy())
+						local parts, lights = Anime.Busy()
+						most, mostLight = math.max(most, parts), math.max(mostLight, lights)
 					end
 				end
 			end
 		end
 		check("attacks are drawn, but not too many parts", most > 30 and most <= 420, most)
+		check("ribbons of light are drawn, but not too many", mostLight > 20 and mostLight <= 220, mostLight)
+		-- the last hit on a boss: dark, giant sword, everything is cleaned up and bright again
+		do
+			local Visuals = env.require(env.game:GetService("ReplicatedStorage").Shared.Visuals)
+			local Scene = env.require(env.game:GetService("StarterPlayer").StarterPlayerScripts.LevelUp.Scene)
+			local Show = env.require(env.game:GetService("StarterPlayer").StarterPlayerScripts.LevelUp.Show)
+			local me = player.Character.HumanoidRootPart.CFrame.Position
+			for _, gem in { GemList[1], GemList[#GemList] } do
+				local visual = Visuals.Create("boss_finale_test", env.game:GetService("Workspace"), 1)
+				local boss = { Frame = CFrame.new(me + Vector3.new(0, 0, 12)), Floor = me.Y - 3, Height = 9, Radius = 3.4, Visual = visual }
+				local darkest = 0
+				local takes = Show.Finale(boss, { Color = gem.Color, Gem = gem.Id })
+				for _ = 1, 50 do
+					H.now += 0.05
+					RENDER:Fire(0.05)
+					darkest = math.max(darkest, Scene.Dark)
+				end
+				check("finale plays " .. gem.Id, takes == true and darkest > 0.9, darkest)
+				check("finale ends bright and clean " .. gem.Id, Scene.Dark == 0 and visual.Model.Parent == nil and env.game:GetService("Workspace").CurrentCamera.CameraType.Name == "Custom")
+			end
+		end
 		H.now += 5
 		for _ = 1, 60 do
 			H.now += 0.05
@@ -1571,7 +1593,7 @@ section("client: every menu and effect", function()
 		end
 		local hand = nil -- the button on the left that the hand points to
 		for _, d in player.PlayerGui:GetDescendants() do
-			if d.Name == "PointFrame" and d.Parent.Parent == player.PlayerGui:FindFirstChild("Combo", true).Parent then
+			if d.Name == "PointFrame" and d.Parent.Parent == player.PlayerGui:FindFirstChild("LevelUpUI").Root then
 				hand = string.match(d.Parent.Text, "^%a+")
 			end
 		end

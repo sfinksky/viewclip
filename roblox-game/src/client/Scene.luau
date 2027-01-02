@@ -402,7 +402,7 @@ local function addEnemy(root)
 	fill.BorderSizePixel = 0
 	fill.Parent = back
 	gui.Parent = root
-	local data = { Root = root, Visual = visual, Frame = root.CFrame, Born = os.clock(), StateAt = os.clock(), State = "Spawn", Radius = radius, MaxHealth = root:GetAttribute("MaxHealth"), Defeated = false, Phase = math.random() * 6 }
+	local data = { Root = root, Visual = visual, Frame = root.CFrame, Born = os.clock(), StateAt = os.clock(), State = "Spawn", Radius = radius, Floor = root.Position.Y, Height = root:GetAttribute("Height"), MaxHealth = root:GetAttribute("MaxHealth"), Defeated = false, Phase = math.random() * 6 }
 	root:GetAttributeChangedSignal("Health"):Connect(function()
 		local health = root:GetAttribute("Health") or 0
 		fill.Size = UDim2.fromScale(math.clamp(health / data.MaxHealth, 0, 1), 1)
@@ -437,6 +437,7 @@ local function burst(position, color, amount)
 	end
 end
 Scene.Fx = { Folder = folder, Label = label, Debris = debris, Star = star, Wave = wave, Burst = burst, Shake = shakeBy, Jitter = jitter }
+local last = nil -- own last attack: { Kind, Step, Power, Color, Gem }
 local goalPart = nil -- where the yellow arrows point to
 local function removeEnemy(root)
 	local data = enemies[root]
@@ -445,8 +446,16 @@ local function removeEnemy(root)
 	end
 	if data then
 		enemies[root] = nil
+		if not data.Defeated then -- the last hit and the removal can arrive together
+			local ok, health = pcall(root.GetAttribute, root, "Health")
+			data.Defeated = ok and (health or 1) <= 0
+		end
 		local sample = data.Visual.Model:FindFirstChildWhichIsA("BasePart", true)
 		data.Visual.Color = if sample then sample.Color else C(190, 190, 210)
+		-- the end of a boss is a small film: it keeps the model and deletes it later
+		if data.Defeated and data.Radius > 2.5 and Scene.OnFinale and not Scene.Settings.ReducedEffects and Scene.OnFinale(data, last) then
+			return
+		end
 		data.Visual.Model:Destroy()
 		if data.Defeated then
 			local middle = data.Frame.Position + Vector3.new(0, data.Radius, 0)
@@ -491,8 +500,7 @@ local function strike(marker)
 	task.delay(0.36, flash.Destroy, flash)
 	local reach = math.min(size.Y, size.Z) * 0.35
 	if not Scene.Settings.ReducedEffects then
-		Anime.Spikes(center, reach * 0.9, math.clamp(reach * 0.55, 2, 6), C(196, 150, 120), 10, 0.7, true)
-		Anime.Ring(CFrame.new(center + Vector3.new(0, 0.3, 0)), 1, reach * 2.2, C(255, 170, 90), 0.4, 0.9)
+		Anime.Heavy(center, C(255, 140, 50), math.clamp(reach / 5, 0.6, 1.9))
 	end
 	for _ = 1, 3 do
 		local at = center + Vector3.new(math.random() * 2 - 1, 0.2, math.random() * 2 - 1) * reach
@@ -691,7 +699,6 @@ end
 -- Sword: three different hits one after the other, the third is a spin. Staff: magic circle, flying magic, explosion.
 -- The rarer the gem, the bigger the picture; the damage is decided by the server and never changes with it.
 local swings = {}
-local last = nil -- own last attack: { Kind, Step, Power, Color }
 local function gemPower(gem)
 	return if gem then table.find(Balance.RarityOrder, gem.Rarity) or 1 else 0
 end
@@ -700,18 +707,20 @@ local function slashes(who, root, step, power, color)
 	local base = CFrame.new(root.Position + root.CFrame.LookVector * 0.6) * root.CFrame.Rotation
 	local wide, white = 1.9 + power * 0.22, color:Lerp(C(255, 255, 255), 0.5)
 	if step == 1 then -- from the right shoulder down
-		Anime.Slash(base * CFrame.Angles(0.1, 0, 0.75), r, color, 1.9, -1.7, wide, 0.38, 0.05)
+		Anime.Slash(base * CFrame.Angles(0.1, 0, 0.75), r, color, 2.1, -1.9, wide, 0.42, 0.1)
 	elseif step == 2 then -- back up again from the left
-		Anime.Slash(base * CFrame.Angles(0.1, 0, -0.6), r, color, -1.9, 1.7, wide, 0.38, 0.05)
-	else -- once around
-		Anime.Slash(base * CFrame.new(0, 0.2, 0), r * 1.15, color, 2.6, -3.4, wide * 1.35, 0.44, 0.04)
-		Anime.Ring(base * CFrame.new(0, -2.5, 0), 1.5, r * 1.5, white, 0.4, 0.6, 0.1)
+		Anime.Slash(base * CFrame.Angles(0.1, 0, -0.6), r, color, -2.1, 1.9, wide, 0.42, 0.09)
+	else -- somersault, then straight down into the floor
+		local front = root.Position + root.CFrame.LookVector * 4 - Vector3.new(0, 2.8, 0)
+		Anime.Slash(base * CFrame.new(0, 1, 0) * CFrame.Angles(0, 0, math.pi / 2), r * 1.05, color, 2.9, -0.75, wide * 1.3, 0.42, 0.2)
+		Anime.Heavy(front, color:Lerp(C(255, 190, 90), 0.25), 0.62 + power * 0.07, 0.28)
 	end
-	if power >= 4 then -- a second, smaller cut
-		Anime.Slash(base * CFrame.Angles(0.1, 0, if step == 1 then 0.4 else -0.25), r * 0.72, white, if step == 2 then -1.5 else 1.5, if step == 2 then 1.3 else -1.3, wide * 0.6, 0.26, 0.11)
+	if power >= 4 and step < 3 then -- a second, smaller cut
+		Anime.Slash(base * CFrame.Angles(0.1, 0, if step == 1 then 0.4 else -0.25), r * 0.72, white, if step == 2 then -1.5 else 1.5, if step == 2 then 1.3 else -1.3, wide * 0.6, 0.3, 0.15)
 	end
-	Anime.Smoke(root.Position - Vector3.new(0, 2.8, 0) - root.CFrame.LookVector, 2.4, C(255, 255, 255), 5, 0.4)
-	if step == 3 and power >= 3 then
+	if step < 3 then
+		Anime.Sparks(root.Position + root.CFrame.LookVector * 3.4 - Vector3.new(0, 1, 0), color, 5 + power, 11, 0.14)
+	elseif power >= 3 then
 		Anime.Ghost(who.Character, color, 0.28)
 	end
 	if power >= 6 then
@@ -736,7 +745,7 @@ function Scene.Feedback(kind, data)
 		local power = gemPower(gem)
 		local color = if gem then gem.Color else C(255, 236, 190)
 		if who == player then
-			last = { Kind = data.Kind, Step = step, Power = power, Color = color }
+			last = { Kind = data.Kind, Step = step, Power = power, Color = color, Gem = gem and gem.Id }
 			Scene.Sound(if data.Kind == "Staff" then "Staff" else "Swing", if step == 3 then 0.8 else 1 + step * 0.08)
 		end
 		-- far away fights of other players need no big picture
@@ -760,7 +769,12 @@ function Scene.Feedback(kind, data)
 			if full then
 				slashes(who, root, step, math.min(8, power + (if special then 2 else 0)), color)
 				if step == 3 and who == player then
-					Anime.Punch(-7)
+					task.delay(0.28, function() -- the sword hits the floor
+						Anime.Punch(-9)
+						Anime.Smear(9)
+						shakeBy(0.9)
+						Scene.Sound("Slam", 1.25)
+					end)
 				end
 			end
 		elseif hand and data.Target then
@@ -792,6 +806,11 @@ function Scene.Feedback(kind, data)
 			end
 		end
 	elseif kind == "Hit" then
+		if last and last.Kind == "Sword" and not data.Late and not Scene.Settings.ReducedEffects then
+			data.Late = true -- the picture of the hit waits until the blade is there
+			task.delay(({ 0.1, 0.09, 0.27 })[last.Step], Scene.Feedback, kind, data)
+			return
+		end
 		Scene.Sound("Hit")
 		local anchor = Instance.new("Attachment")
 		anchor.Parent = Workspace.Terrain
@@ -817,12 +836,10 @@ function Scene.Feedback(kind, data)
 					Anime.Cut(at, 13 + last.Power, C(255, 255, 255), 1.3, 0.05)
 				end
 			end
-			if big then -- the third hit feels heavy
-				shakeBy(0.55)
-				Anime.Ring(CFrame.new(data.Position + Vector3.new(0, 0.4, 0)), 1, 9 + last.Power, tone, 0.35, 0.7)
-				if last.Power >= 5 and not data.Training then
-					Anime.Element(Balance.RarityOrder[last.Power], data.Position, 0.35)
-				end
+			if big and last.Kind == "Staff" then -- the third spell breaks the floor
+				shakeBy(0.7)
+				Anime.Smear(6)
+				Anime.Heavy(data.Position - Vector3.new(0, if data.Training then 2.5 else 0, 0), tone, 0.6 + last.Power * 0.08)
 			end
 		end
 		local color, near = C(255, 200, 120), 8
@@ -837,6 +854,9 @@ function Scene.Feedback(kind, data)
 	elseif kind == "Hurt" then
 		Scene.Sound("Hurt")
 		shakeBy(0.8)
+	elseif kind == "Drop" and not data.Late then
+		data.Late = true
+		Scene.After(Scene.Feedback, kind, data)
 	elseif kind == "Drop" then
 		Scene.Sound("Drop")
 		for i, id in data.Gems do
@@ -1035,7 +1055,9 @@ function Scene.LevelUp()
 			Anime.Impact(C(255, 226, 74), 0.7)
 			Anime.Punch(12)
 			Anime.Pillar(floor, 2.6, 50, C(255, 214, 70), 1)
-			Anime.Tornado(floor, 6, 13, { C(255, 226, 74), C(255, 255, 255), C(255, 160, 50) }, 1.3, 44)
+			Anime.Swirl(floor, 6, 12, { C(255, 214, 60), C(255, 150, 40), C(255, 240, 150) }, 3, 1.3, 1.6)
+			Anime.Crack(floor, 9, C(255, 190, 50), 8, 1.7)
+			Anime.Sparks(floor, C(255, 200, 70), 24, 20)
 			Anime.Circle(function()
 				return CFrame.new(floor)
 			end, 7, C(255, 200, 60), 1.3)
@@ -1050,7 +1072,7 @@ function Scene.LevelUp()
 end
 
 -- Visible sword / staff attack on top of the normal Roblox animation: shoulders, waist and, for the spin, the whole body.
-local JOINTS = { RightUpperArm = "RightShoulder", LeftUpperArm = "LeftShoulder", UpperTorso = "Waist", LowerTorso = "Root" }
+local JOINTS = { RightUpperArm = "RightShoulder", LeftUpperArm = "LeftShoulder", UpperTorso = "Waist", LowerTorso = "Root", RightUpperLeg = "RightHip", LeftUpperLeg = "LeftHip", RightLowerLeg = "RightKnee", LeftLowerLeg = "LeftKnee" }
 local function jointOf(character, limb)
 	local part = character:FindFirstChild(limb)
 	local joint = part and (part:FindFirstChild(JOINTS[limb]) or part:FindFirstChildWhichIsA("Motor6D"))
@@ -1059,39 +1081,89 @@ local function jointOf(character, limb)
 	end
 	return nil
 end
-local function between(a, b, k)
-	return a + (b - a) * k
+-- Key frames like in a cartoon: swing back, explode forward, hold the picture for a moment, relax.
+-- { time, way to get there, right arm, left arm, waist, body position, body turn, { right hip, left hip, right knee, left knee } }
+local N0 = Vector3.zero
+local A3 = Vector3.new
+local START = { 0, "soft", N0, N0, N0, N0, N0, { 0, 0, 0, 0 } }
+local function finish(turn)
+	return { 1, "soft", N0, N0, N0, N0, turn or N0, { 0, 0, 0, 0 } }
 end
--- k from 0 to 1: right arm, left arm, waist, body
+local MOVES = {
+	Sword = {
+		{ -- from the right shoulder down, with a big step
+			START,
+			{ 0.22, "out", A3(2.9, 0, 0.9), A3(0.9, 0, -0.5), A3(0.2, -0.95, 0), A3(0, 0.1, 0.35), A3(0.08, -0.35, 0), { -0.35, 0.5, -0.5, -0.6 } },
+			{ 0.38, "snap", A3(0.35, 0, -1.25), A3(-0.9, 0, -0.7), A3(-0.4, 0.95, 0), A3(0, -0.35, -0.9), A3(-0.18, 0.4, 0), { -0.7, 0.9, -0.35, -0.85 } },
+			{ 0.66, "line", A3(0.25, 0, -1.4), A3(-1, 0, -0.8), A3(-0.45, 1.05, 0), A3(0, -0.4, -1), A3(-0.2, 0.45, 0), { -0.75, 0.95, -0.35, -0.9 } },
+			finish(),
+		},
+		{ -- from the left up, standing tall
+			START,
+			{ 0.2, "out", A3(0.3, 0, -1.5), A3(0.5, 0, -0.9), A3(-0.3, 1.05, 0), A3(0, -0.45, -0.3), A3(-0.15, 0.4, 0), { -0.5, 0.8, -0.5, -0.9 } },
+			{ 0.36, "snap", A3(2.6, 0, 1.1), A3(0.2, 0, -1.3), A3(0.3, -0.85, 0), A3(0, 0.3, -0.9), A3(0.1, -0.4, 0), { 0.6, -0.6, -0.7, -0.3 } },
+			{ 0.64, "line", A3(2.75, 0, 1.25), A3(0.15, 0, -1.4), A3(0.35, -0.95, 0), A3(0, 0.35, -1), A3(0.12, -0.45, 0), { 0.65, -0.65, -0.75, -0.3 } },
+			finish(),
+		},
+		{ -- jump, somersault, both hands smash the sword into the floor
+			START,
+			{ 0.14, "out", A3(-0.7, 0, 0.4), A3(-0.7, 0, -0.4), A3(-0.5, 0, 0), A3(0, -0.7, 0.2), N0, { 0.9, 0.9, -1.6, -1.6 } },
+			{ 0.44, "out", A3(3, 0, -0.15), A3(3, 0, 0.15), A3(0.35, 0, 0), A3(0, 3.4, -0.4), A3(-4.6, 0, 0), { 1.2, 1.2, -1.8, -1.8 } },
+			{ 0.54, "snap", A3(0.7, 0, -0.25), A3(0.7, 0, 0.25), A3(-0.55, 0, 0), A3(0, -0.8, -1), A3(-math.pi * 2, 0, 0), { 1.1, -0.5, -1.3, -0.7 } },
+			{ 0.8, "line", A3(0.65, 0, -0.25), A3(0.65, 0, 0.25), A3(-0.6, 0, 0), A3(0, -0.85, -1), A3(-math.pi * 2, 0, 0), { 1.1, -0.5, -1.35, -0.7 } },
+			finish(A3(-math.pi * 2, 0, 0)),
+		},
+	},
+	Staff = {
+		{ -- throw it forward
+			START,
+			{ 0.24, "out", A3(2.6, 0, 0.5), A3(1.2, 0, -0.9), A3(0.3, -0.6, 0), A3(0, 0.15, 0.4), A3(0.12, -0.25, 0), { -0.3, 0.4, -0.5, -0.4 } },
+			{ 0.38, "snap", A3(1.55, 0, -0.15), A3(-0.6, 0, -0.7), A3(-0.3, 0.6, 0), A3(0, -0.25, -0.8), A3(-0.12, 0.3, 0), { -0.6, 0.75, -0.3, -0.7 } },
+			{ 0.68, "line", A3(1.5, 0, -0.2), A3(-0.7, 0, -0.8), A3(-0.35, 0.68, 0), A3(0, -0.3, -0.9), A3(-0.14, 0.35, 0), { -0.65, 0.8, -0.3, -0.75 } },
+			finish(),
+		},
+		{ -- from the other side
+			START,
+			{ 0.22, "out", A3(1.2, 0, -1.3), A3(0.9, 0, -0.9), A3(0, 0.95, 0), A3(0, -0.2, 0.2), A3(0, 0.35, 0), { 0.3, -0.4, -0.5, -0.3 } },
+			{ 0.38, "snap", A3(1.7, 0, 0.55), A3(0.4, 0, -1.4), A3(0.05, -0.7, 0), A3(0, 0.1, -0.7), A3(0, -0.3, 0), { 0.6, -0.5, -0.6, -0.3 } },
+			{ 0.68, "line", A3(1.7, 0, 0.65), A3(0.35, 0, -1.5), A3(0.05, -0.78, 0), A3(0, 0.12, -0.75), A3(0, -0.34, 0), { 0.6, -0.5, -0.6, -0.3 } },
+			finish(),
+		},
+		{ -- float up, then everything at once
+			START,
+			{ 0.3, "out", A3(3, 0, 0.3), A3(2.6, 0, -0.6), A3(0.35, 0, 0), A3(0, 2.3, 0.3), A3(0.2, 0, 0), { 0.3, -0.4, -0.9, -0.5 } },
+			{ 0.42, "snap", A3(1.6, 0, 0), A3(1.5, 0, 0), A3(-0.35, 0, 0), A3(0, 1.9, -0.6), A3(-0.25, 0, 0), { -0.5, -0.8, -0.4, -0.8 } },
+			{ 0.72, "line", A3(1.55, 0, 0), A3(1.45, 0, 0), A3(-0.4, 0, 0), A3(0, 1.5, -0.7), A3(-0.28, 0, 0), { -0.5, -0.8, -0.4, -0.8 } },
+			finish(),
+		},
+	},
+}
+local EASE = {
+	soft = function(k) return k * k * (3 - 2 * k) end,
+	out = function(k) return 1 - (1 - k) ^ 3 end,
+	snap = function(k) return 1 - 2 ^ (-9 * k) * (1 - k) end,
+	line = function(k) return k end,
+}
+-- k from 0 to 1: right arm, left arm, waist, body, { hips and knees }
 function Scene.AttackPose(kind, step, k)
-	local wind = math.min(1, k / 0.22) -- swing back
-	local hit = 1 - (1 - math.clamp((k - 0.22) / 0.3, 0, 1)) ^ 3 -- fast
-	local rest = math.clamp((k - 0.68) / 0.32, 0, 1) -- back to normal
-	local A = CFrame.Angles
-	local right, left, waist, whole
-	if kind == "Staff" then
-		local up = between(wind, 0, hit)
-		right, left = A(between(0.5, 1.6, hit) + up * 1.9, 0, up * 0.3), A(between(0.3, 1.1, hit) + up * 1.2, 0, -up * 0.7 - 0.3)
-		waist, whole = A(up * 0.25 - hit * 0.3, hit * 0.35, 0), CFrame.new()
-	elseif step == 1 then
-		right = A(between(2.7 * wind, 0.5, hit), 0, between(0.7 * wind, -1, hit))
-		left = A(between(0.4, -0.7, hit), 0, -0.5)
-		waist, whole = A(between(0.15, -0.35, hit) * wind, between(-0.7 * wind, 0.7, hit), 0), CFrame.new()
-	elseif step == 2 then
-		right = A(between(0.5 * wind, 2.7, hit), 0, between(-1.1 * wind, 0.7, hit))
-		left = A(between(0.3, 0.8, hit), 0, -0.6)
-		waist, whole = A(between(-0.3, 0.2, hit) * wind, between(0.8 * wind, -0.6, hit), 0), CFrame.new()
-	else
-		right, left = A(1.5 * wind, 0, 1.1 * wind), A(0.9 * wind, 0, -1.2 * wind)
-		waist, whole = A(-0.12 * wind, -0.5 * wind * (1 - hit), 0), CFrame.new(0, math.sin(math.clamp(k / 0.6, 0, 1) * math.pi) * 1.1, 0) * A(0, hit * math.pi * 2, 0)
+	local keys = MOVES[kind][step]
+	local i = 1
+	while i < #keys - 1 and k >= keys[i + 1][1] do
+		i += 1
 	end
-	if rest > 0 then
-		local none = CFrame.new()
-		right, left, waist = right:Lerp(none, rest), left:Lerp(none, rest), waist:Lerp(none, rest)
+	local a, b = keys[i], keys[i + 1]
+	local f = EASE[b[2]](math.clamp((k - a[1]) / (b[1] - a[1]), 0, 1))
+	local function turn(n)
+		local v = a[n]:Lerp(b[n], f)
+		return CFrame.Angles(v.X, v.Y, v.Z)
 	end
-	return right, left, waist, whole
+	local legs = {}
+	for n = 1, 4 do
+		legs[n] = CFrame.Angles(a[8][n] + (b[8][n] - a[8][n]) * f, 0, 0)
+	end
+	return turn(3), turn(4), turn(5), CFrame.new(a[6]:Lerp(b[6], f)) * turn(7), legs
 end
-Scene.AttackSeconds = 0.5
+Scene.AttackSeconds = 0.56
 RunService.PreSimulation:Connect(function()
 	local t = os.clock()
 	for userId, swing in swings do
@@ -1104,10 +1176,13 @@ RunService.PreSimulation:Connect(function()
 			swings[userId] = if k < 5 then swing else nil
 			continue
 		end
-		local right, left, waist, whole = Scene.AttackPose(swing.Kind, swing.Step, k)
-		for limb, frame in { RightUpperArm = right, LeftUpperArm = left, UpperTorso = waist, LowerTorso = whole } do
+		local right, left, waist, whole, legs = Scene.AttackPose(swing.Kind, swing.Step, k)
+		local root = who.Character:FindFirstChild("HumanoidRootPart")
+		local speed = if root then root.AssemblyLinearVelocity else Vector3.zero
+		local still = Vector3.new(speed.X, 0, speed.Z).Magnitude < 3 -- while running, the legs keep running
+		for limb, frame in { RightUpperArm = right, LeftUpperArm = left, UpperTorso = waist, LowerTorso = whole, RightUpperLeg = legs[1], LeftUpperLeg = legs[2], RightLowerLeg = legs[3], LeftLowerLeg = legs[4] } do
 			local joint = jointOf(who.Character, limb)
-			if joint and (limb ~= "LowerTorso" or swing.Step == 3) then
+			if joint and (still or swing.Step == 3 or string.find(limb, "Arm") or limb == "UpperTorso") then
 				joint.Transform = frame
 			end
 		end
@@ -1455,14 +1530,23 @@ local function meteor()
 end
 local BLACK = C(10, 6, 24)
 Scene.CaveLight = 0.66 -- 1 = as bright as before, smaller = darker
+Scene.FinaleEnd = -9
+function Scene.After(fn, ...) -- rewards and windows wait until the film of a finished boss is over
+	local all = table.pack(...)
+	task.delay(0.12, function()
+		task.delay(math.max(0, Scene.FinaleEnd - os.clock()), fn, table.unpack(all, 1, all.n))
+	end)
+end
+Scene.Dark = 0 -- 1 = the cave is almost black (only for a moment, when a boss is finished)
 function Scene.Sky()
 	local now = Workspace:GetServerTimeNow()
 	local theme = THEMES[Scene.Theme or ""]
 	if theme then
 		-- caves are darker than the village; crystals, torches and lava shine much better that way
-		Lighting.ClockTime, Lighting.Brightness = theme.Clock, theme.Bright * Scene.CaveLight
-		Lighting.Ambient, Lighting.OutdoorAmbient = BLACK:Lerp(theme.Ambient, Scene.CaveLight), BLACK:Lerp(theme.Outdoor, Scene.CaveLight)
-		Lighting.FogColor, Lighting.FogEnd = BLACK:Lerp(theme.Fog, Scene.CaveLight), theme.Far
+		local light = Scene.CaveLight * (1 - 0.88 * Scene.Dark)
+		Lighting.ClockTime, Lighting.Brightness = theme.Clock, theme.Bright * light
+		Lighting.Ambient, Lighting.OutdoorAmbient = BLACK:Lerp(theme.Ambient, light), BLACK:Lerp(theme.Outdoor, light)
+		Lighting.FogColor, Lighting.FogEnd = BLACK:Lerp(theme.Fog, light):Lerp(C(120, 44, 14), Scene.Dark * 0.5), theme.Far
 		rainfall(nil)
 		skySigns(nil)
 		return

@@ -149,6 +149,18 @@ local function drawImpact(now)
 	end
 end
 
+-------------------------------------------------------------- soft light around everything that glows, and a short blur for very fast moves
+local blur, blurNow = Instance.new("BlurEffect"), 0
+local bloom = Lighting:FindFirstChild("Glow") or Instance.new("BloomEffect") -- the village already has one; it only gets stronger
+bloom.Name, bloom.Parent = "Glow", Lighting
+local GLOW = 0.45
+blur.Name, blur.Size, blur.Parent = "AnimeBlur", 0, Lighting
+function Anime.Smear(size)
+	if not Anime.Calm() then
+		blurNow = size
+	end
+end
+
 -------------------------------------------------------------- manga words on the screen
 local shout = nil
 function Anime.Shout(text, color, size, seconds, y)
@@ -172,7 +184,7 @@ end
 -------------------------------------------------------------- pool of parts and the list of running effects
 local spare, effects, count = {}, {}, 0
 local MOST = 420
-local BLOCK, BALL, TUBE = Enum.PartType.Block, Enum.PartType.Ball, Enum.PartType.Cylinder
+local BLOCK, BALL = Enum.PartType.Block, Enum.PartType.Ball
 local function take(shape, color, dull)
 	local p = table.remove(spare)
 	if not p then
@@ -219,30 +231,221 @@ local function aim(from, to) -- a CFrame in the middle that looks from one point
 	return CFrame.lookAt(from:Lerp(to, 0.5), to, if math.abs(way.Unit.Y) > 0.98 then V(1, 0, 0) else V(0, 1, 0))
 end
 
--- sword arc. cf: middle, the arc lies flat in it and -Z is its front. from, to: angles; negative way = other direction
-function Anime.Slash(cf, r, color, from, to, width, seconds, wait)
-	local N = 15
-	width = width or 1
-	play(seconds or 0.3, N * 2, BLOCK, color, function(_, k, parts, frames)
-		local head, tail = out(k / 0.34), soft((k - 0.42) / 0.58)
-		local wide = r * (1 + 0.12 * k)
+-------------------------------------------------------------- ribbons of light: smooth curves that glow (Beams, no pictures needed)
+local lights, spareBeams, beams = {}, {}, 0
+local MOST_BEAMS = 220
+local function takeBeam()
+	local b = table.remove(spareBeams)
+	if not b then
+		beams += 1
+		local a0, a1, beam = Instance.new("Attachment"), Instance.new("Attachment"), Instance.new("Beam")
+		beam.Name, a0.Name, a1.Name = "FxBeam", "FxPoint", "FxPoint"
+		beam.Attachment0, beam.Attachment1 = a0, a1
+		beam.FaceCamera, beam.LightEmission, beam.LightInfluence, beam.Segments, beam.Enabled = true, 0.45, 0, 14, false
+		a0.Parent, a1.Parent, beam.Parent = Workspace.Terrain, Workspace.Terrain, Workspace.Terrain
+		b = { Beam = beam, A0 = a0, A1 = a1 }
+	end
+	return b
+end
+-- n beams that live for some seconds. draw(t, k, list): k runs from 0 to 1
+local function shine(seconds, n, draw, wait)
+	if Anime.Calm() or beams - #spareBeams + n > MOST_BEAMS then
+		return
+	end
+	local me = { List = {}, Start = os.clock() + (wait or 0), Seconds = seconds, Draw = draw }
+	for i = 1, n do
+		me.List[i] = takeBeam()
+	end
+	table.insert(lights, me)
+end
+local function dropBeams(me)
+	for _, b in me.List do
+		b.Beam.Enabled = false
+		table.insert(spareBeams, b)
+	end
+end
+-- from the soft light outside to the white heart: width, transparency, how white
+local LAYERS = { { 2.6, 0.9, 0 }, { 1.5, 0.66, 0 }, { 1, 0.2, 0.12 }, { 0.34, 0, 1 } }
+-- points: { Position, Direction, Width, Clear }; uses (#points - 1) * layers beams, starting behind "from"
+local function ribbon(list, from, points, color, layers, clear)
+	local first = #LAYERS - layers
+	for n = 1, #points - 1 do
+		local a, b = points[n], points[n + 1]
+		local way = b[1] - a[1]
+		local long = way.Magnitude
+		for l = 1, layers do
+			local me = list[from + (n - 1) * layers + l]
+			local def = LAYERS[first + l]
+			local beam = me.Beam
+			if long < 0.02 or a[3] + b[3] < 0.01 then
+				beam.Enabled = false
+				continue
+			end
+			local function at(point) -- X of the attachment is the direction of the curve
+				local dir = if point[2].Magnitude > 0.001 then point[2].Unit else way.Unit
+				return CFrame.lookAt(point[1], point[1] + dir, if math.abs(dir.Y) > 0.98 then V(1, 0, 0) else V(0, 1, 0)) * CFrame.Angles(0, math.pi / 2, 0)
+			end
+			me.A0.CFrame, me.A1.CFrame = at(a), at(b)
+			beam.CurveSize0, beam.CurveSize1 = long * 0.36, long * 0.36
+			beam.Width0, beam.Width1 = a[3] * def[1], b[3] * def[1]
+			beam.ZOffset = l * 0.06
+			beam.Color = ColorSequence.new(color:Lerp(WHITE, def[3]))
+			local function hidden(point)
+				return 1 - (1 - def[2]) * (1 - math.clamp((clear or 0) + (point[4] or 0), 0, 1))
+			end
+			beam.Transparency = NumberSequence.new(hidden(a), hidden(b))
+			beam.Enabled = true
+		end
+	end
+end
+-- light runs along a path. path(s): position for s from 0 to 1; long: length of the light compared to the path
+function Anime.Stream(path, seconds, color, width, long, wait)
+	local PIECES, LAYER = 4, 3
+	long = long or 0.5
+	shine(seconds, PIECES * LAYER, function(_, k, list)
+		local head, points = k * (1 + long), {}
+		for i = 0, PIECES do
+			local s = math.clamp(head - long * (1 - i / PIECES), 0, 1)
+			local here = path(s)
+			local way = path(math.min(1, s + 0.02)) - path(math.max(0, s - 0.02))
+			points[i + 1] = { here, way, width * ({ 0, 0.65, 1, 0.85, 0.12 })[i + 1], if i == 0 then 0.7 else 0 }
+		end
+		ribbon(list, 0, points, color, LAYER, soft((k - 0.7) / 0.3) * 0.7)
+	end, wait)
+end
+-- n streams that wind around something and rise
+function Anime.Swirl(position, r, high, colors, n, seconds, turns, wait)
+	for i = 1, n do
+		local start = i / n * math.pi * 2
+		Anime.Stream(function(s)
+			local a = start + s * (turns or 1.3) * math.pi * 2
+			local far = r * (1 - 0.55 * s)
+			return position + V(math.cos(a) * far, 0.2 + high * s ^ 1.3, math.sin(a) * far)
+		end, seconds, if type(colors) == "table" then colors[(i - 1) % #colors + 1] else colors, 0.32 + r * 0.03, 0.55, (wait or 0) + i * 0.05)
+	end
+end
+-- bright sparks that fly away and fall down again
+function Anime.Sparks(position, color, n, power, wait)
+	local each = {}
+	for i = 1, n do
+		local a, up = i * 2.4 + math.random(), 0.35 + math.random() * 0.9
+		each[i] = { V(math.cos(a), up, math.sin(a)) * power * (0.5 + math.random() * 0.7), 0.55 + math.random() * 0.45 }
+	end
+	play(0.8, n, BLOCK, color, function(t, _, parts, frames)
 		for i, p in parts do
-			local white = i > N
-			local n = (i - 1) % N + 1
-			local at = (n - 0.5) / N
-			if at > head or at < tail then
+			local speed, life = each[i][1], each[i][2] * 0.8
+			local left = 1 - t / life
+			if left <= 0 then
 				frames[i] = AWAY
 				continue
 			end
-			local thick = width * math.sin(at * math.pi) ^ 0.8 * (0.45 + 0.55 * at) * (if white then 0.34 else 1)
-			local angle = from + (to - from) * at
-			local arc = math.abs(to - from) / N * wide * 1.25
-			p.Size = V(math.max(0.08, thick), if white then 0.2 else 0.1, arc)
-			p.Color = if white then WHITE else color:Lerp(WHITE, (n % 2) * 0.16)
-			p.Transparency = if white then 0 else 0.1 + 0.45 * k * k
-			frames[i] = cf * CFrame.Angles(0, -angle, 0) * CFrame.new(0, 0, -wide + (if white then thick * 1.1 else width * 0.3)) * CFrame.Angles(0, math.pi / 2, 0)
+			local now = speed + V(0, -34 * t, 0)
+			local at = position + speed * t + V(0, -17 * t * t, 0)
+			local thick = 0.13 * left + 0.02
+			p.Size = V(thick, thick, 0.25 + now.Magnitude * 0.045 * left)
+			p.Color = WHITE:Lerp(color, math.min(1, t * 3))
+			frames[i] = CFrame.lookAt(at, at + now)
 		end
 	end, false, wait)
+end
+-- glowing cracks in the floor: they shoot out, burn and cool down
+function Anime.Crack(position, r, color, n, seconds, wait)
+	local PIECES, lines = 4, {}
+	for i = 1, n do
+		local a = i / n * math.pi * 2 + math.random() * 0.5
+		local long, at = r * (0.6 + math.random() * 0.5) / PIECES, V(0, 0, 0)
+		lines[i] = { Wide = 0.36 + r * 0.034 }
+		for k = 1, PIECES do
+			a += (math.random() - 0.5) * 0.9
+			local to = at + V(math.cos(a), 0, math.sin(a)) * long
+			lines[i][k] = { at, to }
+			at = to
+		end
+	end
+	for layer = 1, 2 do -- burnt floor below, light above
+		play(seconds, n * PIECES, BLOCK, color, function(_, k, parts, frames)
+			local head = out(k / 0.16) * PIECES
+			local heat = 1 - soft((k - 0.35) / 0.5)
+			for i, p in parts do
+				local line, piece = lines[(i - 1) // PIECES + 1], (i - 1) % PIECES + 1
+				local grown = math.clamp(head - piece + 1, 0, 1)
+				if grown <= 0 then
+					frames[i] = AWAY
+					continue
+				end
+				local a, b = line[piece][1], line[piece][2]
+				b = a:Lerp(b, grown)
+				local wide = line.Wide * (1.15 - piece * 0.24) * (if layer == 1 then 2.3 else 1)
+				p.Size = V(math.max(0.04, wide * (if layer == 1 then 1 else 0.35 + 0.65 * heat)), 0.06, (b - a).Magnitude + wide * 0.5)
+				if layer == 1 then
+					p.Color = color:Lerp(INK, 0.86)
+					p.Transparency = 0.3 + 0.7 * soft((k - 0.5) / 0.3)
+				else
+					p.Color = color:Lerp(WHITE, 0.3 + 0.55 * math.max(0, 1 - k * 3))
+					p.Transparency = soft((k - 0.55) / 0.4)
+				end
+				frames[i] = aim(position + a + V(0, 0.04 + layer * 0.05, 0), position + b + V(0, 0.04 + layer * 0.05, 0))
+			end
+		end, layer == 1, wait)
+	end
+end
+-- pieces of the floor jump up, float for a moment and fall down
+function Anime.Rocks(position, r, n, color, seconds, wait)
+	local each = {}
+	for i = 1, n do
+		local a = i * 2.4 + math.random()
+		each[i] = { At = V(math.cos(a), 0, math.sin(a)) * r * (0.35 + math.random() * 0.75), High = (1.5 + math.random() * 3.6) * (0.6 + r * 0.06), Size = V(0.5 + math.random(), 0.4 + math.random() * 0.6, 0.5 + math.random() * 0.8) * (0.45 + r * 0.045), Late = math.random() * 0.1, Turn = math.random() * 5 - 2.5 }
+	end
+	play(seconds, n, BLOCK, color, function(t, k, parts, frames)
+		for i, p in parts do
+			local e = each[i]
+			local now = math.clamp((k - e.Late) / (1 - e.Late), 0, 1)
+			local up = if now < 0.6 then out(now / 0.45) else 1 - math.clamp((now - 0.6) / 0.34, 0, 1) ^ 2
+			p.Size = e.Size * (1 - soft((now - 0.92) / 0.08) * 0.95)
+			p.Color = color:Lerp(INK, 0.15 + i % 3 * 0.14)
+			frames[i] = CFrame.new(position + e.At * (1 + 0.25 * up) + V(0, e.High * up - 0.2, 0)) * CFrame.Angles(i + t * e.Turn, i * 2 + t * e.Turn * 0.7, i * 3)
+		end
+	end, true, wait)
+end
+-- the heavy hit: cracks, rocks, sparks, one ring and streams of light over the floor
+function Anime.Heavy(position, color, size, wait, floorColor)
+	size = size or 1
+	wait = wait or 0
+	Anime.Crack(position, 8 * size, color, 7, 1.15, wait)
+	Anime.Rocks(position, 6 * size, math.floor(9 + 4 * size), floorColor or C(150, 120, 100), 1.1, wait)
+	Anime.Sparks(position + V(0, 0.4, 0), color, math.floor(14 + 8 * size), 15 + 7 * size, wait)
+	Anime.Ring(CFrame.new(position + V(0, 0.3, 0)), 1, 10 * size, color, 0.45, 0.7 * size, wait)
+	local spin = math.random() * 6
+	for i = 0, 2 do
+		local a, bend = spin + i * 2.1, if i % 2 == 0 then 1.5 else -1.5
+		Anime.Stream(function(s)
+			local now, far = a + s * bend, 0.6 + 9.5 * size * s
+			return position + V(math.cos(now) * far, 0.35 + math.sin(s * math.pi) * 0.9 * size, math.sin(now) * far)
+		end, 0.55, color, 0.5 * size, 0.6, wait + i * 0.03)
+	end
+end
+
+-- sword arc. cf: middle, the arc lies flat in it and -Z is its front. from, to: angles; negative way = other direction
+function Anime.Slash(cf, r, color, from, to, width, seconds, wait)
+	local PIECES = 4
+	width = width or 1
+	local turn = if to > from then 1 else -1
+	local function arc(list, first, layers, far, tail, head, wide, clear)
+		local points = {}
+		for i = 0, PIECES do
+			local a = from + (to - from) * (tail + (head - tail) * i / PIECES)
+			local here = cf * CFrame.Angles(0, -a, 0)
+			points[i + 1] = { (here * CFrame.new(0, 0, -far)).Position, here:VectorToWorldSpace(V(turn, 0, 0)), wide * ({ 0, 0.5, 0.95, 1, 0 })[i + 1], if i == 0 then 0.5 else 0 }
+		end
+		ribbon(list, first, points, color, layers, clear)
+	end
+	shine(seconds or 0.3, PIECES * 4 + PIECES * 2, function(_, k, list)
+		local head, tail = out(k / 0.42), soft((k - 0.3) / 0.7)
+		local big = r * (1 + 0.1 * k)
+		arc(list, 0, 4, big, tail * 0.96, math.max(head, tail * 0.96), width * 0.4 * (1 - 0.45 * k), k * k * 0.5)
+		-- a thin second line that comes a little later: the wind of the blade
+		arc(list, PIECES * 4, 2, big * 1.13, tail * 0.9, math.max(head * 0.94, tail * 0.9), width * 0.1, 0.2 + k * 0.5)
+	end, wait)
 end
 -- a quick bright cut across something
 function Anime.Cut(position, long, color, turn, wait)
@@ -280,30 +483,26 @@ function Anime.Needles(position, r, color, n, seconds, half, thin)
 end
 -- ring of blocks that grows; cf: Y axis is the normal
 function Anime.Ring(cf, from, to, color, seconds, thick, wait)
-	local N = 22
-	play(seconds or 0.45, N, BLOCK, color, function(t, k, parts, frames)
+	local ARCS = 6
+	shine(seconds or 0.45, ARCS * 3, function(t, k, list)
 		local r = from + (to - from) * out(k)
-		local size = (thick or 0.7) * (1 - k)
-		for i, p in parts do
-			p.Size = V(math.max(0.04, size), math.max(0.04, size * 0.5), r * 0.3)
-			p.Color = if i % 2 == 0 then color else color:Lerp(WHITE, 0.6)
-			p.Transparency = k * 0.5
-			frames[i] = cf * CFrame.Angles(0, i / N * math.pi * 2 + t * 2, 0) * CFrame.new(r, 0, 0)
+		local wide = (thick or 0.7) * 0.75 * (1 - k) ^ 0.8
+		local points = {}
+		for i = 0, ARCS do
+			local here = cf * CFrame.Angles(0, i / ARCS * math.pi * 2 + t, 0)
+			points[i + 1] = { (here * CFrame.new(r, 0, 0)).Position, here:VectorToWorldSpace(V(0, 0, -1)), wide, 0 }
 		end
-	end, false, wait)
+		ribbon(list, 0, points, color, 3, k * k * 0.8)
+	end, wait)
 end
 -- column of light
 function Anime.Pillar(position, r, high, color, seconds, wait)
-	play(seconds or 0.7, 3, TUBE, color, function(t, k, parts, frames)
-		local up, thin = out(k / 0.25), 1 - soft((k - 0.45) / 0.55)
-		for i, p in parts do
-			local wide = math.max(0.03, r * 2 * ({ 1, 0.62, 0.28 })[i] * thin * (1 + 0.07 * math.sin(t * 60 + i)))
-			p.Size = V(high * up, wide, wide)
-			p.Color = if i == 3 then WHITE else color:Lerp(WHITE, (i - 1) * 0.45)
-			p.Transparency = ({ 0.72, 0.45, 0.05 })[i]
-			frames[i] = CFrame.new(position + V(0, high * up / 2, 0)) * CFrame.Angles(0, 0, math.pi / 2)
-		end
-	end, false, wait)
+	shine(seconds or 0.7, 4, function(t, k, list)
+		local up, thin = out(k / 0.2), 1 - soft((k - 0.4) / 0.6)
+		local wide = r * 0.95 * thin * (1 + 0.06 * math.sin(t * 50))
+		local way = V(0, 1, 0)
+		ribbon(list, 0, { { position, way, wide * 1.25, 0 }, { position + way * math.max(0.1, high * up), way, wide * 0.5, 1 } }, color, 4, 0)
+	end, wait)
 end
 -- sharp pieces shoot out of the ground (ice, rock, crystals) and sink again
 -- front: a direction that stays free, so that they never hide what is in the middle
@@ -467,7 +666,7 @@ function Anime.Missile(from, goal, color, size, seconds, style, strong)
 	local side = (goal - from):Cross(V(0, 1, 0))
 	side = if side.Magnitude > 0.1 then side.Unit else V(1, 0, 0)
 	local heads = if style == 1 then 1 else style
-	local TAIL = 7
+	local TAIL = 2
 	local function path(k, h, t)
 		local at = from:Lerp(goal, k)
 		if style == 2 then
@@ -488,12 +687,15 @@ function Anime.Missile(from, goal, color, size, seconds, style, strong)
 			frames[i] = CFrame.new(path(math.max(0, k - math.max(0, n - 1) * 0.055), h, t) + (if n == 0 then V(0, 0.01, 0) else Vector3.zero))
 		end
 	end)
+	for h = 1, heads do -- a long tail of light
+		Anime.Stream(function(k)
+			return path(k, h, 0)
+		end, seconds * 1.45, color, size * (if heads > 1 then 0.5 else 0.72), 0.45)
+	end
 	task.delay(seconds, function()
-		Anime.Needles(goal, size * (if strong then 6 else 4), color, if strong then 18 else 11, 0.28)
+		Anime.Needles(goal, size * (if strong then 5 else 3.4), color, if strong then 14 else 9, 0.26)
+		Anime.Sparks(goal, color, if strong then 20 else 9, if strong then 19 else 12)
 		Anime.Ring(CFrame.new(goal) * CFrame.Angles(0.5, 0, 0.3), 0.5, size * 3.4, color, 0.35, 0.6)
-		if strong then
-			Anime.Smoke(goal - V(0, 1, 0), size * 2.6, color, 8, 0.6)
-		end
 	end)
 end
 
@@ -573,7 +775,8 @@ function Anime.Signature(rarity, at, front)
 	if rarity == "Common" then -- a soft cloud
 		Anime.Smoke(at, 5, WHITE, 8, 0.6, 0.2)
 	elseif rarity == "Uncommon" then -- a few leaves
-		Anime.Tornado(at, 6, 11, { C(96, 224, 96), C(170, 250, 110) }, 1.2, 16, true)
+		Anime.Tornado(at, 6, 11, { C(96, 224, 96), C(170, 250, 110) }, 1.2, 10, true)
+		Anime.Swirl(at, 5, 9, { C(96, 224, 96), C(190, 255, 120) }, 2, 1.1)
 	elseif rarity == "Rare" then -- a crown of ice
 		Anime.Spikes(at, 6.5, 5, C(130, 214, 255), 12, 1.2, false, front)
 	elseif rarity == "Epic" then -- three lightnings, one after the other
@@ -582,11 +785,15 @@ function Anime.Signature(rarity, at, front)
 			local spot = at + V(math.cos(a), 0, math.sin(a)) * 6.5
 			Anime.Bolt(spot + V(0, 30, 0), spot, color, 0.7, 0.26, i * 0.13)
 		end
-	elseif rarity == "Legendary" then -- a ribbon of fire
-		Anime.Tornado(at, 7, 14, { C(255, 226, 80), C(255, 150, 30), C(255, 84, 30) }, 1.3, 26)
+	elseif rarity == "Legendary" then -- three ribbons of fire
+		Anime.Swirl(at, 7, 13, { C(255, 190, 40), C(255, 110, 30), C(255, 226, 90) }, 3, 1.2, 1.4)
+		Anime.Crack(at, 8, C(255, 150, 30), 7, 1.6)
+		Anime.Sparks(at, C(255, 180, 50), 22, 20)
 	elseif rarity == "Mythical" then -- falling stars
 		Anime.Meteors(at, 11, color, 4, 0.8)
+		Anime.Swirl(at, 6, 10, { color, C(255, 170, 210) }, 2, 1.2)
 	elseif rarity == "Secret" then -- the darkness breaks open
+		Anime.Crack(at, 11, color, 8, 1.7)
 		Anime.Cut(at + V(0, 4, 0), 26, color, 0.7, 0)
 		Anime.Cut(at + V(0, 4, 0), 26, WHITE, 2.3, 0.1)
 		Anime.Spikes(at, 7, 6, C(36, 18, 70), 12, 1.3, true, front)
@@ -619,6 +826,25 @@ RunService.RenderStepped:Connect(function()
 		bent = lens ~= 0 or punch ~= 0
 		Workspace.CurrentCamera.FieldOfView = math.clamp(LENS + lens + punch, 20, 115)
 	end
+	for i = #lights, 1, -1 do
+		local me = lights[i]
+		local t = now - me.Start
+		local ok, problem = true, nil
+		if t >= 0 and t < me.Seconds then
+			ok, problem = pcall(me.Draw, t, t / me.Seconds, me.List)
+			if not ok then
+				warn("[LEVEL UP] anime: " .. tostring(problem))
+			end
+		end
+		if t >= me.Seconds or not ok then
+			lights[i] = lights[#lights]
+			lights[#lights] = nil
+			dropBeams(me)
+		end
+	end
+	blurNow *= 0.84
+	blur.Size = if blurNow < 0.3 then 0 else blurNow
+	bloom.Intensity += (GLOW + math.min(0.35, #lights * 0.05) - bloom.Intensity) * 0.2
 	for i = #effects, 1, -1 do
 		local me = effects[i]
 		local t = now - me.Start
@@ -640,6 +866,6 @@ RunService.RenderStepped:Connect(function()
 end)
 -- how many parts are out at the moment (for the tests)
 function Anime.Busy()
-	return count - #spare
+	return count - #spare, beams - #spareBeams
 end
 return Anime
