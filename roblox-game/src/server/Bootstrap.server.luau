@@ -483,6 +483,40 @@ local Actions = {
 		end
 		return ok, message
 	end,
+	-- an egg from the bar at the bottom: to your farm and into the first free nest
+	HotEgg = function(session, id)
+		local p, plot = session.Profile, plotModel(session)
+		if Dungeon.Runs[session] then
+			return false, E.InRun
+		elseif not plot then
+			return false, E.Invalid
+		end
+		local mine, full = nil, {}
+		for key, egg in p.Eggs do
+			if egg.Nest then
+				full[egg.Nest] = true
+			elseif egg.Egg == id then
+				mine = key
+			end
+		end
+		local nest = 1
+		while full[nest] do
+			nest += 1
+		end
+		if not mine then
+			return false, E.NotOwned
+		elseif nest > Formulas.Incubators(p) then
+			return false, E.NestFull
+		end
+		local ok, message = Rules.PlaceEgg(p, mine, nest, now())
+		if ok then
+			if not near(session, plot:FindFirstChild("Nest" .. nest)) then
+				teleport(session, plot.Base.CFrame * CFrame.new(0, 4, -16) * CFrame.Angles(0, math.pi, 0))
+			end
+			showPets(session)
+		end
+		return ok, message
+	end,
 	Spin = function(session)
 		if Dungeon.Runs[session] then
 			return false, E.InRun

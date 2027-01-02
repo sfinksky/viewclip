@@ -1219,6 +1219,45 @@ section("client: every menu and effect", function()
 	check("hotbar equips the staff", p.Gear[p.Equipped.Weapon].Kind == "Staff")
 	local farmed = p.Gold - (goldBefore - 25)
 	check("button buys a Common Egg", farmed >= 0 and farmed <= (H.now - since + 3) * session.Derived.Rate + 1, farmed)
+	-- every egg you have lies in the bar at the bottom; one tap puts it into a nest
+	do
+		local slot = gui.Root:FindFirstChild("EggSlot1")
+		check("the egg is in the hotbar", slot.Visible and string.find(slot.Text, "^3  ") ~= nil and slot:FindFirstChild("Picture") ~= nil, slot.Text)
+		press("X")
+		for i, name in { "Rare", "Epic", "Epic" } do
+			p.Eggs["show" .. i] = { Egg = name }
+		end
+		H.Tick(env, 0.3)
+		H.Call(env, player, "Ready")
+		H.Tick(env, 0.3)
+		check("rarest egg first", gui.Root.EggSlot1.Text == "3  Epic" and gui.Root.EggSlot1:FindFirstChild("Badge") ~= nil and gui.Root.EggSlot2.Text == "4  Rare" and gui.Root.EggSlot3.Visible, gui.Root.EggSlot1.Text)
+		shoot("eggbar")
+		for i = 1, 3 do
+			p.Eggs["show" .. i] = nil
+		end
+		H.Call(env, player, "Ready")
+		H.Tick(env, 0.3)
+		local id = string.match(slot.Text, "^3  (%a+)")
+		player.Character.HumanoidRootPart.CFrame = CFrame.new(0, 4, 62)
+		slot.Activated:Fire()
+		H.Tick(env, 0.3)
+		local placed = nil
+		for key, egg in p.Eggs do
+			if egg.Nest and egg.Egg == id then
+				placed = key
+			end
+		end
+		local home = live.FarmPlots:FindFirstChild("Plot" .. session.Plot)
+		check("tap: on the farm and in the nest", placed ~= nil and (player.Character.HumanoidRootPart.CFrame.Position - home.Base.CFrame.Position).Magnitude < 40, tostring(placed))
+		p.Eggs.extra = { Egg = id }
+		check("all nests full", H.Call(env, player, "HotEgg", id) == false and p.Eggs.extra.Nest == nil)
+		p.Eggs.extra = nil
+		check("wrong egg", H.Call(env, player, "HotEgg", "Nonsense") == false and H.Call(env, player, "HotEgg", nil) == false)
+		if placed then -- back into the bag for the next test
+			p.Eggs[placed].Nest, p.Eggs[placed].Start = nil, nil
+		end
+		H.Tick(env, 0.3)
+	end
 	-- put it into the nest, open it: the long row of pets runs
 	local farm = live.FarmPlots:FindFirstChild("Plot" .. session.Plot)
 	local RENDER = env.game:GetService("RunService").RenderStepped

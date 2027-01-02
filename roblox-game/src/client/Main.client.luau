@@ -6,6 +6,7 @@ end
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ProximityPromptService = game:GetService("ProximityPromptService")
+local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -97,7 +98,7 @@ local function request(action, ...)
 					local nest = farm and farm:FindFirstChild("Nest" .. tostring(egg.Nest))
 					Juice.Reel(Eggs.ById[egg.Egg], result, if nest then nest.Position else nil)
 				end
-			elseif action == "PlaceEgg" then
+			elseif action == "PlaceEgg" or action == "HotEgg" then
 				Scene.Sound("Craft")
 			elseif action == "Spin" then
 				Ui.Close()
@@ -286,9 +287,9 @@ function Menus.Inventory()
 		end
 		for _, egg in Eggs.List do
 			if amount[egg.Id] then
-				table.insert(eggs, rarityRow({ Key = "egg" .. egg.Id, Short = egg.Name, Count = amount[egg.Id], Color = Ui.Gold, Icon = egg.Model, Title = egg.Name, Sub = "Put it in a nest on your farm", Buttons = { { Text = "To my farm", Enabled = state.Run == nil, Run = function()
+				table.insert(eggs, rarityRow({ Key = "egg" .. egg.Id, Short = egg.Name, Count = amount[egg.Id], Color = Ui.Gold, Icon = egg.Model, Title = egg.Name, Sub = "Put it in a nest on your farm", Buttons = { { Text = "Put in nest", Enabled = state.Run == nil, Run = function()
 					Ui.Close()
-					request("GoToFarm")
+					request("HotEgg", egg.Id)
 				end } } }, egg.Id))
 			end
 		end
@@ -566,6 +567,62 @@ for i, kind in { "Sword", "Staff" } do
 	end
 	hotbar[kind] = { Button = slot, Number = i }
 end
+-- 3, 4, 5 = your eggs, the rarest first. One tap puts an egg into a nest. They are only there while you have eggs.
+local EGG_SLOTS = 3
+local eggSlots, eggCount = {}, nil
+local function useEgg(i)
+	local slot = eggSlots[i]
+	if slot and slot.Button.Visible then
+		request("HotEgg", slot.Egg)
+	end
+end
+for i = 1, EGG_SLOTS do
+	local slot = Ui.Button({ Name = "EggSlot" .. i, Parent = root, Visible = false, AnchorPoint = Vector2.new(0.5, 1), Size = O(82, 78), Text = "", TextSize = 13, TextYAlignment = Enum.TextYAlignment.Bottom, BackgroundColor3 = Ui.Gold }, function()
+		useEgg(i)
+	end)
+	eggSlots[i] = { Button = slot, Egg = nil }
+end
+local function drawEggSlots(p, inRun)
+	local amount, list = {}, {}
+	for _, egg in p.Eggs do
+		if not egg.Nest then
+			amount[egg.Egg] = (amount[egg.Egg] or 0) + 1
+		end
+	end
+	for i = #Eggs.List, 1, -1 do
+		if amount[Eggs.List[i].Id] and #list < EGG_SLOTS and not inRun then
+			table.insert(list, Eggs.List[i])
+		end
+	end
+	-- everything stays in the middle: two weapons (118 wide), then the eggs (90 wide)
+	local left = -(2 * 118 + #list * 90) / 2
+	for _, slot in hotbar do
+		slot.Button.Position = UDim2.new(0.5, left + (slot.Number - 0.5) * 118, 1, -54)
+	end
+	for i, slot in eggSlots do
+		local egg = list[i]
+		slot.Button.Visible = egg ~= nil
+		if egg then
+			slot.Button.Position = UDim2.new(0.5, left + 236 + (i - 0.5) * 90, 1, -54)
+			slot.Button.Text = `{i + 2}  {egg.Id}`
+			slot.Button.BackgroundColor3 = if egg.Id == "Common" then C(150, 160, 190) elseif egg.Id == "Secret" then C(84, 66, 130) else Balance.RarityColor[egg.Id] or Ui.Gold
+			Ui.Badge(slot.Button, if amount[egg.Id] > 1 then "x" .. amount[egg.Id] else nil)
+			if slot.Egg ~= egg.Id then
+				if slot.Picture then
+					slot.Picture:Destroy()
+				end
+				slot.Picture = Icon.Single(egg.Model, nil, { Name = "Picture", Parent = slot.Button, Position = O(14, 0), Size = O(54, 54) })
+			end
+		end
+		slot.Egg = egg and egg.Id
+		if egg and eggCount and (amount[egg.Id] or 0) > (eggCount[egg.Id] or 0) and not Ui.Calm then -- new: it jumps into its place
+			local zoom = slot.Button:FindFirstChildOfClass("UIScale")
+			zoom.Scale = 1.5
+			TweenService:Create(zoom, TweenInfo.new(0.5, Enum.EasingStyle.Bounce, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+		end
+	end
+	eggCount = amount
+end
 
 -------------------------------------------------------------- attack input
 local attackButton = Ui.Button({ Parent = root, Visible = false, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -150, 1, -40), Size = O(120, 120), Text = "ATTACK", TextSize = 22, BackgroundColor3 = Ui.Red })
@@ -595,6 +652,12 @@ UserInputService.InputBegan:Connect(function(input, overUi)
 		useSlot("Sword")
 	elseif input.KeyCode == Enum.KeyCode.Two then
 		useSlot("Staff")
+	elseif input.KeyCode == Enum.KeyCode.Three then
+		useEgg(1)
+	elseif input.KeyCode == Enum.KeyCode.Four then
+		useEgg(2)
+	elseif input.KeyCode == Enum.KeyCode.Five then
+		useEgg(3)
 	end
 end)
 UserInputService.InputEnded:Connect(function(input)
@@ -952,6 +1015,7 @@ local function draw()
 		slot.Button.Text = `{slot.Number}  {kind}` .. (if key then `\n{gearStat(p.Gear[key])}` else "\n-")
 		slot.Button.BackgroundColor3 = if key and p.Equipped.Weapon == key then Ui.Green elseif key then Ui.Wood else Ui.Grey
 	end
+	drawEggSlots(p, run ~= nil)
 	if wasDone == false and p.Tutorial.Done then
 		Ui.Toast(Text.TutorialDone)
 	end

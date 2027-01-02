@@ -590,7 +590,7 @@ function Extra.Init(ctx)
 				request("ReplayTutorial")
 				Ui.Close()
 			end } } })
-			table.insert(rows, { Color = Ui.Blue, Title = "Controls", Sub = "Attack: click, F or R2  |  1 = sword, 2 = staff  |  phone: red button" })
+			table.insert(rows, { Color = Ui.Blue, Title = "Controls", Sub = "Attack: click, F or R2  |  1 = sword, 2 = staff, 3 - 5 = eggs  |  phone: red button" })
 			return { Head = "", Rows = rows }
 		end, tab)
 	end
