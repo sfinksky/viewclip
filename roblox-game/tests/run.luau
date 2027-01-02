@@ -775,6 +775,13 @@ section("client: every menu and effect", function()
 	env.run(env.game:GetService("StarterPlayer").StarterPlayerScripts.LevelUp:FindFirstChild("Main"), "Main")
 	H.Tick(env, 0.5)
 	check("client received state", session ~= nil)
+	local images = {}
+	for _, d in pg:GetDescendants() do
+		if d:IsA("ImageLabel") then
+			images[string.match(d.Parent.Text, "^%a+")] = d.Image
+		end
+	end
+	check("uploaded pictures on the buttons", images.Inventory == "rbxassetid://112313372460159" and images.Skills == "rbxassetid://71027027180187" and images.Pets == "rbxassetid://78460432151774")
 	-- a rich profile, so that every kind of row is drawn
 	local D = env.require(env.game:GetService("ServerScriptService").Services.Dungeon)
 	local myRules = env.require(env.game:GetService("ServerScriptService").Services.Rules)

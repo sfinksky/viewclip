@@ -56,7 +56,7 @@ Nicht gebaut: Custom Animations und Pet Skins (dafür fehlen Animationen und Ent
 | `src/server` | Regeln, Dungeon, Welt, Speichern (hier wird alles entschieden) |
 | `src/client` | Anzeigen, Menüs, Steuerung, Animationen |
 | `audio/` | eigene Musik und Töne |
-| `pictures/` | Spiel-Icon und Knopf-Bilder, mit ForgeGUI gemacht, noch nicht bei Roblox hochgeladen (Nummern später in `src/shared/Config/Pictures.luau`) |
+| `pictures/` | Spiel-Icon und Knopf-Bilder, mit ForgeGUI gemacht, die drei Knopf-Bilder sind bei Roblox hochgeladen, das Icon noch nicht (Nummern in `src/shared/Config/Pictures.luau`) |
 | `tools/`, `tests/` | Datei bauen und automatisch prüfen |
 | `blend/`, `import/`, `previews/`, `blender/` | 3D-Modelle, Importdateien, Bilder, Generator |
 
