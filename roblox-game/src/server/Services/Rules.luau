@@ -9,6 +9,8 @@ local Pets = require(Shared.Config.Pets)
 local Dungeons = require(Shared.Config.Dungeons)
 local Text = require(Shared.Config.Text)
 local Weather = require(Shared.Config.Weather)
+local Stock = require(Shared.Config.Stock)
+local Codes = require(script.Parent.Codes)
 local Eggs = require(Shared.Config.Eggs)
 local Wheel = require(Shared.Config.Wheel)
 local Quests = require(Shared.Config.Quests)
@@ -43,6 +45,7 @@ function Rules.NewProfile(now: number): Profile
 		Weather = { Goal = "Rain", Progress = {}, Tokens = {} },
 		Loadouts = {}, -- "1".."5" -> { Name, Equipped }
 		Entitlements = {}, -- game passes confirmed by Roblox
+		Codes = {}, -- code -> true (already used)
 		Once = {}, -- one-time gifts already given
 		Progress = { HighestRank = "", Clears = {} },
 		Tutorial = { Step = 1, Done = false, Flags = {}, FirstClear = false },
@@ -371,12 +374,12 @@ function Rules.UseLoadout(p: Profile, slot: unknown): (boolean, string?)
 end
 
 -------------------------------------------------------------- eggs and pets
-function Rules.BuyEgg(p: Profile, eggId: unknown): (boolean, string?)
+function Rules.BuyEgg(p: Profile, eggId: unknown, now: number): (boolean, string?)
 	local egg = if type(eggId) == "string" then Eggs.ById[eggId] else nil
 	if not egg then
 		return false, E.Invalid
-	elseif p.Level < Balance.EggLevel[egg.Id] then
-		return false, E.EggLevel
+	elseif not Stock.Has(egg.Id, now) then
+		return false, E.NoStock
 	elseif p.Gold < egg.Price then
 		return false, E.Gold
 	elseif count(p.Eggs) >= Balance.MaxEggs then
@@ -580,6 +583,31 @@ function Rules.Mutate(p: Profile, key: unknown, mutation: unknown, now: number):
 	Rules.Accrue(p, now) -- old rate until now
 	pet.Mutation = kind.Mutation
 	return true, `{Pets.ById[pet.Pet].Name} is now {kind.Mutation}!`
+end
+
+-------------------------------------------------------------- codes
+function Rules.Redeem(p: Profile, text: unknown): (boolean, string?)
+	if type(text) ~= "string" or #text > 40 then
+		return false, E.CodeWrong
+	end
+	local code = string.upper((string.gsub(text, "%s", "")))
+	local reward = Codes[code]
+	if not reward then
+		return false, E.CodeWrong
+	elseif p.Codes[code] then
+		return false, E.CodeUsed
+	end
+	p.Codes[code] = true
+	local parts = {}
+	if reward.Gold then
+		p.Gold += reward.Gold
+		table.insert(parts, `+{Formulas.Comma(reward.Gold)} gold`)
+	end
+	for id, amount in reward.Gems or {} do
+		Rules.AddGem(p, id, amount)
+		table.insert(parts, `+{amount} {Gems.ById[id].Name}`)
+	end
+	return true, "Code works! " .. table.concat(parts, ", ")
 end
 
 -------------------------------------------------------------- quests and titles

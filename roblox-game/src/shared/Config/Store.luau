@@ -1,6 +1,6 @@
 --!strict
 -- Optional Robux extras. Every item is a game pass with a fixed, visible content - never luck.
--- Id = 0 means: not created yet. Such items cannot be bought and the shop stays hidden.
+-- Id = 0 means: not created yet. Such items are shown as "Coming soon" and cannot be bought.
 -- Create the pass at https://create.roblox.com, set its price there and put the real number here.
 export type Item = { Key: string, Id: number, Price: number, Name: string, Text: string, Grants: { string }? }
 local List: { Item } = {

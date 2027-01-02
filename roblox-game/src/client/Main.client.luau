@@ -24,6 +24,7 @@ local Icon = require(script.Parent:WaitForChild("Icon"))
 local Extra = require(script.Parent:WaitForChild("Extra"))
 local Juice = require(script.Parent:WaitForChild("Juice"))
 local Weather = require(Shared.Config.Weather)
+local Stock = require(Shared.Config.Stock)
 local Quests = require(Shared.Config.Quests)
 local Eggs = require(Shared.Config.Eggs)
 local Wheel = require(Shared.Config.Wheel)
@@ -91,6 +92,9 @@ local function request(action, ...)
 				Juice.Wheel(Wheel.List, result.Index, result.Text, Wheel.TurnSeconds)
 			elseif action == "BuyEgg" then
 				showWay("Nest")
+			elseif action == "Redeem" then
+				Scene.Sound("Victory")
+				Juice.Confetti(0.5, 0.45, 30)
 			elseif action == "ClaimQuest" then
 				Juice.Confetti(0.5, 0.45, 22)
 			elseif action == "SpendPoint" then
@@ -365,9 +369,11 @@ function Menus.Blacksmith()
 end
 -- the traders stand in the hub: this menu only shows the way to them
 function Menus.Shop()
-	Ui.Show("Shops", if Extra.HasStore() then { "Traders", "Extras" } else { "Traders" }, function(tab)
-		if tab == "Extras" then
+	Ui.Show("Shops", { "Traders", "Robux", "Codes" }, function(tab)
+		if tab == "Robux" then
 			return Extra.StoreView()
+		elseif tab == "Codes" then
+			return Extra.CodesView()
 		end
 		local rows = {}
 		for _, def in { { "EggShop", "Egg Shop", "Buy pet eggs" }, { "GemSeller", "Gem Seller", "Sell your gems for gold" }, { "Blacksmith", "Blacksmith", "Craft and upgrade swords, staffs and armor" }, { "Wheel", "Lucky Wheel", "A free spin every few hours" } } do
@@ -557,6 +563,8 @@ local function openPlace(kind, value)
 		Menus[value]()
 	elseif kind == "Portal" then
 		Menus.Portal(value)
+	elseif kind == "Wheel" then
+		Extra.Spin()
 	elseif kind == "Menu" then
 		Menus.More()
 	elseif kind == "Nest" then
@@ -618,8 +626,6 @@ local function autoOpen()
 			look(each:FindFirstChild("Counter") or each:FindFirstChild("Pad"), reach, 17)
 		end
 	end
-	local wheel = hub:FindFirstChild("LuckyWheel")
-	look(wheel and wheel:FindFirstChild("Counter"), 7, 13)
 	local farm = ownFarm()
 	for i = 1, 4 do
 		look(farm and farm:FindFirstChild("Nest" .. i), 4.5, 6.5)
@@ -732,6 +738,27 @@ function Extra.SpinWait()
 	local spin = { Played = p.Spin.Played + os.clock() - stateAt, Last = p.Spin.Last }
 	return Formulas.SpinWait({ Spin = spin }, serverTime(), studio)
 end
+-- every five minutes the Egg Shop gets new eggs; a rare one is announced
+local lastStock = nil
+local function checkStock()
+	local t = serverTime()
+	local slot = Stock.Slot(t)
+	if slot == lastStock then
+		return
+	end
+	lastStock = slot
+	if state.Profile.Tutorial.Done then
+		for _, egg in Eggs.List do
+			if Stock.Chance[egg.Id] <= 6 and Stock.Has(egg.Id, t) then
+				Ui.Toast(`{egg.Name} in stock now! Run to the Egg Shop!`)
+				Scene.Sound("Hatch")
+			end
+		end
+	end
+	if Ui.Open and Ui.Open.Title == "Egg Shop" and not Ui.Pressing() then
+		Ui.Refresh()
+	end
+end
 local hatched = 0
 local function drawTimers()
 	local p, t, count = state.Profile, serverTime(), 0
@@ -752,6 +779,7 @@ local function drawTimers()
 			table.insert(parts, `{words}: {math.min(left, Wheel.BoostSeconds)} s`)
 		end
 	end
+	Extra.WheelSign()
 	boostLabel.Visible = #parts > 0 and not waveBox.Visible and not Juice.Hold
 	boostLabel.Text = table.concat(parts, "   ")
 end
@@ -889,6 +917,7 @@ end
 Extra.Init({ Menus = Menus, Request = request, RarityRow = rarityRow, GearName = gearName, ServerTime = serverTime, State = function()
 	return state
 end })
+Juice.Logo(Pictures.Logo or 0)
 task.spawn(Scene.Start) -- waits for the village; the menus work meanwhile
 task.spawn(function() -- ask until the server has loaded our profile
 	while not state do
@@ -924,8 +953,10 @@ RunService.Heartbeat:Connect(function(dt)
 				waveBox.Visible = state.Run ~= nil
 			end
 		end
+		checkStock()
+		Ui.Tick()
 		-- running timers: refresh only the tabs that show one
-		if Ui.Open and not Ui.Pressing() and table.find({ "Nest", "Wheel", "Farm", "Weather" }, Ui.Open.Tab) then
+		if Ui.Open and not Ui.Pressing() and table.find({ "Nest", "Farm", "Weather" }, Ui.Open.Tab) then
 			Ui.Refresh()
 		end
 	end

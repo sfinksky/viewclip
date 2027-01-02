@@ -272,7 +272,7 @@ function Juice.Reel(egg, petId)
 end
 
 -------------------------------------------------------------- the Lucky Wheel
-local R = 190
+-- it stands in the village (Scene turns it); here is only what happens when it stops
 function Juice.Wheel(list, index, text, turnSeconds)
 	local prize = list[index]
 	local function finish()
@@ -289,50 +289,20 @@ function Juice.Wheel(list, index, text, turnSeconds)
 			end
 		end
 	end
-	if calm() then
-		finish()
+	Scene.TurnWheel(index, #list, if calm() then 0 else turnSeconds - 0.7, finish)
+end
+-- the logo of the game, for a moment when you join
+function Juice.Logo(id)
+	if id == 0 then
 		return
 	end
-	local back = cover("WheelShow")
-	local box = Ui.New("Frame", { Parent = back, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.52), Size = O(R * 2, R * 2), BackgroundTransparency = 1, ZIndex = 53 })
-	Ui.Frame({ Parent = box, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = O(R * 2 + 30, R * 2 + 30), BackgroundColor3 = C(255, 198, 50), ZIndex = 53 }, { Ui.New("UICorner", { CornerRadius = UDim.new(1, 0) }), Ui.Stroke(Ui.Line, 5) })
-	local wheel = Ui.New("Frame", { Name = "Turning", Parent = box, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = O(R * 2, R * 2), BackgroundTransparency = 1, ZIndex = 54 })
-	local part, strips = 360 / #list, 16
-	local function spoke(angle, far)
-		local a = math.rad(angle)
-		return UDim2.new(0.5, math.sin(a) * far, 0.5, -math.cos(a) * far)
-	end
-	for i, each in list do
-		for k = 0, strips - 1 do -- every colour is a fan of thin strips
-			local angle = (i - 1) * part + (k + 0.5) * part / strips
-			Ui.Frame({ Parent = wheel, AnchorPoint = Vector2.new(0.5, 0.5), Position = spoke(angle, R / 2), Size = O(math.ceil(2 * math.pi * R / #list / strips) + 2, R), Rotation = angle, BackgroundColor3 = each.Color, ZIndex = 54 })
-		end
-	end
-	for i, each in list do
-		local angle = (i - 0.5) * part
-		Ui.Text({ Parent = wheel, AnchorPoint = Vector2.new(0.5, 0.5), Position = spoke(angle, R * 0.74), Size = O(120, 56), Rotation = angle, Text = each.Sign, TextSize = 46, ZIndex = 56 })
-		Ui.Text({ Parent = wheel, AnchorPoint = Vector2.new(0.5, 0.5), Position = spoke(angle, R * 0.48), Size = O(130, 30), Rotation = angle, Text = each.Name, TextSize = 19, Outline = true, ZIndex = 56 })
-	end
-	Ui.Frame({ Parent = box, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = O(92, 92), BackgroundColor3 = C(255, 198, 50), ZIndex = 57 }, { Ui.New("UICorner", { CornerRadius = UDim.new(1, 0) }), Ui.Stroke(Ui.Line, 4), Ui.Shine() })
-	local pointer = Ui.Frame({ Parent = box, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0, -10), Size = O(34, 34), Rotation = 45, BackgroundColor3 = C(255, 62, 74), ZIndex = 58 }, { Ui.Corner(6), Ui.Stroke(Ui.Line, 4) })
-	local goal = 360 * 6 - (index - 0.5) * part + (math.random() - 0.5) * part * 0.7
-	local start, last, loop = os.clock(), 0, nil
-	loop = RunService.RenderStepped:Connect(function()
-		local t = (os.clock() - start) / (turnSeconds - 0.7)
-		if back.Parent == nil or t >= 1.1 then
-			loop:Disconnect()
-			back:Destroy()
-			finish()
-			return
-		end
-		local angle = goal * (1 - (1 - math.min(1, t)) ^ 4)
-		wheel.Rotation = angle
-		local now = math.floor(angle / 18)
-		if now ~= last then
-			last = now
-			Scene.Sound("Click")
-			Juice.Bump(pointer, 1.2)
-		end
+	local logo = Ui.New("ImageLabel", { Name = "Logo", Parent = root, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.36), Size = O(470, 312), BackgroundTransparency = 1, Image = "rbxassetid://" .. id, ScaleType = Enum.ScaleType.Fit, ZIndex = 70 })
+	Juice.Bump(logo, 1.3)
+	task.spawn(function()
+		task.wait(3)
+		tween(logo, 0.6, { ImageTransparency = 1, Position = UDim2.fromScale(0.5, 0.26) })
+		task.wait(0.7)
+		logo:Destroy()
 	end)
 end
 return Juice

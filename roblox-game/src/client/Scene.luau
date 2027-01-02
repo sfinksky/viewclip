@@ -1137,9 +1137,20 @@ local THEMES = {
 }
 local LOOKS = { -- colour, strength of the tint, darker sky
 	Rain = { C(150, 168, 200), 0.35, 0.25 }, Snow = { C(214, 232, 255), 0.4, 0.1 }, Storm = { C(120, 124, 160), 0.5, 0.45 }, Meteor = { C(170, 130, 220), 0.45, 0.6 }, Eclipse = { C(230, 150, 110), 0.5, 0.7 },
+	Blossom = { C(255, 206, 228), 0.3, 0 }, Sand = { C(236, 200, 140), 0.65, 0.15 }, Rainbow = { C(206, 232, 255), 0.12, 0 }, Aurora = { C(104, 160, 176), 0.5, 0.8 }, Ember = { C(255, 130, 84), 0.5, 0.55 },
 }
 local mix, shown = 0, nil -- soft fade between two kinds of weather
 local cloud, emitter
+local FALL = { -- what falls from the sky
+	Rain = { Color = C(170, 205, 255), Size = 0.5, Squash = 2.4, Speed = 70, Life = 0.8, Rate = 260 },
+	Storm = { Color = C(170, 205, 255), Size = 0.5, Squash = 2.4, Speed = 70, Life = 0.8, Rate = 320 },
+	Snow = { Color = C(255, 255, 255), Size = 0.45, Speed = 10, Life = 5, Spread = 20, Rate = 110 },
+	Blossom = { Color = C(255, 150, 200), Color2 = C(255, 220, 236), Size = 0.6, Speed = 9, Life = 5, Spread = 30, Rate = 90, Clear = 0.1, Wind = Vector3.new(1.5, 0, 0.5) },
+	Sand = { Color = C(240, 204, 140), Size = 0.8, Squash = -1, Speed = 24, Life = 1.8, Spread = 25, Rate = 230, Clear = 0.45, Wind = Vector3.new(22, 0, 6) },
+	Rainbow = { Color = C(255, 244, 170), Size = 0.35, Speed = 8, Life = 5, Spread = 30, Rate = 30, Glow = 1 },
+	Aurora = { Color = C(120, 255, 210), Color2 = C(200, 140, 255), Size = 0.35, Speed = 7, Life = 5, Spread = 30, Rate = 40, Glow = 1 },
+	Ember = { Color = C(255, 220, 90), Color2 = C(255, 60, 20), Size = 0.6, Squash = 1, Speed = 26, Life = 1.7, Spread = 12, Rate = 130, Glow = 1, Clear = 0.1 },
+}
 local function rainfall(kind)
 	if not cloud then
 		cloud = Instance.new("Part")
@@ -1156,19 +1167,74 @@ local function rainfall(kind)
 		emitter.Parent = cloud
 		cloud.Parent = folder
 	end
-	local rain = kind == "Rain" or kind == "Storm"
-	if rain or kind == "Snow" then
-		emitter.Color = ColorSequence.new(if rain then C(170, 205, 255) else C(255, 255, 255))
-		emitter.Size = NumberSequence.new(if rain then 0.5 else 0.45)
-		emitter.Squash = NumberSequence.new(if rain then 2.4 else 0)
-		emitter.Speed = if rain then NumberRange.new(60, 70) else NumberRange.new(7, 10)
-		emitter.Lifetime = if rain then NumberRange.new(0.8) else NumberRange.new(5)
-		emitter.Transparency = NumberSequence.new(0.35)
-		emitter.SpreadAngle = if rain then Vector2.zero else Vector2.new(20, 20)
-		emitter.Rate = (if rain then 260 else 110) * mix * (if Scene.Settings.ReducedEffects then 0.3 else 1)
-		cloud.CFrame = CFrame.new(Workspace.CurrentCamera.CFrame.Position + Vector3.new(0, 34, 0))
+	local fall = FALL[kind or ""]
+	if fall then
+		emitter.Color = ColorSequence.new(fall.Color, fall.Color2 or fall.Color)
+		emitter.Size = NumberSequence.new(fall.Size)
+		emitter.Squash = NumberSequence.new(fall.Squash or 0)
+		emitter.Speed = NumberRange.new(fall.Speed * 0.85, fall.Speed)
+		emitter.Lifetime = NumberRange.new(fall.Life)
+		emitter.LightEmission = fall.Glow or 0
+		emitter.Acceleration = fall.Wind or Vector3.zero
+		emitter.Transparency = NumberSequence.new(fall.Clear or 0.35)
+		emitter.SpreadAngle = Vector2.new(fall.Spread or 0, fall.Spread or 0)
+		emitter.Rate = fall.Rate * mix * (if Scene.Settings.ReducedEffects then 0.3 else 1)
+		cloud.CFrame = CFrame.new(Workspace.CurrentCamera.CFrame.Position + Vector3.new(0, 34, 0) - (fall.Wind or Vector3.zero) * fall.Life)
 	else
 		emitter.Rate = 0
+	end
+end
+-- big things in the sky behind the village: a rainbow, or green and purple northern lights
+local signs = {}
+local function skyPart(list, size, cf, color, clear)
+	local p = Instance.new("Part")
+	p.Name = "SkySign"
+	p.Size, p.CFrame, p.Color = size, cf, color
+	p.Material = Enum.Material.Neon
+	p.Transparency = 1
+	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+	p.Parent = folder
+	table.insert(list, { Part = p, Clear = clear })
+end
+local MAKE = {
+	Rainbow = function(list)
+		for i, color in { C(255, 84, 100), C(255, 160, 50), C(255, 226, 74), C(96, 220, 90), C(64, 180, 255), C(176, 96, 255) } do
+			local radius = 232 - i * 8
+			for k = 0, 23 do
+				local a = math.rad((k + 0.5) * 7.5)
+				skyPart(list, Vector3.new(radius * 0.133, 8, 1), CFrame.new(math.cos(a) * radius, 20 + math.sin(a) * radius, -330) * CFrame.Angles(0, 0, a + math.pi / 2), color, 0.3)
+			end
+		end
+	end,
+	Aurora = function(list)
+		for band, color in { C(70, 240, 180), C(96, 200, 255), C(190, 110, 255) } do
+			for k = -20, 20 do
+				local a = k * 0.34 + band * 1.7
+				local turn = math.atan(math.cos(a) * 30 * 0.34 / 15)
+				local high = 50 + math.sin(k * 0.7 + band) * 14
+				skyPart(list, Vector3.new(15.5 / math.cos(turn), high, 1), CFrame.new(k * 15, 118 + band * 20 + high / 2, -310 + band * 30 + math.sin(a) * 30) * CFrame.Angles(0, -turn, 0), color, 0.55)
+			end
+		end
+	end,
+}
+local function skySigns(kind)
+	for name, make in MAKE do
+		local on = name == kind and mix > 0
+		if on and not signs[name] then
+			signs[name] = {}
+			make(signs[name])
+		end
+		if signs[name] and not on then
+			for _, each in signs[name] do
+				each.Part:Destroy()
+			end
+			signs[name] = nil
+		elseif on then
+			for i, each in signs[name] do
+				local wave = if name == "Aurora" then math.sin(os.clock() * 0.9 + i * 0.5) * 0.14 else 0
+				each.Part.Transparency = 1 - (1 - each.Clear + wave) * mix
+			end
+		end
 	end
 end
 local nextMeteor = 0
@@ -1200,6 +1266,7 @@ function Scene.Sky()
 		Lighting.Ambient, Lighting.OutdoorAmbient = theme.Ambient, theme.Outdoor
 		Lighting.FogColor, Lighting.FogEnd = theme.Fog, theme.Far
 		rainfall(nil)
+		skySigns(nil)
 		return
 	end
 	-- 270 s day, 30 s evening (warm light, never really dark), same clock as the server's egg timers
@@ -1227,9 +1294,73 @@ function Scene.Sky()
 	Lighting.FogColor = C(255, 206, 190):Lerp(C(190, 216, 244), day):Lerp(tint, strength)
 	Lighting.FogEnd = 1600 - 900 * strength
 	rainfall(shown)
+	skySigns(shown)
 	if shown == "Meteor" and mix > 0.5 then
 		meteor()
 	end
+end
+
+-- the Lucky Wheel in the village turns until the prize is under the red pointer; the camera looks at it
+local wheelAngle, wheelParts = 0, nil
+function Scene.TurnWheel(index, count, seconds, done)
+	local hub = Workspace:FindFirstChild("WorldHub")
+	local wheel = hub and hub:FindFirstChild("LuckyWheel")
+	local middle = wheel and wheel:FindFirstChild("Hub")
+	if not middle then
+		done()
+		return
+	end
+	if not wheelParts then
+		wheelParts = { Parts = {}, Offsets = {} }
+		for _, each in wheel:GetChildren() do
+			if each.Name == "Slice" or each.Name == "Light" or each.Name == "Prize" then
+				table.insert(wheelParts.Parts, each)
+				table.insert(wheelParts.Offsets, middle.CFrame:ToObjectSpace(each.CFrame))
+			end
+		end
+	end
+	local from = wheelAngle % 360
+	local part = 360 / count
+	local goal = 360 * 6 - (index - 0.5) * part + (math.random() - 0.5) * part * 0.6
+	local function turn(angle)
+		wheelAngle = angle
+		local frames, now = {}, middle.CFrame * CFrame.Angles(0, 0, math.rad(angle))
+		for i, offset in wheelParts.Offsets do
+			frames[i] = now * offset
+		end
+		Workspace:BulkMoveTo(wheelParts.Parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
+	end
+	if seconds <= 0 then
+		turn(goal)
+		done()
+		return
+	end
+	local camera = Workspace.CurrentCamera
+	local was = camera.CFrame
+	local view = CFrame.lookAt((middle.CFrame * CFrame.new(0, 1, -21)).Position, (middle.CFrame * CFrame.new(0, 1, 0)).Position)
+	camera.CameraType = Enum.CameraType.Scriptable
+	local start, last, loop = os.clock(), 0, nil
+	loop = RunService.RenderStepped:Connect(function()
+		local t = (os.clock() - start) / seconds
+		if t >= 1.1 or Scene.Theme then
+			loop:Disconnect()
+			turn(goal)
+			camera.CameraType = Enum.CameraType.Custom
+			if not Scene.Theme then
+				star((middle.CFrame * CFrame.new(0, 4, -1)).Position, 14, C(255, 226, 74))
+			end
+			done()
+			return
+		end
+		camera.CFrame = was:Lerp(view, math.min(1, t * 8))
+		local angle = from + (goal - from) * (1 - (1 - math.min(1, t)) ^ 4)
+		turn(angle)
+		local now = math.floor(angle / 18)
+		if now ~= last then
+			last = now
+			Scene.Sound("Click")
+		end
+	end)
 end
 
 -- light column of the Portal Animation pass

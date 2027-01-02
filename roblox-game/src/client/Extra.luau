@@ -9,8 +9,9 @@ local Gems = require(Shared.Config.Gems)
 local Pets = require(Shared.Config.Pets)
 local Dungeons = require(Shared.Config.Dungeons)
 local Weather = require(Shared.Config.Weather)
+local Stock = require(Shared.Config.Stock)
 local Eggs = require(Shared.Config.Eggs)
-local Wheel = require(Shared.Config.Wheel)
+local Juice = require(script.Parent:WaitForChild("Juice"))
 local Quests = require(Shared.Config.Quests)
 local Store = require(Shared.Config.Store)
 local Formulas = require(Shared.Util.Formulas)
@@ -115,21 +116,29 @@ function Extra.WeatherView()
 	return { Head = `{if current then `Now: {Weather.ById[current].Name} ({clock(left)}), matching task counts double` else "Next: " .. names[1]}  |  then {names[if current then 1 else 2]}`, Rows = rows }
 end
 
-function Extra.HasStore()
-	return Store.Any()
-end
+-- Robux extras. Without a real pass number (Config.Store) a thing is only announced, nobody can pay.
 function Extra.StoreView()
 	local owned, rows = getState().Profile.Entitlements, {}
 	for _, item in Store.List do
-		if item.Id > 0 then
-			table.insert(rows, { Color = C(240, 190, 80), Title = item.Name, Sub = item.Text, Buttons = { { Text = if owned[item.Key] then "Owned" else `{item.Price} Robux`, Width = 104, Enabled = not owned[item.Key], Run = function()
-				if not owned[item.Key] then
-					request("BuyPass", item.Key) -- opens Roblox's own purchase window
-				end
-			end } } })
-		end
+		local have, open = owned[item.Key], item.Id > 0
+		table.insert(rows, { Color = C(240, 190, 80), Title = item.Name, Sub = item.Text, Buttons = { { Text = if have then "Owned" elseif open then `{item.Price} Robux` else "Coming soon", Width = 130, Enabled = open and not have, Run = function()
+			if not open then
+				Ui.Toast("This comes later. You can not buy it yet.", true)
+			elseif not have then
+				request("BuyPass", item.Key) -- opens Roblox's own purchase window
+			end
+		end } } })
 	end
-	return { Head = "Optional. Fixed content, never luck. The whole game can be played for free.", Rows = rows }
+	return { Head = if Store.Any() then "Optional. Fixed content, never luck. The whole game is free." else "Coming later! You can play the whole game for free.", Rows = rows }
+end
+function Extra.CodesView()
+	return {
+		Head = "Type a code and press REDEEM. Every code works once.",
+		Input = { Hint = "Your code...", Button = "Redeem", Run = function(text)
+			request("Redeem", text)
+		end },
+		Rows = { { Color = Ui.Gold, Title = "Where do I find codes?", Sub = "The makers of the game give them away, for example for updates." } },
+	}
 end
 
 -------------------------------------------------------------- party box on the right
@@ -247,21 +256,24 @@ function Extra.Init(ctx)
 				end
 				return { Head = "Which pet can be in which egg? The chances never change.", Rows = rows, Filter = true }
 			end
+			local t = serverTime()
 			for _, egg in Eggs.List do
-				local level = Balance.EggLevel[egg.Id]
+				local there, chance = Stock.Has(egg.Id, t), Stock.Chance[egg.Id]
 				local names = {}
 				for i = 1, 3 do
 					table.insert(names, if egg.Pool[i] then egg.Pool[i].Pet.Name else nil)
 				end
-				table.insert(rows, rarityRow({ Color = Ui.Gold, Icon = egg.Model, Title = egg.Name, Sub = `{table.concat(names, ", ")}{if #egg.Pool > 3 then " ..." else ""}  |  {clock(Balance.HatchSeconds[egg.Id])}`, Buttons = { if p.Level < level then { Text = `Level {level}`, Width = 130, Enabled = false, Run = function()
-					Ui.Toast(`You need level {level} for this egg.`, true)
+				table.insert(rows, rarityRow({ Color = Ui.Gold, Icon = egg.Model, Title = egg.Name, Sub = `{if chance >= 100 then "Always in stock" else `In stock: {string.format("%g", chance)}%`}  |  opens in {clock(Balance.HatchSeconds[egg.Id])}  |  {table.concat(names, ", ")}{if #egg.Pool > 3 then " ..." else ""}`, Buttons = { if not there then { Text = "Sold out", Width = 130, Enabled = false, Run = function()
+					Ui.Toast(`{egg.Name}: not in stock. Look again in {clock(math.ceil(Stock.Left(serverTime())))}!`, true)
 				end } else { Text = `{comma(egg.Price)} gold`, Width = 130, Enabled = p.Gold >= egg.Price, Run = function()
 					Ui.Confirm(`Buy a {egg.Name} for {comma(egg.Price)} gold?\nYou get 1 of {#egg.Pool} {egg.Id} pets. See "Chances" for all of them.`, "Buy", function()
 						request("BuyEgg", egg.Id)
 					end)
 				end } } }, egg.Id))
 			end
-			return { Head = "Buy an egg and put it in a nest on your farm. Who is inside?", Rows = rows }
+			return { Head = `New eggs in {clock(math.ceil(Stock.Left(t)))}`, Timer = function()
+				return `New eggs in {clock(math.ceil(Stock.Left(serverTime())))}`
+			end, Rows = rows }
 		end)
 	end
 
@@ -312,18 +324,23 @@ function Extra.Init(ctx)
 		end)
 	end
 
-	-------------------------------------------------- Lucky Wheel
-	function Menus.Wheel()
-		Ui.Show("Lucky Wheel", { "Wheel" }, function()
+	-------------------------------------------------- Lucky Wheel: no window, the real wheel turns
+	function Extra.Spin()
+		local wait = Extra.SpinWait()
+		if wait > 0 then
+			Ui.Toast(`Next free spin in {clock(math.ceil(wait))}`, true)
+		elseif not Juice.Hold then
+			request("Spin")
+		end
+	end
+	function Extra.WheelSign()
+		local hub = Workspace:FindFirstChild("WorldHub")
+		local sign = hub and hub:FindFirstChild("LuckyWheel") and hub.LuckyWheel.Counter:FindFirstChild("Timer")
+		if sign then
 			local wait = Extra.SpinWait()
-			local rows = { { Color = Ui.Gold, Title = if wait <= 0 then "Your free spin is ready!" else `Next free spin in {clock(math.ceil(wait))}`, Sub = if getState().Profile.Spin.Last then "One spin every 3 hours, also while you are away" else "The first spin comes after 1 hour of playing", Buttons = { { Text = "SPIN!", Main = true, Width = 130, Enabled = wait <= 0, Run = function()
-				request("Spin")
-			end } } } }
-			for _, prize in Wheel.List do
-				table.insert(rows, { Color = prize.Color, Title = `{prize.Sign} {prize.Name}  -  {prize.Chance}%`, Sub = prize.Text })
-			end
-			return { Head = "Always free. You can win one of these five things:", Rows = rows }
-		end)
+			sign.Label.Text = if Juice.Hold then "Good luck!" elseif wait <= 0 then "Your free spin is ready!" else `Next free spin in {clock(math.ceil(wait))}`
+			sign.Label.TextColor3 = if wait <= 0 then C(120, 255, 100) else C(255, 255, 255)
+		end
 	end
 
 	-------------------------------------------------- one pet

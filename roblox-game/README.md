@@ -17,11 +17,11 @@ Steuerung: WASD laufen, roten **ATTACK**-Knopf oder Maustaste gedrückt halten z
 - **Gruppen** mit bis zu 3 Spielern; jeder bekommt eigene Edelsteine. +10 % XP mit einem Roblox-Freund
 - **Weltboss** Crystal Colossus hinter dem Startpunkt, für alle Level, bis 8 Spieler
 - **Schmied:** 80 Schwerter, 80 Stäbe, 80 Rüstungssets mit je 4 Teilen, Upgrades bis +5, Set-Bonus, Waffen-Meisterschaft bis +10 %
-- **Egg Shop:** 8 Eier, eins pro Seltenheit. In jedem Ei ist ein zufälliges Pet dieser Seltenheit, alle Chancen stehen im Laden unter **Chances**. Eier kosten nur Spielgold, kein Robux
+- **Egg Shop:** 8 Eier, eins pro Seltenheit. In jedem Ei ist ein zufälliges Pet dieser Seltenheit, alle Chancen stehen im Laden unter **Chances**. Eier kosten nur Spielgold, kein Robux, und brauchen kein Level. Alle 5 Minuten neuer Vorrat, auf allen Servern gleich: Common immer, Uncommon 50 %, Rare 25 %, Epic 12 %, Legendary 6 %, Mythical 2,5 %, Secret 0,7 %, Eternal 0,25 % (`src/shared/Config/Stock.luau`)
 - **Nester:** Eier schlüpfen nur in Nestern auf der eigenen Farm (1 frei, 2 mit Gold). Beim Öffnen läuft eine lange Reihe Pets vorbei und bleibt bei deinem stehen
-- **Lucky Wheel:** Glücksrad im Dorf mit 5 Preisen, kostenlos, nach 1 Stunde Spielen, dann alle 3 Stunden. 1 % Chance auf den Goldenen Drachen für die Farm. **In Studio** ist es zum Testen schon nach 1 Minute bereit (`src/shared/Config/Wheel.luau`)
+- **Lucky Wheel:** Glücksrad im Dorf, die 5 Preise stehen auf dem Rad, und es dreht sich selbst (kein Fenster), kostenlos, nach 1 Stunde Spielen, dann alle 3 Stunden. 1 % Chance auf den Goldenen Drachen für die Farm. **In Studio** ist es zum Testen schon nach 1 Minute bereit (`src/shared/Config/Wheel.luau`)
 - **Schneller Start:** Level 4 nach dem ersten Dungeon, Level 10 nach etwa 7
-- **Pets:** Farm bis 5 Plätze, Gold kommt automatisch aufs Konto (auch offline), Begleiter, Größen (nur Aussehen), 5 Wetter-Mutationen durch Aufgaben, fremde Farmen ansehen
+- **Pets:** Farm bis 5 Plätze, Gold kommt automatisch aufs Konto (auch offline), Begleiter, Größen (nur Aussehen), 10 Wetter-Mutationen durch Aufgaben, fremde Farmen ansehen
 - **Mehr:** 22 Quests, Titel, Gem- und Pet-Sammlung, Rangliste des Servers, 2 Ausrüstungs-Presets, Übungspuppe, Suche und Filter, Einstellungen, Tutorial wiederholbar, Tag und Nacht, Wetter
 
 - **Animationen:** fliegende Münzen und hochzählendes Gold, Ei wackelt im Nest, Konfetti, Level-Up, Treffer-Stern mit Würfeln, hüpfende Pets. Weniger davon: **More > Settings > Fewer effects**
@@ -46,8 +46,11 @@ Wer die genauen Blender-Meshes will: in Studio **File > Import** (https://create
 Menüs, Hub, Läden und Mine sind im bunten Cartoon-Stil: dicke Umrisse, glänzende Knöpfe, 3D-Bilder, große drehende Zeichen auf den Dächern.
 Hub, Arenen und der Weltboss sind direkt aus Blöcken gebaut. Der Weltboss ist ein eigener Entwurf, weil der Plan kein Aussehen festlegt.
 
-## Robux-Shop: ausgeschaltet
-In `src/shared/Config/Store.luau` stehen 14 Extras mit festem Inhalt, alle mit `Id = 0`. Solange das so ist, zeigt das Spiel keinen Robux-Shop und niemand kann etwas kaufen. Zum Einschalten: Game Pass selbst anlegen (https://create.roblox.com/docs/production/monetization/passes) und die echte Nummer eintragen. Der Kaufweg ist nicht mit echten Pässen getestet.
+## Robux-Shop: nur Vorschau
+In `src/shared/Config/Store.luau` stehen 14 Extras mit festem Inhalt, alle mit `Id = 0`. Solange das so ist, steht in **Shop > Robux** bei allen „Coming soon“ und niemand kann etwas kaufen. Zum Einschalten: Game Pass selbst anlegen (https://create.roblox.com/docs/production/monetization/passes) und die echte Nummer eintragen. Der Kaufweg ist nicht mit echten Pässen getestet.
+
+**Codes:** in **Shop > Codes** eintippen, jeder Code geht einmal pro Spieler. Die Codes `LEVELUP`, `PUPPY` und `GEMS` sind nur Beispiele und stehen in `src/server/Services/Codes.luau` (nur auf dem Server lesbar).
+
 Nicht gebaut: Custom Animations und Pet Skins (dafür fehlen Animationen und Entwürfe).
 
 ## Aufbau
@@ -58,7 +61,7 @@ Nicht gebaut: Custom Animations und Pet Skins (dafür fehlen Animationen und Ent
 | `src/server` | Regeln, Dungeon, Welt, Speichern (hier wird alles entschieden) |
 | `src/client` | Anzeigen, Menüs, Steuerung, Animationen |
 | `audio/` | eigene Musik und Töne |
-| `pictures/` | Spiel-Icon und Knopf-Bilder, mit ForgeGUI gemacht (Schwert und Stab selbst gezeichnet), die Knopf-Bilder sind bei Roblox hochgeladen, das Icon noch nicht (Nummern in `src/shared/Config/Pictures.luau`) |
+| `pictures/` | Spiel-Icon und Knopf-Bilder, teils mit ForgeGUI gemacht (selbst gezeichnet: Logo, Schwert, Stab, Shop, More, My Farm), die Knopf-Bilder sind bei Roblox hochgeladen, das Icon noch nicht (Nummern in `src/shared/Config/Pictures.luau`) |
 | `tools/`, `tests/` | Datei bauen und automatisch prüfen |
 | `blend/`, `import/`, `previews/`, `blender/` | 3D-Modelle, Importdateien, Bilder, Generator |
 
@@ -72,7 +75,7 @@ Objekte: `ReplicatedStorage` (Shared, VisualAssets, Remotes: RequestAction, Game
 ## Annahmen (Testwerte in `src/shared/Config/Balance.luau`)
 - Skill-Punkt: Strength/Magic +2 % Schaden, Agility +0,5 % Tempo (max. 30 %), Defense +2 Rüstung, Vitality +5 HP
 - Beute-Chancen pro Rang so gewählt, dass die Edelsteine im Schnitt etwa 100 / 400 / 1.500 / 6.000 / 22.500 / 75.000 Gold wert sind. Secret: fest 2 % pro geschafftem S-Dungeon, durch nichts veränderbar
-- Ei-Level, Inkubator-Preise (10.000 / 100.000), Größen-Preise, Quest-Belohnungen, Meisterschaft, Wetter-Aufgaben (5 / 10 / 20 / 40 / 80 Dungeons), Hard-Modus, Weltboss (400 Gold, 200 XP)
+- Ei-Vorrat, Inkubator-Preise (10.000 / 100.000), Größen-Preise, Quest-Belohnungen, Meisterschaft, Wetter-Aufgaben (5 bis 100 Dungeons, x1,5 bis x10 Gold), Hard-Modus, Weltboss (400 Gold, 200 XP)
 - Jede fertige Quest gibt +2 % kostenloses Glück für normale Edelsteine, höchstens 2x
 - HP heilen im Hub und Dungeon langsam nach (Roblox-Standard)
 - Maximal 8 Spieler: muss beim späteren Veröffentlichen in den Spiel-Einstellungen gesetzt werden

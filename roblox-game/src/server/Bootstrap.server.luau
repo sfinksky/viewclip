@@ -150,7 +150,6 @@ local function freePlot(session)
 		end
 		plot:SetAttribute("Owner", 0)
 		setSign(plot, `Free Farm {session.Plot}`)
-		plot.GoldChest.Gold.Label.Text = ""
 	end
 	clearPets(session.Player.UserId)
 end
@@ -484,6 +483,14 @@ local Actions = {
 		end
 		return true
 	end,
+	Redeem = function(session, text)
+		local t = os.clock()
+		if t < (session.NextCode or 0) then
+			return false, E.CodeWait
+		end
+		session.NextCode = t + 3 -- nobody can try out thousands of codes
+		return Rules.Redeem(session.Profile, text)
+	end,
 	LeaveDungeon = Dungeon.Leave,
 	RetryDungeon = Dungeon.Retry,
 	SellGem = atShop("GemSeller", function(session, id, amount, confirmed)
@@ -496,7 +503,7 @@ local Actions = {
 		return Rules.Upgrade(session.Profile, key, plus)
 	end),
 	BuyEgg = atShop("EggShop", function(session, id)
-		return Rules.BuyEgg(session.Profile, id)
+		return Rules.BuyEgg(session.Profile, id, now())
 	end),
 	Equip = gearChange(Rules.Equip),
 	Unequip = gearChange(Rules.Unequip),
@@ -729,11 +736,6 @@ RunService.Heartbeat:Connect(function(dt)
 			if session.FarmTick >= 3 and session.Earned > 0 then
 				Dungeon.Feedback("Farm", { Player = session.Player, Gold = session.Profile.Gold, Amount = session.Earned })
 				session.FarmTick, session.Earned = 0, 0
-			end
-			local plot = plotModel(session)
-			if plot then
-				local rate = Rules.GoldPerSecond(session.Profile)
-				plot.GoldChest.Gold.Label.Text = if rate > 0 then `+{rate} gold/s\nautomatic` else ""
 			end
 		end
 	end

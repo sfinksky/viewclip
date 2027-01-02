@@ -245,7 +245,25 @@ section("new player, tutorial from start to end", function()
 	moveTo(anna, hub.Shops.EggShop.Counter)
 	H.now = math.ceil(H.now / 300) * 300 + 10 -- daytime
 	check("buy puppy", call(anna, "BuyEgg", "Common"))
-	check("no Mythical at level 1", not call(anna, "BuyEgg", "Mythical"))
+	local Stock = server.require(server.game:GetService("ReplicatedStorage").Shared.Config.Stock)
+	s.Profile.Gold += 1e7
+	for _, id in { "Uncommon", "Epic", "Secret" } do -- no level is needed, only luck with the stock
+		local before = s.Profile.Gold
+		check("stock decides: " .. id, (call(anna, "BuyEgg", id) == true) == Stock.Has(id, H.now), id)
+		for key, each in s.Profile.Eggs do
+			if each.Egg == id then
+				s.Profile.Eggs[key] = nil
+			end
+		end
+		s.Profile.Gold = before
+	end
+	s.Profile.Gold -= 1e7
+	check("wrong code", not call(anna, "Redeem", "nope") and not call(anna, "Redeem", "LEVELUP"))
+	H.now += 4
+	local beforeCode = s.Profile.Gold
+	check("code works once", call(anna, "Redeem", " level up ") == true and s.Profile.Gold >= beforeCode + 500 and s.Profile.Codes.LEVELUP)
+	H.now += 4
+	check("not twice", not call(anna, "Redeem", "LEVELUP"))
 	local egg = next(state(anna).Profile.Eggs)
 	local nest = hub.FarmPlots:FindFirstChild("Plot" .. state(anna).Plot).Nest1
 	check("does not hatch in the bag", not call(anna, "ClaimEgg", egg))
@@ -281,7 +299,7 @@ section("cheating and wrong input", function()
 	end
 	for _, args in {
 		{ "SellGem", "gold", 1 }, { "SellGem", nil, nil }, { "Craft", "Gold", "common_jade" }, { "Craft", {}, {} }, { "Upgrade", "nope", 0 }, { "Equip", "g999" }, { "Equip", {} }, { "Unequip", "Weapon" },
-		{ "SpendPoint", "Gold" }, { "SpendPoint", "__index" }, { "ClaimEgg", "x" }, { "PlacePet", "x" }, { "RemovePet", nil }, { "BuyFarmSlot" }, { "EnterDungeon", {} }, { "LeaveDungeon" }, { "RetryDungeon" }, { "PartyJoin", 5 }, { "PartyStart" }, { "PartyReady", true }, { "PartyCreate", "Z" }, { "EnterWorld" }, { "PlaceEgg", 5 }, { "PlaceEgg", "x", "1" }, { "PlaceEgg", "x", 1e9 }, { "Spin" }, { "BuyEgg", "egg_puppy" }, { "BuyIncubator" }, { "SetCompanion", "x" }, { "SetSize", "p1", "Huge" }, { "Mutate", "p1", "Rainborn" }, { "SetWeatherGoal", "Sun" }, { "ClaimQuest", "clear_s" }, { "ClaimQuest", {} }, { "SetTitle", "VIP" }, { "SetTitle", {} }, { "SetSetting", "Gold", true }, { "SaveLoadout", 3 }, { "UseLoadout", 1 }, { "BuyPass", "Vip" }, { "SetEntitlements", "Vip" }, { "Hack" }, { 5 }, { "Attack", 9999 },
+		{ "SpendPoint", "Gold" }, { "SpendPoint", "__index" }, { "ClaimEgg", "x" }, { "PlacePet", "x" }, { "RemovePet", nil }, { "BuyFarmSlot" }, { "EnterDungeon", {} }, { "LeaveDungeon" }, { "RetryDungeon" }, { "PartyJoin", 5 }, { "PartyStart" }, { "PartyReady", true }, { "PartyCreate", "Z" }, { "EnterWorld" }, { "PlaceEgg", 5 }, { "PlaceEgg", "x", "1" }, { "PlaceEgg", "x", 1e9 }, { "Spin" }, { "BuyEgg", "egg_puppy" }, { "BuyIncubator" }, { "SetCompanion", "x" }, { "SetSize", "p1", "Huge" }, { "Mutate", "p1", "Rainborn" }, { "SetWeatherGoal", "Sun" }, { "ClaimQuest", "clear_s" }, { "ClaimQuest", {} }, { "SetTitle", "VIP" }, { "SetTitle", {} }, { "SetSetting", "Gold", true }, { "SaveLoadout", 3 }, { "UseLoadout", 1 }, { "BuyPass", "Vip" }, { "Redeem", {} }, { "Redeem" }, { "SetEntitlements", "Vip" }, { "Hack" }, { 5 }, { "Attack", 9999 },
 	} do
 		check("rejected " .. tostring(args[1]) .. " " .. tostring(args[2]), not call(anna, table.unpack(args)))
 	end
@@ -338,10 +356,10 @@ section("combat rules", function()
 end)
 
 section("farm ledger, saving, two servers", function()
-	local gold = state(anna).Profile.Gold
+	local gold, rate = state(anna).Profile.Gold, state(anna).Derived.Rate -- the hatched pet is random
 	H.Tick(server, 100)
 	local got = state(anna).Profile.Gold - gold
-	check("about 100 gold in 100 s", got >= 99 and got <= 103, got)
+	check("gold of 100 s", rate >= 1 and got >= 99 * rate - 1 and got <= 103 * rate + 1, got)
 	check("nothing is left waiting", state(anna).Profile.Farm.Pending < 1)
 	gold = state(anna).Profile.Gold
 
@@ -368,11 +386,11 @@ section("farm ledger, saving, two servers", function()
 	local again = H.Join(second, 101, "Anna")
 	H.Tick(second, 0.3)
 	local s = latest[101]
-	check("offline gold for one hour", s.Profile.Gold - gold >= 3600 and s.Profile.Gold - gold < 3640, s.Profile.Gold - gold)
+	check("offline gold for one hour", s.Profile.Gold - gold >= 3600 * rate - 1 and s.Profile.Gold - gold < 3640 * rate, s.Profile.Gold - gold)
 	H.Leave(second, again)
 	again = H.Join(second, 101, "Anna")
 	H.Tick(second, 0.3)
-	check("rejoin does not pay twice", latest[101].Profile.Gold - gold < 3650, latest[101].Profile.Gold - gold)
+	check("rejoin does not pay twice", latest[101].Profile.Gold - gold < 3650 * rate, latest[101].Profile.Gold - gold)
 	H.close()
 	task.wait(0.05)
 	check("shutdown saves and releases", serde.decode("json", H.store.player_101).Lock == nil)
@@ -442,7 +460,7 @@ section("special rules", function()
 	p.Gold = 1000
 	check("upgrade", Rules.Upgrade(p, "g1", 0) and not Rules.Upgrade(p, "g1", 0) and p.Gear.g1.Plus == 1)
 	p.Gold = 300
-	check("two eggs", Rules.BuyEgg(p, "Common") and Rules.BuyEgg(p, "Common") and p.Gold == 250)
+	check("two eggs", Rules.BuyEgg(p, "Common", 0) and Rules.BuyEgg(p, "Common", 0) and p.Gold == 250)
 	local keys = {}
 	for key in p.Eggs do
 		table.insert(keys, key)
@@ -643,13 +661,30 @@ section("shop plan, weather, pets, quests, passes", function()
 	check("size switch is free later", Rules.SetSize(p, "a", "Normal") and Rules.SetSize(p, "a", "Giant") and p.Gold == gold)
 	check("companion", Rules.SetCompanion(p, "b") and p.Equipped.Companion == "b" and Rules.SetCompanion(p, nil) and p.Equipped.Companion == nil)
 	local count = {}
-	for t = 0, 6000, 30 do
+	for t = 0, 9600, 30 do
 		local w = Weather.At(t)
 		if w then
 			count[w] = true
 		end
 	end
-	check("every weather appears", count.Rain and count.Snow and count.Storm and count.Meteor and count.Eclipse)
+	for _, kind in Weather.List do
+		check("weather appears: " .. kind.Id, count[kind.Id] and Weather.ByMutation[kind.Mutation] == kind)
+	end
+	check("ten kinds of weather", #Weather.List == 10)
+	local Stock = server.require(RS.Shared.Config.Stock)
+	local seen, slots = {}, 200000
+	for i = 1, slots do
+		for id in Stock.Chance do
+			seen[id] = (seen[id] or 0) + (if Stock.Has(id, (5900000 + i) * 300) then 1 else 0)
+		end
+	end
+	for id, chance in Stock.Chance do
+		check("stock chance " .. id, math.abs(seen[id] / slots * 100 - chance) < 0.12 + chance * 0.03, seen[id] / slots * 100)
+	end
+	check("same stock for five minutes", Stock.Has("Rare", 3000) == Stock.Has("Rare", 3299) and Stock.Left(3299) == 1)
+	check("unknown egg is never there", not Stock.Has("Gold", 0))
+	check("codes: junk", not Rules.Redeem(p, 5) and not Rules.Redeem(p, "") and not Rules.Redeem(p, string.rep("A", 1e5)) and not Rules.Redeem(p, "__index"))
+	check("codes: gems", Rules.Redeem(p, "gems") and not Rules.Redeem(p, "GEMS"))
 
 	check("quest not done", not Rules.ClaimQuest(p, "clear_d"))
 	Rules.CompleteDungeon(p, "D", now, math.random)
@@ -831,10 +866,10 @@ section("client: every menu and effect", function()
 	local images = {}
 	for _, d in pg:GetDescendants() do
 		if d:IsA("ImageLabel") then
-			images[string.match(d.Parent.Text, "%a+")] = d.Image
+			images[if d.Parent:IsA("TextButton") then string.match(d.Parent.Text, "%a+") else d.Name] = d.Image
 		end
 	end
-	check("uploaded pictures on the buttons", images.Inventory == "rbxassetid://112313372460159" and images.Skills == "rbxassetid://71027027180187" and images.Pets == "rbxassetid://78460432151774" and images.Sword == "rbxassetid://83497299906128" and images.Staff == "rbxassetid://85643993119451")
+	check("uploaded pictures on the buttons", images.Logo == "rbxassetid://128027359285858" and images.Shop ~= "" and images.More ~= "" and images.My ~= "" and images.Inventory == "rbxassetid://112313372460159" and images.Skills == "rbxassetid://71027027180187" and images.Pets == "rbxassetid://78460432151774" and images.Sword == "rbxassetid://83497299906128" and images.Staff == "rbxassetid://85643993119451")
 	-- a rich profile, so that every kind of row is drawn
 	local D = env.require(env.game:GetService("ServerScriptService").Services.Dungeon)
 	local myRules = env.require(env.game:GetService("ServerScriptService").Services.Rules)
@@ -847,8 +882,8 @@ section("client: every menu and effect", function()
 	end
 	myRules.Craft(p, "Chest", "common_fluorite", true)
 	myRules.Craft(p, "Staff", "common_aquamarine", true)
-	myRules.BuyEgg(p, "Common")
-	myRules.BuyEgg(p, "Common")
+	myRules.BuyEgg(p, "Common", 0)
+	myRules.BuyEgg(p, "Common", 0)
 	p.Pets.p90, p.Pets.p91 = { Pet = "pet_lamb" }, { Pet = "pet_null_dragon" }
 	H.Call(env, player, "PlacePet", "p90")
 	H.Call(env, player, "PlacePet", "p91")
@@ -953,6 +988,14 @@ section("client: every menu and effect", function()
 	end
 	press("Gear", window)
 	shoot("inventory")
+	check("robux shop only announces", press("Shop") and press("Robux", window) and rows() == 14, rows())
+	shoot("robux")
+	check("codes", press("Codes", window) and rows() == 1)
+	local typed = window:FindFirstChild("Typed", true)
+	typed.Text = "puppy"
+	shoot("codes")
+	check("redeem", press("Redeem", window) and p.Codes.PUPPY and typed.Text == "")
+	press("X")
 	check("shop guide", press("Shop") and rows() == 4 and press("Show way", window) and not window.Visible)
 	check("skills", press("Skills (9)") and rows() == 5, rows())
 	shoot("skills")
@@ -991,7 +1034,7 @@ section("client: every menu and effect", function()
 		shoot("pets_" .. tab)
 	end
 	press("My Pets", window)
-	check("pet details", press("More", window) and rows() == 9, rows())
+	check("pet details", press("More", window) and rows() == 14, rows())
 	shoot("pet")
 	check("apply rain", press("Apply", window) and press("Apply", gui.Root:FindFirstChild("Confirm")))
 	H.Tick(env, 0.3)
@@ -1118,21 +1161,46 @@ section("client: every menu and effect", function()
 	-- the Lucky Wheel
 	player.Character.HumanoidRootPart.CFrame = CFrame.new(live.LuckyWheel.Counter.CFrame.Position + Vector3.new(0, 2, 3))
 	H.Tick(env, 1)
-	check("wheel menu opens by itself", window.Visible and rows() == 6, rows())
-	check("wheel is not ready yet", not H.Call(env, player, "Spin"))
+	check("no window at the wheel", not window.Visible)
+	local wheel, sign = live.LuckyWheel, live.LuckyWheel.Counter.Timer.Label
+	local names = {}
+	for _, each in wheel:GetChildren() do
+		if each.Name == "Prize" then
+			table.insert(names, each)
+		end
+	end
+	check("five prizes on the wheel", #names == 5 and #names[1].Words:GetChildren() == 3)
+	check("sign with the time", string.find(sign.Text, "Next free spin in") ~= nil, sign.Text)
+	local button = wheel.Counter:FindFirstChildOfClass("ProximityPrompt")
+	prompts.PromptTriggered:Fire(button, player)
+	check("wheel is not ready yet", p.Spin.Last == nil and not H.Call(env, player, "Spin"))
 	p.Spin.Played = 4000
 	H.Tick(env, 2)
 	env.game:GetService("ReplicatedStorage").Remotes.GameState.OnClientEvent:Fire(session)
-	shoot("wheelmenu")
-	check("spin", press("SPIN!", window) and p.Spin.Last ~= nil)
-	local show = gui.Root:FindFirstChild("WheelShow")
-	check("wheel is drawn", show ~= nil)
+	H.Tick(env, 0.3)
+	check("sign says ready", string.find(sign.Text, "ready") ~= nil, sign.Text)
+	local before = names[1].CFrame
+	prompts.PromptTriggered:Fire(button, player)
+	task.wait()
+	check("spin without a window", p.Spin.Last ~= nil and not window.Visible)
 	H.now += 2
 	RENDER:Fire(0.016)
-	shoot("wheel")
+	check("the real wheel turns", names[1].CFrame ~= before)
 	H.now += 8
 	RENDER:Fire(0.016)
-	check("wheel ends with a banner", gui.Root:FindFirstChild("WheelShow") == nil and gui.Root:FindFirstChild("Banner") ~= nil)
+	local top, high = nil, -1e9 -- the prize under the pointer is the one in the banner
+	for i, each in names do
+		if each.CFrame.Position.Y > high then
+			top, high = i, each.CFrame.Position.Y
+		end
+	end
+	local banner = gui.Root:FindFirstChild("Banner")
+	local said = ""
+	for _, each in if banner then banner:GetDescendants() else {} do
+		said ..= if each:IsA("TextLabel") then each.Text .. " " else ""
+	end
+	local WheelList = env.require(env.game:GetService("ReplicatedStorage").Shared.Config.Wheel).List
+	check("pointer shows the prize", string.find(said, WheelList[top].Name, 1, true) ~= nil or WheelList[top].Chance == 1, said)
 	H.Tick(env, 3)
 	shoot("afterwheel")
 	H.freeze = false

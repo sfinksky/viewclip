@@ -61,7 +61,6 @@ Balance.StartFarmSlots = 2
 Balance.FarmSlotPrice = { [3] = 2500, [4] = 25000, [5] = 150000 } :: { [number]: number } -- TEST
 Balance.StartIncubators = 1
 Balance.IncubatorPrice = { [2] = 10000, [3] = 100000 } :: { [number]: number } -- TEST
-Balance.EggLevel = { Common = 1, Uncommon = 10, Rare = 25, Epic = 40, Legendary = 60, Mythical = 70, Secret = 80, Eternal = 95 } :: { [string]: number } -- TEST
 -- Size is only looks: a fixed price, no better income.
 Balance.Sizes = { "Normal", "Giant", "Titan" }
 Balance.SizeScale = { Normal = 1, Giant = 1.45, Titan = 2 } :: { [string]: number }

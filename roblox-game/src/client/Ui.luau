@@ -15,7 +15,7 @@ local THEME = { Inventory = C(54, 132, 255), ["Pets & Farm"] = C(66, 196, 74), S
 -- a picture for every tab, so that nobody has to read
 local SIGN = {
 	Gems = "💎", Gear = "⚔️", Pets = "🐶", Eggs = "🥚", Presets = "👕", ["My Pets"] = "🐶", Farm = "🏡", Weather = "🌦️", Stats = "💪", Mastery = "🏅", Sell = "💰", Helmet = "⛑️", Chest = "🛡️", Legs = "👖", Boots = "👢", Sword = "🗡️", Staff = "🪄",
-	Upgrade = "⬆️", Traders = "🛒", Extras = "🎁", Quests = "📜", Titles = "👑", Players = "👥", Settings = "⚙️", Play = "▶️", Parties = "👥", Nest = "🥚", Chances = "🎲", Wheel = "🎡", Details = "🐾",
+	Upgrade = "⬆️", Traders = "🛒", Robux = "🎁", Codes = "🔑", Quests = "📜", Titles = "👑", Players = "👥", Settings = "⚙️", Play = "▶️", Parties = "👥", Nest = "🥚", Chances = "🎲", Wheel = "🎡", Details = "🐾",
 }
 Ui.Calm = false -- set by Main: fewer animations
 Ui.Press = nil -- set by Main: start of the button text the tutorial is waiting for
@@ -233,6 +233,16 @@ end)
 search.FocusLost:Connect(function()
 	Ui.Refresh()
 end)
+-- one line to type something (codes); it stays while the list below is drawn again
+local inputBar = Ui.New("Frame", { Name = "InputBar", Parent = paper, Visible = false, Position = UDim2.fromOffset(10, 46), Size = UDim2.new(1, -20, 0, 52), BackgroundTransparency = 1, ZIndex = 12 })
+local typed = Ui.New("TextBox", { Name = "Typed", Parent = inputBar, Size = UDim2.new(1, -170, 1, 0), Text = "", ClearTextOnFocus = false, Font = Enum.Font.GothamBold, TextSize = 22, TextColor3 = Ui.Ink, BackgroundColor3 = Color3.new(1, 1, 1), ZIndex = 13 }, { Ui.Corner(10), Ui.Stroke(Ui.Line, 2) })
+local onInput = nil
+local inputButton = Ui.Button({ Parent = inputBar, AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0), Size = UDim2.fromOffset(158, 52), TextSize = 21, Text = "", ZIndex = 13 }, function()
+	if onInput and typed.Text ~= "" then
+		onInput(typed.Text)
+		typed.Text = ""
+	end
+end)
 local function filtered(rows)
 	local result, word, rarity = {}, string.lower(search.Text), RARITIES[filter.Rarity]
 	for _, row in rows do
@@ -293,7 +303,13 @@ function Ui.Refresh()
 	-- searching only makes sense in a long list
 	view.Filter = view.Filter and (#view.Rows > 8 or filter.Rarity > 1 or search.Text ~= "")
 	filterBar.Visible = view.Filter == true
-	local top = if view.Filter then 84 elseif tip.Visible then 44 else 8
+	open.Timer = view.Timer
+	inputBar.Visible = view.Input ~= nil
+	onInput = view.Input and view.Input.Run
+	if view.Input then
+		typed.PlaceholderText, inputButton.Text = view.Input.Hint, view.Input.Button
+	end
+	local top = if view.Input then 106 elseif view.Filter then 84 elseif tip.Visible then 44 else 8
 	list.Position = UDim2.fromOffset(8, top)
 	list.Size = UDim2.new(1, -16, 1, -top - 6)
 	rarityButton.Text = "Rarity: " .. RARITIES[filter.Rarity]
@@ -360,6 +376,12 @@ function Ui.Refresh()
 	end
 	window.Visible = true
 	shade.Visible = true
+end
+-- only the yellow line on top: for a running clock
+function Ui.Tick()
+	if Ui.Open and Ui.Open.Timer then
+		head.Text = Ui.Open.Timer()
+	end
 end
 function Ui.Show(name, tabNames, draw, tab)
 	search.Text = ""

@@ -341,18 +341,11 @@ local function plot(parent, index, cf)
 	fence(0, 21.5, 43)
 	fence(-13, -21.5, 17)
 	fence(13, -21.5, 17)
-	house(m, cf * CFrame.new(-12, 0.5, 15), 10, 8, 6, C(255, 236, 190), if index % 2 == 0 then C(244, 74, 74) else C(54, 140, 255))
 	-- name sign
 	local sign = part(m, "Sign", Vector3.new(8, 3, 0.5), cf * CFrame.new(8.5, 4, -22.2), WOOD, M.SmoothPlastic, deco({ CastShadow = true }))
 	part(m, "SignPost", Vector3.new(0.6, 3, 0.6), cf * CFrame.new(8.5, 1.6, -22), DARKWOOD, M.SmoothPlastic, deco())
 	board(sign, "Title", `Free Farm {index}`, PARCH, 2.8, 13, 2.4)
 	prompt(sign, "Look at pets", "Farm", "Farm", tostring(index))
-	-- gold collection chest
-	local chest = part(m, "GoldChest", Vector3.new(4, 2.2, 2.8), cf * CFrame.new(12, 1.7, 14), DARKWOOD, M.SmoothPlastic)
-	part(m, "ChestLid", Vector3.new(4.2, 0.9, 3), cf * CFrame.new(12, 3.2, 14), WOOD, M.SmoothPlastic, deco())
-	part(m, "ChestGold", Vector3.new(0.9, 1, 0.3), cf * CFrame.new(12, 2.6, 12.5), GOLD, M.Metal, deco())
-	disc(m, "ChestRing", 8, 0.2, cf * CFrame.new(12, 0.7, 14), GOLD, M.Neon, deco({ Transparency = 0.5 }))
-	board(chest, "Gold", "", C(255, 220, 110), 4, 10, 2)
 	-- nests for eggs at the entrance; locked ones are pale (the server colours them)
 	for i = 1, World.Nests do
 		local at = cf * CFrame.new(-17 + (i - 1) % 2 * 7 + math.floor((i - 1) / 2) * 27, 0.6, -14)
@@ -700,13 +693,38 @@ function World.BuildHub(): Model
 				local turn = math.rad(((i - 1) * 8 + k + 0.5) * 9)
 				part(m, "Slice", Vector3.new(1, 5.9, 0.3), middle * CFrame.Angles(0, 0, turn) * CFrame.new(0, 2.95, (k % 2) * 0.05 - i * 0.02), prize.Color, M.SmoothPlastic, deco())
 			end
+			-- what you can win stands on the wheel itself
+			local panel = part(m, "Prize", Vector3.new(3.8, 3.6, 0.1), middle * CFrame.Angles(0, 0, math.rad((i - 0.5) * 72)) * CFrame.new(0, 3.9, -0.32), prize.Color, M.SmoothPlastic, deco({ Transparency = 1 }))
+			local gui = Instance.new("SurfaceGui")
+			gui.Name = "Words"
+			gui.Face = Enum.NormalId.Front
+			gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+			gui.PixelsPerStud = 60
+			gui.LightInfluence = 0
+			for _, line in { { prize.Sign, 0, 0.5 }, { prize.Name, 0.5, 0.27 }, { `{prize.Chance}%`, 0.77, 0.22 } } do
+				local words = Instance.new("TextLabel")
+				words.BackgroundTransparency = 1
+				words.Position = UDim2.fromScale(0, line[2])
+				words.Size = UDim2.fromScale(1, line[3])
+				words.Text = line[1]
+				words.TextScaled = true
+				words.FontFace = Font.fromEnum(Enum.Font.FredokaOne)
+				words.TextColor3 = C(255, 255, 255)
+				local outline = Instance.new("UIStroke")
+				outline.Thickness = 4
+				outline.Color = C(20, 15, 34)
+				outline.Parent = words
+				words.Parent = gui
+			end
+			gui.Parent = panel
 			ball(m, "Light", 1, middle * CFrame.Angles(0, 0, math.rad((i - 1) * 72)) * CFrame.new(0, 6.2, -0.2), C(255, 255, 255), M.Neon, deco())
 		end
 		ball(m, "Hub", 2.4, middle, GOLD)
 		part(m, "Pointer", Vector3.new(1.5, 1.5, 0.6), middle * CFrame.new(0, 7, -0.5) * CFrame.Angles(0, 0, math.rad(45)), C(255, 62, 74), M.SmoothPlastic, deco())
 		local counter = part(m, "Counter", Vector3.new(5, 2.4, 1.6), cf * CFrame.new(0, 1.5, -2.4), C(255, 84, 132), M.SmoothPlastic)
-		board(counter, "Title", "LUCKY WHEEL", C(255, 236, 90), 14.5, 16, 3)
-		prompt(counter, "Spin", "Lucky Wheel", "Shop", "Wheel")
+		board(counter, "Title", "LUCKY WHEEL", C(255, 236, 90), 16.2, 16, 3)
+		board(counter, "Timer", "One free spin every few hours", C(255, 255, 255), 13.9, 13, 1.5)
+		prompt(counter, "Spin", "Lucky Wheel", "Wheel", "Wheel")
 	end
 
 	-- training area and reserved places (announced for later updates)
