@@ -96,8 +96,43 @@ end
 
 -------------------------------------------------------------- big signs over the shops turn slowly
 local spinning = {}
-local function collectSpinning()
-	for _, model in Workspace:WaitForChild("WorldHub"):GetDescendants() do
+local keepers = {}
+local function waitForHub()
+	local hub = Workspace:WaitForChild("WorldHub")
+	local start = os.clock()
+	for _, name in { "Portals", "Shops", "Bouncers" } do
+		local group = hub:WaitForChild(name)
+		while #group:GetDescendants() < (hub:GetAttribute(name) or 0) and os.clock() - start < 20 do
+			task.wait(0.1)
+		end
+	end
+	return hub
+end
+-- one broken effect must never stop the others (and the tutorial arrow)
+local warned = {}
+local function safe(name, run, ...)
+	local ok, problem = pcall(run, ...)
+	if not ok and not warned[name] then
+		warned[name] = true
+		warn(`[LEVEL UP] {name}: {problem}`)
+	end
+end
+local function collectSpinning(hub)
+	for _, model in hub:GetDescendants() do
+		if model:IsA("Model") and model:GetAttribute("Keeper") then
+			local torso = model:FindFirstChild("Keeper")
+			if torso then
+				local each = { Kind = model:GetAttribute("Keeper"), Base = torso.CFrame, Shoulder = model:GetAttribute("Shoulder"), Parts = {}, Frames = {}, Arms = {}, At = #keepers }
+				for _, part in model:GetDescendants() do
+					if part:IsA("BasePart") then
+						table.insert(each.Parts, part)
+						table.insert(each.Frames, torso.CFrame:Inverse() * part.CFrame)
+						table.insert(each.Arms, part:GetAttribute("Arm") == true)
+					end
+				end
+				table.insert(keepers, each)
+			end
+		end
 		if model:IsA("Model") and model:GetAttribute("Spin") then
 			local center, parts, count = Vector3.zero, {}, 0
 			for _, part in model:GetDescendants() do
@@ -115,6 +150,25 @@ local function collectSpinning()
 				table.insert(spinning, { Middle = middle, Parts = parts, Frames = frames })
 			end
 		end
+	end
+end
+-- the people at the stands breathe, sway and move one arm
+local function moveKeepers(now)
+	if Scene.Theme or Scene.Settings.ReducedEffects then
+		return
+	end
+	for _, each in keepers do
+		local t = now + each.At * 1.7
+		local body = each.Base * CFrame.new(0, math.abs(math.sin(t * 1.5)) * 0.14, 0) * CFrame.Angles(0, math.sin(t * 0.7) * 0.16, math.sin(t * 1.5) * 0.03)
+		local angle = if each.Kind == "Smith" then math.max(0, math.sin(t * 4)) * 0.9 -- hammering
+			elseif each.Kind == "Opa" then math.sin(t * 2) * 0.1
+			else 0.9 + math.sin(t * 6) * 0.3 * math.max(0, math.sin(t * 0.9)) -- waving
+		local arm = body * CFrame.new(each.Shoulder) * CFrame.Angles(angle, 0, 0) * CFrame.new(-each.Shoulder)
+		local frames = {}
+		for i, frame in each.Frames do
+			frames[i] = (if each.Arms[i] then arm else body) * frame
+		end
+		Workspace:BulkMoveTo(each.Parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
 	end
 end
 local function spin(now)
@@ -612,18 +666,11 @@ function Scene.Feedback(kind, data)
 		end
 	end
 end
-function Scene.Coin(data)
-	Scene.Sound("Drop")
-	debris(data.Position, C(255, 214, 60), 8, 14, 0.5)
-	star(data.Position, 4, C(255, 236, 120))
-	local anchor = Instance.new("Attachment")
-	anchor.Parent = Workspace.Terrain
-	anchor.WorldPosition = data.Position
-	label(anchor, `+{data.Amount} gold`, UDim2.fromScale(5, 2), Vector3.new(0, 2.5, 0), C(255, 226, 74))
-	task.delay(0.9, anchor.Destroy, anchor)
-end
--- double jump, and mushrooms that throw the player into the air
+-- double jump, mushrooms as jump pads, and a glider for the way down
+local GLIDE = { Up = 185, Speed = 44, Fall = 13 } -- studs per second
 local jumped, lastPress, lastBounce = false, 0, 0
+local glider, canGlide, gliding, opened = nil, false, false, false
+Scene.OnGlide = nil :: any -- set by Main: shows the hint
 local function jumper()
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
@@ -632,16 +679,66 @@ local function jumper()
 end
 local function push(root, speed)
 	root.AssemblyLinearVelocity = Vector3.new(root.AssemblyLinearVelocity.X, speed, root.AssemblyLinearVelocity.Z)
-	wave(root.Position - Vector3.new(0, 2.8, 0), 9, C(255, 255, 255))
-	debris(root.Position - Vector3.new(0, 2.5, 0), C(255, 255, 255), 6, 9, 0.5)
-	Scene.Sound("Swing")
+	wave(root.Position - Vector3.new(0, 2.8, 0), if speed > 100 then 22 else 9, C(255, 255, 255))
+	debris(root.Position - Vector3.new(0, 2.5, 0), C(255, 255, 255), if speed > 100 then 16 else 6, 12, 0.5)
+	Scene.Sound(if speed > 100 then "Jump" else "Swing")
+end
+-- rainbow wing: eleven stripes in an arch, a bar and two ropes
+local function buildGlider()
+	local made = { Parts = {}, Offsets = {} }
+	local function add(size, offset, color)
+		local p = Instance.new("Part")
+		p.Name = "Glider"
+		p.Size = size
+		p.Color = color
+		p.Material = Enum.Material.SmoothPlastic
+		p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+		p.CFrame = AWAY
+		p.Parent = folder
+		table.insert(made.Parts, p)
+		table.insert(made.Offsets, offset)
+	end
+	local colors = { C(255, 84, 120), C(255, 160, 50), C(255, 226, 74), C(96, 220, 90), C(64, 180, 255), C(176, 96, 255) }
+	for i = -5, 5 do
+		local a = i * 0.17
+		add(Vector3.new(1.35, 0.3, 5.4 - math.abs(i) * 0.42), CFrame.new(math.sin(a) * 7.4, 5.6 + (math.cos(a) - 1) * 5, math.abs(i) * 0.2) * CFrame.Angles(0, 0, -a * 0.8), colors[math.abs(i) + 1])
+	end
+	add(Vector3.new(4, 0.25, 0.25), CFrame.new(0, 2.7, -0.3), C(255, 255, 255))
+	for _, x in { -1, 1 } do
+		add(Vector3.new(0.15, 3.3, 0.15), CFrame.new(x * 2.5, 4.1, -0.1) * CFrame.Angles(0, 0, -x * 0.35), C(255, 255, 255))
+	end
+	return made
+end
+local function showGlider(root, t)
+	if not glider then
+		if not gliding then
+			return
+		end
+		glider = buildGlider()
+	end
+	if not gliding and not glider.On then
+		return
+	end
+	glider.On = gliding
+	local frames = {}
+	for i, offset in glider.Offsets do
+		frames[i] = if gliding then root.CFrame * CFrame.Angles(0, 0, math.sin(t * 2) * 0.07) * offset else AWAY
+	end
+	Workspace:BulkMoveTo(glider.Parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
 end
 UserInputService.JumpRequest:Connect(function()
 	local now = os.clock()
 	local fresh = now - lastPress > 0.12 -- the event repeats while the key is held
 	lastPress = now
 	local root, humanoid = jumper()
-	if fresh and root and humanoid and humanoid.Health > 0 and humanoid.FloorMaterial == Enum.Material.Air and not jumped then
+	if not fresh or not root or not humanoid or humanoid.Health <= 0 or humanoid.FloorMaterial ~= Enum.Material.Air then
+		return
+	end
+	if canGlide then -- close the glider, or open it again
+		if root.AssemblyLinearVelocity.Y < 5 then
+			gliding = not gliding
+		end
+	elseif not jumped then
 		jumped = true
 		push(root, 56)
 	end
@@ -650,23 +747,56 @@ local bouncers = {}
 local function bounce(t)
 	local root, humanoid = jumper()
 	if not root or not humanoid then
+		gliding, canGlide = false, false
 		return
 	end
-	if humanoid.FloorMaterial ~= Enum.Material.Air then
+	local speed = root.AssemblyLinearVelocity
+	local onFloor = humanoid.FloorMaterial ~= Enum.Material.Air
+	if onFloor then
 		jumped = false
 	end
-	if Scene.Theme or t - lastBounce < 0.5 or root.AssemblyLinearVelocity.Y > 20 then
-		return
+	if Scene.Theme or humanoid.Health <= 0 or onFloor and t - lastBounce > 0.6 then
+		gliding, canGlide = false, false
 	end
-	for _, top in bouncers do
-		local away = root.Position - top.Position
-		if away.Y > 0 and away.Y < 5 and Vector3.new(away.X, 0, away.Z).Magnitude < 4.5 then
-			lastBounce, jumped = t, false
-			push(root, 92)
-			return
+	if canGlide and not opened and speed.Y < 2 and t - lastBounce > 0.3 then -- opens by itself at the top
+		opened, gliding = true, true
+		if Scene.OnGlide then
+			Scene.OnGlide()
 		end
 	end
+	if not Scene.Theme and t - lastBounce > 0.6 then
+		for _, top in bouncers do
+			local away = root.Position - top.Position
+			-- standing on it or just walking into it
+			if away.Y > -3.5 and away.Y < 5 and Vector3.new(away.X, 0, away.Z).Magnitude < 6 then
+				lastBounce, jumped, canGlide, gliding, opened = t, true, true, false, false
+				push(root, GLIDE.Up)
+				break
+			end
+		end
+	end
+	showGlider(root, t)
 end
+RunService.PreSimulation:Connect(function()
+	if not gliding then
+		return
+	end
+	local root, humanoid = jumper()
+	if root and humanoid then
+		for _, side in { "Left", "Right" } do -- both hands hold the bar
+			local arm = player.Character:FindFirstChild(side .. "UpperArm")
+			local joint = arm and arm:FindFirstChild(side .. "Shoulder")
+			if joint and (joint:IsA("Motor6D") or joint:IsA("AnimationConstraint")) then
+				joint.Transform = CFrame.Angles(math.rad(165), 0, 0)
+			end
+		end
+		local way = humanoid.MoveDirection
+		if way.Magnitude < 0.1 then
+			way = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z) * 0.6
+		end
+		root.AssemblyLinearVelocity = Vector3.new(way.X * GLIDE.Speed, -GLIDE.Fall, way.Z * GLIDE.Speed)
+	end
+end)
 -- every few seconds the own pets jump and throw their gold into the air
 function Scene.FarmGold(amount)
 	if Scene.Theme or Scene.Settings.ReducedEffects then
@@ -736,6 +866,7 @@ end)
 -- A big bouncing arrow over the goal, a sign with the distance and a row of arrows on the floor.
 local guide = nil
 Scene.GuideWord = "GO HERE!"
+Scene.Compass = nil :: any -- set by Main: (angle, metres), or nil when there is no goal
 function Scene.PointTo(target)
 	goalPart = target
 end
@@ -781,17 +912,30 @@ local function moveGuide(t)
 		line.Thickness = 3.5
 		line.Color = C(20, 15, 34)
 		line.Parent = guide.Label
+		guide.Arrow = Instance.new("Model")
+		guide.Arrow.Name = "GuideArrow"
+		guide.Arrow.Parent = folder
+		local glow = Instance.new("Highlight") -- can be seen through houses
+		glow.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+		glow.FillColor = C(255, 214, 40)
+		glow.FillTransparency = 0.1
+		glow.OutlineColor = C(20, 15, 34)
+		glow.Parent = guide.Arrow
 		for k = 1, 9 do -- arrow pointing down: a stick and a round tip
 			table.insert(guide.Parts, guidePart(if k <= 2 then Vector3.new(2, 2.2, 2.2) else Vector3.new(0.6, 6 - (k - 3) * 0.95, 6 - (k - 3) * 0.95), C(255, 214, 40), true))
+			guide.Parts[k].Parent = guide.Arrow
 		end
 		for _ = 1, STEPS * 2 do
-			table.insert(guide.Parts, guidePart(Vector3.new(0.9, 0.25, 2.6), C(255, 226, 60)))
+			table.insert(guide.Parts, guidePart(Vector3.new(1.2, 0.3, 3.4), C(255, 200, 20)))
 		end
 	end
 	if not show then
 		if guide.On then
 			guide.On = false
 			guide.Gui.Enabled = false
+			if Scene.Compass then
+				Scene.Compass(nil)
+			end
 			for i in guide.Parts do
 				guide.Frames[i] = AWAY
 			end
@@ -807,6 +951,10 @@ local function moveGuide(t)
 	local top = goal + Vector3.new(0, goalPart.Size.Y / 2 + 7 + math.sin(t * 5) * 1.1, 0)
 	guide.Anchor.WorldPosition = top + Vector3.new(0, 7.5, 0)
 	guide.Label.Text = `{Scene.GuideWord}\n{math.floor(far / 3 + 0.5)} m`
+	if Scene.Compass then
+		local seen = Workspace.CurrentCamera.CFrame:Inverse() * goal
+		Scene.Compass(math.deg(math.atan2(seen.X, -seen.Z)), math.floor(far / 3 + 0.5))
+	end
 	local upright = CFrame.Angles(0, t * 2, 0) * CFrame.Angles(0, 0, math.pi / 2)
 	for k = 1, 9 do
 		guide.Frames[k] = CFrame.new(top + Vector3.new(0, if k <= 2 then 1.1 + (k - 1) * 2 else -(k - 3) * 0.6, 0)) * upright
@@ -822,8 +970,8 @@ local function moveGuide(t)
 			guide.Frames[i - 1], guide.Frames[i] = AWAY, AWAY
 		else
 			local spot = CFrame.lookAt(Vector3.new(from.X, floor, from.Z) + forward * along, Vector3.new(from.X, floor, from.Z) + forward * (along + 1))
-			guide.Frames[i - 1] = spot * CFrame.new(-0.8, 0, 0) * CFrame.Angles(0, math.rad(-42), 0)
-			guide.Frames[i] = spot * CFrame.new(0.8, 0, 0) * CFrame.Angles(0, math.rad(42), 0)
+			guide.Frames[i - 1] = spot * CFrame.new(-1.05, 0, 0) * CFrame.Angles(0, math.rad(-42), 0)
+			guide.Frames[i] = spot * CFrame.new(1.05, 0, 0) * CFrame.Angles(0, math.rad(42), 0)
 		end
 	end
 	Workspace:BulkMoveTo(guide.Parts, guide.Frames, Enum.BulkMoveMode.FireCFrameChanged)
@@ -838,12 +986,13 @@ local function watch(container, add, remove)
 	end
 end
 function Scene.Start()
-	collectSpinning()
+	local hub = waitForHub()
+	collectSpinning(hub)
 	local nextStep, nextSpark, lastStep, portals = 0, 0, Vector3.zero, {}
-	for _, each in Workspace.WorldHub.Portals:GetChildren() do
+	for _, each in hub.Portals:GetChildren() do
 		table.insert(portals, each:FindFirstChild("Surface"))
 	end
-	for _, top in Workspace.WorldHub.Bouncers:GetChildren() do
+	for _, top in hub.Bouncers:GetChildren() do
 		if top:GetAttribute("Bounce") then
 			table.insert(bouncers, top)
 		end
@@ -872,10 +1021,13 @@ function Scene.Start()
 	end, function() end)
 	RunService.RenderStepped:Connect(function(dt)
 		local t = os.clock()
-		fadeMusic(dt)
-		spin(t)
+		safe("guide", moveGuide, t)
+		safe("jump pad", bounce, t)
+		safe("music", fadeMusic, dt)
+		safe("signs", spin, t)
+		safe("people", moveKeepers, t)
 		for _, data in enemies do
-			animateEnemy(data, t, dt)
+			safe("enemy", animateEnemy, data, t, dt)
 		end
 		local camera = Workspace.CurrentCamera.CFrame.Position
 		for _, data in pets do
@@ -887,12 +1039,10 @@ function Scene.Start()
 				end
 			end
 		end
-		updateCompanions(t, dt)
-		moveBits(dt)
-		shakeCamera(dt)
-		carpet()
-		moveGuide(t)
-		bounce(t)
+		safe("companions", updateCompanions, t, dt)
+		safe("cubes", moveBits, dt)
+		safe("shake", shakeCamera, dt)
+		safe("floor", carpet)
 		-- small cubes behind the feet, sparkles from the portals
 		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 		if root and t >= nextStep then

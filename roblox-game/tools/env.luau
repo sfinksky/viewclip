@@ -13,6 +13,7 @@ function Env.Adapt(source)
 	source = string.gsub(source, "%.TouchEnabled%f[^%w_]", ".TestTouch")
 	source = string.gsub(source, "%.IsPlaying%f[^%w_]", ".TestPlaying")
 	source = string.gsub(source, "%.AssemblyLinearVelocity%f[^%w_]", ".TestVelocity")
+	source = string.gsub(source, "%.MoveDirection%f[^%w_]", ".TestMove")
 	source = string.gsub(source, "%.FloorMaterial%f[^%w_]", ".TestFloor")
 	local from = 1
 	while true do

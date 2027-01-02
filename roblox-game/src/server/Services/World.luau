@@ -186,20 +186,36 @@ local function house(parent, cf, w, d, h, wall, roof)
 end
 -- open market stall with striped awning; customers stand on the -Z side of cf
 -- a friendly block figure behind the counter
-local function figure(m, cf, shirt, skin, scale)
-	local function p(name, x, y, z, w, h, d, color)
-		return part(m, name, Vector3.new(w, h, d) * scale, cf * CFrame.new(x * scale, y * scale, z * scale), color, nil, deco())
+-- Everybody at the stands is somebody special. The client moves them (attribute Keeper, arm parts: Arm).
+-- All numbers are in body units: feet 0, shoulders 2.2, head 3.1, front is -Z.
+local function keeper(parent, kind, name, cf, scale, shirt, skin)
+	local m = model(parent, "Person")
+	m:SetAttribute("Keeper", kind)
+	m:SetAttribute("Shoulder", Vector3.new(1.4, 0.8, 0) * scale)
+	local function put(made, arm)
+		if arm then
+			made:SetAttribute("Arm", true)
+		end
+		return made
 	end
-	p("Keeper", 0, 1.2, 0, 2, 2.4, 1.1, shirt)
-	p("KeeperHead", 0, 3.1, 0, 1.4, 1.4, 1.4, skin)
+	local function b(n, x, y, z, w, h, d, color, arm, turn, material)
+		return put(part(m, n, Vector3.new(w, h, d) * scale, cf * CFrame.new(x * scale, y * scale, z * scale) * CFrame.Angles(0, 0, math.rad(turn or 0)), color, material, deco()), arm)
+	end
+	local function o(n, x, y, z, size, color, arm) -- round
+		return put(ball(m, n, size * scale, cf * CFrame.new(x * scale, y * scale, z * scale), color), arm)
+	end
+	local function c(n, x, y, z, diameter, height, color, arm, flat, material) -- disc; flat = looks to the front
+		return put(disc(m, n, diameter * scale, height * scale, cf * CFrame.new(x * scale, y * scale, z * scale) * CFrame.Angles(if flat then math.rad(90) else 0, 0, 0), color, material, deco()), arm)
+	end
+	local body = b("Keeper", 0, 1.2, 0, 2, 2.4, 1.1, shirt)
+	b("KeeperHead", 0, 3.1, 0, 1.4, 1.4, 1.4, skin)
 	for _, x in { -1, 1 } do
-		p("KeeperArm", x * 1.45, 1.25, -0.5, 0.85, 0.85, 1.9, skin)
-		p("Eye", x * 0.32, 3.25, -0.72, 0.24, 0.4, 0.08, C(26, 20, 34))
+		o("Ear", x * 0.74, 3.05, 0, 0.36, skin)
+		c("EyeWhite", x * 0.32, 3.25, -0.7, 0.42, 0.08, C(255, 255, 255), false, true)
+		c("Eye", x * 0.3, 3.23, -0.74, 0.24, 0.08, C(26, 20, 34), false, true)
 	end
-	p("Mouth", 0, 2.75, -0.72, 0.6, 0.12, 0.08, C(120, 50, 50))
-	for _, x in { -0.34, 0.34 } do -- smile
-		p("Mouth", x, 2.84, -0.72, 0.13, 0.2, 0.08, C(120, 50, 50))
-	end
+	board(body, "Name", name, C(255, 255, 255), 4.6 * scale, 8, 1.5)
+	return b, o, c
 end
 local function outline(m)
 	local h = Instance.new("Highlight") -- dark cartoon line around the whole shop
@@ -342,21 +358,6 @@ local function plot(parent, index, cf)
 end
 
 World.Bouncers = { { -66, 76 }, { 66, 76 }, { -93, -1 }, { 93, -1 }, { -46, -112 }, { 46, -112 }, { 0, -150 }, { -96, 120 }, { 96, 120 } }
-function World.Coins(): { Vector3 }
-	local list = {}
-	for _, x in { -84, 84 } do -- along the farm path
-		for z = -75, 75, 30 do
-			table.insert(list, Vector3.new(x, 3, z))
-		end
-	end
-	for _, v in World.Bouncers do -- high above every mushroom
-		table.insert(list, Vector3.new(v[1], 21, v[2]))
-	end
-	for i = -2, 2 do -- at the pond
-		table.insert(list, Vector3.new(i * 13, 3, -146 - math.abs(i) * 4))
-	end
-	return list
-end
 -- The village lies in a valley: round green hills, high mountains with snow, fir trees and a waterfall.
 local function mountains(m)
 	part(m, "Land", Vector3.new(1000, 4, 1000), CFrame.new(0, -2.6, 0), C(88, 190, 70))
@@ -461,8 +462,72 @@ function World.BuildHub(): Model
 	for i, color in { C(53, 178, 74), C(190, 30, 50), C(155, 208, 40), C(66, 155, 255) } do
 		crystal(seller, at(52, 0.2, 14, 90) * CFrame.new(-9 + i * 3.6, 4.35, -3.6), 1.7, color, false)
 	end
-	figure(eggShop, at(-52, 0.2, 14, -90) * CFrame.new(0, 1.2, 0), C(255, 196, 60), C(255, 214, 176), 1.5)
-	figure(seller, at(52, 0.2, 14, 90) * CFrame.new(0, 1.2, 0), C(40, 200, 190), C(224, 172, 126), 1.5)
+	do -- Grandpa Otto sells the eggs: bald, white beard, glasses, walking stick, a chick on his shoulder
+		local skin, hair, wool = C(255, 214, 176), C(244, 244, 250), C(196, 96, 60)
+		local b, o, c = keeper(eggShop, "Opa", "Grandpa Otto", at(-52, 0.2, 14, -90) * CFrame.new(0, 2.2, 0), 1.5, C(250, 240, 214), skin)
+		for _, x in { -1, 1 } do
+			b("Cardigan", x * 0.72, 1.2, 0, 0.66, 2.44, 1.24, wool)
+			c("Glasses", x * 0.33, 3.2, -0.78, 0.62, 0.06, C(255, 196, 50), false, true)
+			c("Lens", x * 0.33, 3.2, -0.8, 0.5, 0.06, C(214, 240, 255), false, true)
+			c("Pupil", x * 0.3, 3.18, -0.83, 0.2, 0.06, C(26, 20, 34), false, true)
+			b("Eyebrow", x * 0.36, 3.64, -0.76, 0.56, 0.16, 0.2, hair, false, x * -12)
+			o("Hair", x * 0.72, 3.35, 0.25, 0.62, hair)
+			o("Moustache", x * 0.28, 2.76, -0.78, 0.5, hair)
+			o("BowTie", x * 0.24, 2.24, -0.66, 0.36, C(70, 150, 255))
+		end
+		b("GlassesBridge", 0, 3.24, -0.86, 0.2, 0.08, 0.06, C(255, 196, 50))
+		o("Hair", 0, 3.3, 0.62, 0.8, hair)
+		o("Nose", 0, 2.98, -0.84, 0.36, C(255, 178, 150))
+		for _, v in { { 0, 2.4, 0.8 }, { -0.42, 2.5, 0.62 }, { 0.42, 2.5, 0.62 }, { 0, 1.98, 0.56 }, { 0, 1.66, 0.34 } } do
+			o("Beard", v[1], v[2], -0.62, v[3], hair)
+		end
+		for y = 0, 1 do
+			o("Button", 0, 1.2 - y * 0.6, -0.6, 0.18, C(120, 72, 42))
+		end
+		b("Sleeve", -1.45, 1.25, -0.4, 0.85, 0.85, 1.5, wool)
+		o("Hand", -1.45, 1.25, -1.3, 0.8, skin)
+		b("Sleeve", 1.45, 1.25, -0.4, 0.85, 0.85, 1.5, wool, true)
+		o("Hand", 1.45, 1.25, -1.3, 0.8, skin, true)
+		c("Stick", 1.45, 0.9, -1.35, 0.2, 2.6, C(150, 92, 50), true)
+		o("StickTop", 1.45, 2.3, -1.35, 0.46, C(255, 196, 50), true)
+		o("Chick", -1.3, 2.75, 0, 0.8, C(255, 226, 74))
+		o("Chick", -1.3, 3.25, -0.1, 0.56, C(255, 226, 74))
+		o("Beak", -1.3, 3.2, -0.42, 0.18, C(255, 140, 40))
+		for _, x in { -0.12, 0.12 } do
+			o("ChickEye", -1.3 + x, 3.35, -0.36, 0.1, C(26, 20, 34))
+		end
+	end
+	do -- Madam Luna buys the gems: a fortune teller with a star hat, long hair and a floating crystal
+		local skin, robe, hair, gold = C(206, 150, 110), C(112, 62, 214), C(66, 220, 205), C(255, 206, 70)
+		local b, o, c = keeper(seller, "Luna", "Madam Luna", at(52, 0.2, 14, 90) * CFrame.new(0, 2.2, 0), 1.5, robe, skin)
+		c("HatBrim", 0, 3.84, 0, 2.5, 0.16, robe)
+		c("HatBand", 0, 4.02, 0, 1.6, 0.26, gold)
+		for k = 0, 7 do -- bent pointed hat
+			c("Hat", k * k * 0.014, 4.26 + k * 0.24, 0, 1.5 - k * 0.18, 0.28, if k % 3 == 2 then C(150, 96, 255) else robe)
+		end
+		o("HatStar", 0.72, 6.2, 0, 0.42, gold)
+		b("HatMoon", 0, 4.32, -0.78, 0.34, 0.34, 0.1, gold, false, 45, M.Neon)
+		for _, x in { -1, 1 } do
+			for k = 0, 4 do
+				o("Hair", x * (0.8 + k * 0.04), 3.3 - k * 0.42, 0.1, 0.62 - k * 0.05, hair)
+			end
+			o("Earring", x * 0.78, 2.68, -0.2, 0.24, gold)
+			o("Cheek", x * 0.48, 2.9, -0.66, 0.24, C(255, 130, 150))
+			b("Lash", x * 0.36, 3.5, -0.76, 0.42, 0.09, 0.08, C(26, 20, 34), false, x * -14)
+			b("Smile", x * 0.26, 2.8, -0.72, 0.24, 0.13, 0.08, C(220, 50, 90), false, x * 38)
+		end
+		b("Fringe", 0, 3.66, -0.66, 1.36, 0.26, 0.2, hair)
+		b("Mouth", 0, 2.72, -0.72, 0.4, 0.14, 0.08, C(220, 50, 90))
+		c("Collar", 0, 2.38, 0, 1.9, 0.2, gold)
+		b("Jewel", 0, 1.95, -0.62, 0.4, 0.4, 0.16, C(255, 84, 190), false, 45, M.Neon)
+		b("Belt", 0, 0.6, 0, 2.08, 0.26, 1.18, gold)
+		b("Sleeve", -1.45, 1.25, -0.4, 0.95, 0.95, 1.5, robe)
+		o("Hand", -1.45, 1.25, -1.35, 0.7, skin)
+		o("Magic", -1.45, 2.3, -1.4, 1.05, C(160, 110, 255))
+		b("MagicCore", -1.45, 2.3, -1.4, 0.8, 0.8, 0.8, C(120, 255, 240), false, 45, M.Neon)
+		b("Sleeve", 1.45, 1.25, -0.4, 0.95, 0.95, 1.5, robe, true)
+		o("Hand", 1.45, 1.25, -1.35, 0.7, skin, true)
+	end
 	do -- the blacksmith: furnace with real fire, glowing metal, anvil, tools
 		local cf = at(0, 0.2, -18, 180)
 		local brick, dark, hot = C(150, 92, 84), C(66, 62, 88), C(255, 140, 30)
@@ -507,17 +572,29 @@ function World.BuildHub(): Model
 		disc(smith, "BarrelWater", 3.2, 0.2, cf * CFrame.new(15.6, 4.25, 3.6), C(70, 190, 255), M.Neon, deco())
 		-- the smith himself: strong, bearded, leather apron, hammer in the hand
 		local who = cf * CFrame.new(-3.4, 1, 0)
-		figure(smith, who, C(74, 70, 98), C(240, 184, 140), 1.9)
-		local function w(name, x, y, z, sx, sy, sz, color)
-			part(smith, name, Vector3.new(sx, sy, sz), who * CFrame.new(x, y, z), color, nil, deco())
+		local skin, hair = C(240, 184, 140), C(206, 84, 30)
+		local p, o, c = keeper(smith, "Smith", "Big Bruno", who, 1.9, C(74, 70, 98), skin)
+		p("Apron", 0, 1.15, -0.6, 1.5, 2.1, 0.16, C(150, 84, 44))
+		p("Pocket", 0, 0.8, -0.7, 0.8, 0.5, 0.1, C(112, 60, 32))
+		for _, x in { -1, 1 } do
+			o("Shoulder", x * 1.3, 2, 0, 1.2, skin)
+			p("Eyebrow", x * 0.34, 3.56, -0.76, 0.5, 0.18, 0.16, hair, false, x * 14)
+			o("Moustache", x * 0.3, 2.78, -0.78, 0.56, hair)
+			c("Goggles", x * 0.36, 3.82, -0.74, 0.56, 0.2, C(255, 196, 50), false, true)
+			c("GoggleGlass", x * 0.36, 3.82, -0.8, 0.4, 0.16, C(96, 214, 255), false, true)
+			p("Arm", x * 1.5, 1.35, -0.55, 0.98, 0.98, 1.9, skin, x == 1)
+			p("Glove", x * 1.5, 1.35, -1.4, 1.12, 1.12, 0.7, C(112, 60, 32), x == 1)
 		end
-		w("Apron", 0, 2.4, -1.15, 2.9, 3.4, 0.3, C(150, 84, 44))
-		w("Beard", 0, 4.75, -1.35, 2.3, 1.3, 0.5, C(206, 84, 30))
-		w("Beard", 0, 3.95, -1.35, 1.4, 0.7, 0.45, C(206, 84, 30))
-		w("Band", 0, 6.9, 0, 2.9, 0.6, 2.9, C(244, 62, 74))
-		w("Hair", 0, 7.4, 0.2, 2.6, 0.6, 2.4, C(206, 84, 30))
-		w("HammerStick", 2.75, 3.6, -3.1, 0.5, 4, 0.5, WOOD)
-		w("HammerHead", 2.75, 5.8, -3.1, 1.6, 1.6, 2.8, C(98, 96, 128))
+		p("GogglesStrap", 0, 3.82, 0, 1.46, 0.26, 1.46, C(60, 44, 52))
+		for _, v in { { 0, 2.42, 0.9 }, { -0.45, 2.52, 0.7 }, { 0.45, 2.52, 0.7 }, { -0.24, 2, 0.6 }, { 0.24, 2, 0.6 }, { 0, 1.66, 0.46 } } do
+			o("Beard", v[1], v[2], -0.64, v[3], hair)
+		end
+		o("Nose", 0, 3.02, -0.84, 0.42, C(255, 160, 130))
+		for k = -1, 1 do
+			o("Hair", k * 0.42, 4.02, 0.1, 0.7, hair)
+		end
+		p("HammerStick", 1.5, 2.1, -1.5, 0.26, 2.4, 0.26, WOOD, true)
+		p("HammerHead", 1.5, 3.3, -1.5, 0.9, 0.9, 1.6, C(98, 96, 128), true)
 	end
 
 	do -- shop goods: the real models
@@ -641,10 +718,10 @@ function World.BuildHub(): Model
 		end
 	end
 	for _, v in { { 0, -199, 440, 3 }, { 0, 199, 440, 3 }, { -219, 0, 3, 400 }, { 219, 0, 3, 400 } } do
-		part(hub, "Barrier", Vector3.new(v[3], 70, v[4]), at(v[1], 33, v[2]), STONE, nil, { Transparency = 1, CanQuery = false })
+		part(hub, "Barrier", Vector3.new(v[3], 400, v[4]), at(v[1], 198, v[2]), STONE, nil, { Transparency = 1, CanQuery = false })
 	end
 	mountains(model(hub, "Mountains"))
-	-- bouncy mushrooms (the client lets the player fly up) and coins to collect (the server pays)
+	-- jump pads: the client throws the player into the air, then the glider opens
 	local bouncers = model(hub, "Bouncers")
 	for i, v in World.Bouncers do
 		local color = ({ C(255, 84, 110), C(255, 150, 50), C(176, 96, 255), C(70, 170, 255) })[i % 4 + 1]
@@ -652,21 +729,16 @@ function World.BuildHub(): Model
 		disc(bouncers, "Cap", 9, 1, at(v[1], 2.2, v[2]), color)
 		disc(bouncers, "Cap", 7.4, 0.9, at(v[1], 3, v[2]), color)
 		local top = disc(bouncers, "Top", 5, 0.6, at(v[1], 3.6, v[2]), color:Lerp(C(255, 255, 255), 0.25))
+		disc(bouncers, "Glow", 12.5, 0.24, at(v[1], 0.14, v[2]), C(255, 236, 90), M.Neon, deco())
+		disc(bouncers, "GlowInside", 11, 0.3, at(v[1], 0.16, v[2]), C(96, 212, 84), nil, deco())
+		board(top, "Title", "JUMP + FLY!", C(255, 236, 90), 5, 12, 2.4)
 		top:SetAttribute("Bounce", true)
 		for k = 0, 5 do
 			disc(bouncers, "Dot", 1.5, 0.2, at(v[1], 2.72, v[2], k * 60) * CFrame.new(0, 0, 4), C(255, 255, 255), nil, deco())
 		end
 	end
-	local coins = Instance.new("Folder")
-	coins.Name = "Coins"
-	coins.Parent = hub
-	for _, v in World.Coins() do
-		local m = model(coins, "Coin")
-		m:SetAttribute("Spin", true)
-		m:SetAttribute("Home", v)
-		local cf = CFrame.new(v) * CFrame.Angles(math.rad(90), 0, 0)
-		disc(m, "Edge", 3, 0.5, cf, C(255, 170, 30), nil, deco())
-		disc(m, "Face", 2.3, 0.62, cf, C(255, 226, 74), nil, deco())
+	for _, name in { "Portals", "Shops", "Bouncers" } do -- the client waits until all of it has arrived
+		hub:SetAttribute(name, #(hub:FindFirstChild(name) :: Instance):GetDescendants())
 	end
 	return hub
 end

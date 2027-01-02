@@ -1094,25 +1094,51 @@ section("client: every menu and effect", function()
 		info.Enemies.ChildRemoved:Fire(e)
 	end
 
-	-- fun in the village: coins, mushrooms, double jump
+	-- fun in the village: jump pads, glider, double jump
 	local Workspace = env.game:GetService("Workspace")
 	local render = env.game:GetService("RunService").RenderStepped
 	local humanoid = player.Character.Humanoid
-	local coin = Workspace.WorldHub.Coins:GetChildren()[1]
 	local profile = session.Profile
-	local before = profile.Gold
-	root.CFrame = CFrame.new(coin:GetAttribute("Home"))
-	H.Tick(env, 0.2)
-	local first = profile.Gold
-	check("coin pays", first > before, first - before)
-	check("coin is gone", coin:GetChildren()[1].Transparency == 1)
-	root.CFrame = CFrame.new(0, 3, 62)
-	H.Tick(env, 50)
-	check("coin comes back", coin:GetChildren()[1].Transparency == 0)
+	for _, name in { "Portals", "Shops", "Bouncers" } do
+		local count = Workspace.WorldHub:GetAttribute(name)
+		check(`client can tell when {name} are complete`, count > 0 and count <= #Workspace.WorldHub[name]:GetDescendants())
+	end
+	check("three people at the stands", #Workspace.WorldHub.Shops.EggShop:GetChildren() > 0 and Workspace.WorldHub.Shops.EggShop:FindFirstChild("Person") and Workspace.WorldHub.Shops.GemSeller:FindFirstChild("Person") and Workspace.WorldHub.Shops.Blacksmith:FindFirstChild("Person") ~= nil)
+	check("no coins in the village", Workspace.WorldHub:FindFirstChild("Coins") == nil)
 	local top = Workspace.WorldHub.Bouncers:FindFirstChild("Top")
 	root.CFrame = CFrame.new(top.CFrame.Position + Vector3.new(0, 3, 0))
 	render:Fire(0.016)
-	check("mushroom throws up", root.TestVelocity.Y > 80, root.TestVelocity.Y)
+	check("mushroom throws up", root.TestVelocity.Y > 150, root.TestVelocity.Y)
+	local function wings()
+		local count = 0
+		for _, each in Workspace.ClientVisuals:GetChildren() do
+			if each.Name == "Glider" and each.CFrame.Position.Y > -100 then
+				count += 1
+			end
+		end
+		return count
+	end
+	local jumping = env.game:GetService("UserInputService").JumpRequest
+	humanoid.TestFloor = roblox.Enum.Material.Air
+	root.CFrame = CFrame.new(top.CFrame.Position + Vector3.new(0, 80, 0))
+	root.TestVelocity = Vector3.new(0, -5, 0)
+	H.Tick(env, 1)
+	render:Fire(0.016)
+	render:Fire(0.016)
+	env.game:GetService("RunService").PreSimulation:Fire(0.016)
+	check("glider opens", wings() == 14, wings())
+	check("glides slowly and forward", root.TestVelocity.Y == -13 and root.TestVelocity.Magnitude > 20, tostring(root.TestVelocity))
+	H.Tick(env, 0.5)
+	jumping:Fire()
+	render:Fire(0.016)
+	check("jump closes the glider", wings() == 0)
+	H.Tick(env, 0.5)
+	jumping:Fire()
+	render:Fire(0.016)
+	check("jump opens it again", wings() == 14)
+	humanoid.TestFloor = roblox.Enum.Material.Grass
+	render:Fire(0.016)
+	check("landing closes it", wings() == 0)
 	root.CFrame = CFrame.new(0, 12, 62)
 	root.TestVelocity = Vector3.new()
 	humanoid.TestFloor = roblox.Enum.Material.Air
@@ -1136,7 +1162,7 @@ section("client: every menu and effect", function()
 		H.Tick(env, 1)
 		render:Fire(0.016)
 		local shown = 0
-		for _, each in Workspace.ClientVisuals:GetChildren() do
+		for _, each in Workspace.ClientVisuals:GetDescendants() do
 			if each.Name == "Guide" and each.CFrame.Position.Y > -100 then
 				shown += 1
 			end
@@ -1148,6 +1174,11 @@ section("client: every menu and effect", function()
 			end
 		end
 		check(`step {step} shows where to go`, if each.Target ~= "" then shown >= 11 and not hand else shown == 0 and hand == each.Open, `{shown} {hand}`)
+		local compass = player.PlayerGui:FindFirstChild("Compass", true)
+		check(`step {step} compass`, compass.Visible == (each.Target ~= ""))
+		if step == 4 then
+			shoot("compass")
+		end
 		if step == 5 then
 			shoot("guide")
 			press("Inventory")

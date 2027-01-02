@@ -15,9 +15,13 @@ return {
 		{ Event = "SpendPoint", Title = "Get stronger", Hint = "Open SKILLS on the left and press +.", Target = "", Open = "Skills", Press = "+" },
 	},
 	GoHere = "GO HERE!",
+	Glide = "You are flying! Steer with the normal keys. Jump = close the glider",
+	WhereTo = "Where to go?",
 	-- same order as above; shown to players whose Roblox is set to German
 	German = {
 		GoHere = "HIER HIN!",
+		Glide = "Du fliegst! Lenke ganz normal. Springen = Gleiter zu",
+		WhereTo = "Wo muss ich hin?",
 		{ "Geh zum grünen Portal", "Folge den gelben Pfeilen. Drücke dann ENTER." },
 		{ "Besiege alle Monster", "Geh nah ran und klicke auf ATTACK. Lauf aus roten Kreisen raus!" },
 		{ "Verkaufe einen Edelstein", "Folge den Pfeilen zum Gem Seller. Drücke SELL 1." },

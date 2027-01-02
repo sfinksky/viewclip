@@ -561,10 +561,16 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt, who)
 end)
 
 -------------------------------------------------------------- updates
+local function place(name) -- a shop or a portal; nil while the village is still loading
+	local hub = Workspace:FindFirstChild("WorldHub")
+	local group = hub and hub:FindFirstChild(if string.sub(name, 1, 7) == "Portal_" then "Portals" else "Shops")
+	local spot = group and group:FindFirstChild(name)
+	return spot and (spot:FindFirstChild("Counter") or spot:FindFirstChild("Pad"))
+end
 local function arrowTarget()
 	local p, run = state.Profile, state.Run
 	if guideTo and not run and os.clock() < guideUntil then
-		return Workspace.WorldHub.Shops[guideTo].Counter
+		return place(guideTo)
 	end
 	local step = Text.Tutorial[p.Tutorial.Step]
 	if p.Tutorial.Done or not step then
@@ -574,13 +580,7 @@ local function arrowTarget()
 	elseif step.Target == "" then
 		return nil
 	end
-	local hub = Workspace:FindFirstChild("WorldHub")
-	if not hub then
-		return nil
-	elseif step.Target == "Portal_E" then
-		return hub.Portals.Portal_E.Pad
-	end
-	return hub.Shops[step.Target].Counter
+	return place(step.Target)
 end
 local WAVE_NAMES = { "Wave 1/3", "Wave 2/3", "BOSS" }
 local hits = {} -- training: damage of the last seconds
@@ -605,7 +605,41 @@ local _, locale = pcall(function()
 	return player.LocaleId
 end)
 local german = type(locale) == "string" and string.sub(locale, 1, 2) == "de"
-Scene.GuideWord = if german then Text.German.GoHere else Text.GoHere
+local words = if german then Text.German else Text
+Scene.GuideWord = words.GoHere
+-- compass at the top: always turns to the goal, also when it is behind you
+local compass = Ui.Frame({ Name = "Compass", Parent = root, Visible = false, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 84), Size = O(216, 62), BackgroundColor3 = C(255, 214, 40) }, { Ui.Corner(31), Ui.Stroke(), Ui.Shine(0.9) })
+local needle = Ui.New("Frame", { Name = "Needle", Parent = compass, Position = O(8, 6), Size = O(50, 50), BackgroundTransparency = 1 })
+for _, v in { { 22, 12, 9, 32, 0 }, { 15, 7, 9, 24, 42 }, { 29, 7, 9, 24, -42 } } do -- arrow from three bars
+	Ui.Frame({ Parent = needle, Position = O(v[1] - 1, v[2]), Size = O(v[3], v[4]), Rotation = v[5], BackgroundColor3 = Ui.Ink }, { Ui.Corner(4) })
+end
+local compassText = Ui.Text({ Parent = compass, Position = O(62, 6), Size = O(146, 50), TextSize = 20, TextColor3 = Ui.Ink })
+Scene.Compass = function(angle, metres)
+	compass.Visible = angle ~= nil and not Ui.Window.Visible
+	if angle then
+		needle.Rotation = angle
+		compassText.Text = `{words.GoHere} {metres} m`
+	end
+end
+local glideHints = 0
+Scene.OnGlide = function()
+	glideHints += 1
+	if glideHints <= 3 then
+		Ui.Toast(words.Glide)
+	end
+end
+-- after the tutorial: shows the way to the best dungeon that is open
+local whereTo = Ui.Button({ Name = "WhereTo", Parent = root, Visible = false, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 88), Size = O(192, 44), Text = words.WhereTo, TextSize = 17, BackgroundColor3 = Ui.Green }, function()
+	local best = nil
+	for _, dungeon in Dungeons.List do
+		if state and state.Profile.Level >= dungeon.MinLevel then
+			best = dungeon
+		end
+	end
+	if best then
+		guideTo, guideUntil = "Portal_" .. best.Rank, os.clock() + 40
+	end
+end)
 local wasDone, lastGold, lastLevel = nil, nil, nil
 Ui.Window:GetPropertyChangedSignal("Visible"):Connect(function() -- the quest box never hides behind a menu
 	quest.Visible = state ~= nil and not state.Profile.Tutorial.Done and not (Ui.Window :: Frame).Visible
@@ -696,6 +730,7 @@ local function draw()
 	end
 	local step = Text.Tutorial[p.Tutorial.Step]
 	quest.Visible = not p.Tutorial.Done and step ~= nil and not Ui.Window.Visible
+	whereTo.Visible = p.Tutorial.Done and run == nil
 	local active = if p.Tutorial.Done or run then nil else step
 	if step then
 		local words = if german then Text.German[p.Tutorial.Step] else nil
@@ -735,13 +770,6 @@ Remotes.CombatFeedback.OnClientEvent:Connect(function(kind, data)
 			Juice.Gold(data.Gold, true)
 			Scene.FarmGold(data.Amount)
 		end
-	elseif kind == "Coin" then
-		if state then
-			state.Profile.Gold = data.Gold
-			lastGold = data.Gold
-			Juice.Gold(data.Gold, true)
-		end
-		Scene.Coin(data)
 	else
 		if kind == "Hit" and not data.Training then
 			Juice.Combo()
@@ -760,7 +788,7 @@ end
 Extra.Init({ Menus = Menus, Request = request, RarityRow = rarityRow, GearName = gearName, ServerTime = serverTime, State = function()
 	return state
 end })
-Scene.Start()
+task.spawn(Scene.Start) -- waits for the village; the menus work meanwhile
 task.spawn(function() -- ask until the server has loaded our profile
 	while not state do
 		pcall(Remotes.RequestAction.InvokeServer, Remotes.RequestAction, "Ready")

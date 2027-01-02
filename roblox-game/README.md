@@ -24,7 +24,9 @@ Steuerung: WASD laufen, Maustaste (gedrückt halten) angreifen, `1` Schwert, `2`
 - **Animationen:** fliegende Münzen und hochzählendes Gold, Ei wackelt und schlüpft, Konfetti, Level-Up, Treffer-Stern mit Würfeln, hüpfende Pets. Weniger davon: **More > Settings > Fewer effects**
 - **Dorf in den Bergen:** runde Häuser mit spitzen Dächern, hohe Berge mit Schnee, ein Wasserfall. Abends wird das Licht warm, aber nie richtig dunkel (Eier schlüpfen abends schneller)
 - **Wegweiser im Tutorial:** gelbe Pfeile am Boden, ein großer Pfeil über dem Ziel mit Entfernung, eine Hand zeigt auf den richtigen Knopf. Wenn Roblox auf Deutsch steht, sind die Tutorial-Texte deutsch
-- **Spaß im Dorf:** Doppelsprung, Hüpf-Pilze, Münzen zum Einsammeln (kommen nach 45 Sekunden wieder), Combo-Anzeige im Kampf
+- **Spaß im Dorf:** Pilze sind Jumppads, sie werfen dich hoch in die Luft, dann öffnet sich ein Regenbogen-Gleiter (Springen schließt ihn). Dazu Doppelsprung und Combo-Anzeige im Kampf
+- **Leute an den Ständen:** Opa Otto (Eier), Madam Luna (Edelsteine), Big Bruno (Schmied), alle bewegen sich
+- **Kompass:** oben in der Mitte dreht sich ein Pfeil zum Ziel. Nach dem Tutorial zeigt der grüne Knopf „Wo muss ich hin?“ den Weg
 - **Menüs:** jeder Reiter hat ein Bild, oben steht ein kurzer Tipp, grüne Pfeile zeigen bessere Ausrüstung, **Wear my best gear** zieht alles Beste an, rote Punkte zeigen, wo etwas wartet
 
 ## Musik und Töne

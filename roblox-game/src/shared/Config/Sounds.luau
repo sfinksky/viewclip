@@ -9,6 +9,7 @@ return {
 	Music_Boss = { "rbxassetid://1835405646", 0.38, 1, true },
 	Swing = { "rbxasset://sounds/swordslash.wav", 0.35, 1 },
 	Staff = { "rbxasset://sounds/swoosh.wav", 0.4, 1.2 },
+	Jump = { "rbxasset://sounds/swoosh.wav", 0.6, 0.7 },
 	Hit = { "rbxasset://sounds/hit.wav", 0.35, 1.1 },
 	Hurt = { "rbxasset://sounds/bump.wav", 0.5, 0.9 },
 	Drop = { "rbxasset://sounds/electronicpingshort.wav", 0.25, 1.4 },
